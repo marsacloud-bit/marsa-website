@@ -777,10 +777,12 @@ async function main() {
     const bad = r.filter(x => !(x.table_name === 'status_labels' && x.privilege_type === 'SELECT'));
     return bad.length === 0 || bad.map(x => x.table_name + ':' + x.privilege_type).join(', ');
   });
-  await check('no policy targets anon/public except status_labels_read', async () => {
+  await check('no policy targets anon/public except status_labels_read and the current office logo (storage, 20261211000100)', async () => {
     const r = await q(`SELECT schemaname, tablename, policyname, roles::text roles FROM pg_policies
                         WHERE schemaname IN ('public','storage') AND (roles::text ~ 'anon' OR roles::text ~ 'public')`);
-    const bad = r.filter(x => x.policyname !== 'status_labels_read');
+    // marsa_org_assets_site_logo: a visitor reads only an active office's current logo (public.site_logo_visible)
+    const bad = r.filter(x => x.policyname !== 'status_labels_read'
+      && !(x.schemaname === 'storage' && x.policyname === 'marsa_org_assets_site_logo' && x.roles === '{anon}'));
     return bad.length === 0 || bad.map(x => x.tablename + '.' + x.policyname + ' ' + x.roles).join(', ');
   });
   await check('G2 internal tables: no privilege at all for anon/authenticated', async () => {

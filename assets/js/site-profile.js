@@ -8,6 +8,12 @@
      [data-site-phone]    tel: link (text in its [dir=ltr] child, else itself)
      [data-site-email]    mailto: link (same)
      [data-site-address]  the address text (ar / en)
+   Stage B (same migration): settings whatsapp / hours_ar / hours_en / about_ar / about_en —
+     [data-site-whatsapp]  wa.me link            [data-site-hours]  the working hours text
+     [data-site-hours-badge]  the «open now» badge (built-in hours only): hidden when the office has its own hours
+     [data-site-about-page]   «من نحن»: the office text, shown in place of [data-site-story]; the footer blurb too
+     [data-site-platform-only] hidden once an office profile is shown (a text about the platform name itself)
+     [data-site-swap]      the platform name inside a fixed text / its aria-label → the office name
    Online: MarsaApi.siteProfile() (anon); the last profile is kept in localStorage so the next page opens with it at
    once. Demo (no config.js) or no data: the page keeps its built-in defaults.
    The footer texts that name the platform (footer.about / footer.rights) name the office instead.
@@ -75,6 +81,51 @@
       el.textContent = v;
     });
   }
+  // stage B: WhatsApp (stored 05xxxxxxxx) → wa.me/9665xxxxxxxx, shown +966 5x xxx xxxx
+  function setWhatsapp(v) {
+    var d = v.replace(/[^0-9]/g, '');
+    if (/^05[0-9]{8}$/.test(d)) d = '966' + d.slice(1);
+    else if (/^5[0-9]{8}$/.test(d)) d = '966' + d;
+    if (!/^9665[0-9]{8}$/.test(d)) return;
+    var shown = '+966 ' + d.slice(3, 5) + ' ' + d.slice(5, 8) + ' ' + d.slice(8);
+    document.querySelectorAll('[data-site-whatsapp]').forEach(function (a) {
+      a.setAttribute('href', 'https://wa.me/' + d);
+      textTarget(a).textContent = shown;
+    });
+  }
+  function setHours(p) {
+    var v = lang() === 'en' ? (str(p.hours_en, 120) || str(p.hours_ar, 120)) : str(p.hours_ar, 120);
+    if (!v) return;
+    document.querySelectorAll('[data-site-hours]').forEach(function (el) { el.removeAttribute('data-i18n'); el.textContent = v; });
+    // the «open now» badge knows only the built-in hours: hidden when the office has its own
+    document.querySelectorAll('[data-site-hours-badge]').forEach(function (el) { el.classList.add('is-site-off'); });
+  }
+  function aboutOf(p) { return lang() === 'en' ? (str(p.about_en, 600) || str(p.about_ar, 600)) : str(p.about_ar, 600); }
+  // «من نحن» page: the office text in place of the platform story
+  function setAboutPage(p) {
+    var v = aboutOf(p);
+    document.querySelectorAll('[data-site-about-page]').forEach(function (el) { el.textContent = v; el.hidden = !v; });
+    document.querySelectorAll('[data-site-story]').forEach(function (el) { el.hidden = !!v; });
+    document.querySelectorAll('[data-site-platform-only]').forEach(function (el) { el.hidden = true; });   // texts about the platform name
+  }
+  // [data-site-swap]: the platform name inside a fixed text (and its aria-label) → the office name
+  var PLATFORM_WORD = /مرسى( MARSA)?|MARSA/g;
+  function swapText(el, name) {
+    var walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = walk.nextNode())) {
+      if (n._siteOrig === undefined) n._siteOrig = n.nodeValue;
+      n.nodeValue = n._siteOrig.replace(PLATFORM_WORD, name);
+    }
+    var aria = el.getAttribute('aria-label');
+    if (aria !== null) {
+      if (!el.hasAttribute('data-site-orig-aria')) el.setAttribute('data-site-orig-aria', aria);
+      el.setAttribute('aria-label', el.getAttribute('data-site-orig-aria').replace(PLATFORM_WORD, name));
+    }
+  }
+  function setSwaps(name) {
+    if (!name) return;
+    document.querySelectorAll('[data-site-swap]').forEach(function (el) { swapText(el, name); });
+  }
   function setName(name) {
     if (!name) return;
     document.querySelectorAll('[data-site-brand]').forEach(function (a) { a.setAttribute('aria-label', name); a.removeAttribute('data-i18n-attr'); });
@@ -94,15 +145,17 @@
     return t + ' | ' + name;
   }
   // the footer texts that name the platform → the office (footer.officeAbout / officeRights, {name})
-  function setFooter(name) {
+  // the office «about» text (stage B), when set, is the footer blurb as is
+  function setFooter(name, about) {
     if (!name || !I18N || typeof I18N.t !== 'function') return;
     [['footer.about', 'footer.officeAbout'], ['footer.rights', 'footer.officeRights']].forEach(function (k) {
       var tpl = I18N.t(k[1]);
       if (!tpl || tpl === k[1]) return;
+      var text = k[0] === 'footer.about' && about ? about : tpl.split('{name}').join(name);
       document.querySelectorAll('[data-i18n="' + k[0] + '"], [data-site-text="' + k[0] + '"]').forEach(function (el) {
         el.removeAttribute('data-i18n');
         el.setAttribute('data-site-text', k[0]);
-        el.textContent = tpl.split('{name}').join(name);
+        el.textContent = text;
       });
     });
   }
@@ -133,9 +186,13 @@
     applyColor(str(p.brand_color, 7));
     setName(name);
     setLogo(name);
-    setFooter(name);
+    setFooter(name, aboutOf(p));
+    setSwaps(name);
+    setAboutPage(p);
     if (str(p.contact_phone, 40)) setPhone(str(p.contact_phone, 40));
     if (str(p.contact_email, 200)) setEmail(str(p.contact_email, 200));
+    if (str(p.whatsapp, 40)) setWhatsapp(str(p.whatsapp, 40));
+    setHours(p);
     setAddress(p);
   }
 

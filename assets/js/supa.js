@@ -217,7 +217,7 @@
       default_locale: 'اللغة الافتراضية', admin_email: 'بريد مدير المؤسسة', code: 'رمز الفرع', city: 'المدينة',
       is_active: 'التفعيل', public_intake_enabled: 'استقبال الطلبات العامة', brand_color: 'لون الهوية',
       contact_phone: 'هاتف التواصل', contact_email: 'بريد التواصل', address_ar: 'العنوان بالعربية',
-      address_en: 'العنوان بالإنجليزية', logo_path: 'الشعار', settings: 'الإعدادات', organization: 'المؤسسة',
+      address_en: 'العنوان بالإنجليزية', logo_path: 'الشعار', whatsapp: 'الواتساب', hours_ar: 'مواعيد العمل بالعربية', hours_en: 'مواعيد العمل بالإنجليزية', about_ar: 'نبذة المكتب بالعربية', about_en: 'نبذة المكتب بالإنجليزية', settings: 'الإعدادات', organization: 'المؤسسة',
       branch_id: 'الفرع', client_id: 'العميل', invitation: 'الدعوة', token: 'رمز الدعوة', last_branch: 'آخر فرع مفعّل',
       slug_taken: 'المعرّف المختصر (مستخدم لمؤسسة أخرى)', membership: 'العضوية', filters: 'عوامل التصفية', locale: 'اللغة', idempotencyKey: 'مفتاح العملية',
       // G3 detail codes / fields
@@ -2499,7 +2499,7 @@
     return rpc('site_served_ports', { p_org_slug: ORG_SLUG }, function () { return { data: null, error: null }; });
   }
   // 20261211000100: the office identity for its public website → {name_ar, name_en, brand_color, contact_phone,
-  //   contact_email, address_ar, address_en, logo_path} | null (unknown / inactive office); demo mode → null (page defaults)
+  //   contact_email, address_ar, address_en, logo_path, whatsapp, hours_ar, hours_en, about_ar, about_en} | null (unknown / inactive office); demo mode → null (page defaults)
   function siteProfile() {
     return rpc('site_profile', { p_org_slug: ORG_SLUG }, function () { return { data: null, error: null }; });
   }

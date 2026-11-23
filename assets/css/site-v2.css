@@ -291,3 +291,5 @@
 .site-wordmark { display: inline-block; font-weight: 800; font-size: 20px; line-height: 1.25; color: var(--text); max-width: 260px; }
 .site-v2 .footer-logo .site-wordmark { color: var(--text); font-size: 20px; padding: 4px 6px; }
 .site-v2 .drawer-head .site-wordmark { font-size: 18px; }
+/* stage B: the «open now» badge knows only the built-in hours — hidden when the office sets its own */
+.site-v2 .is-site-off { display: none !important; }

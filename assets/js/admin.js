@@ -3719,6 +3719,11 @@
           dField({ name: 'contact_email', label: t('f_contact_email'), value: st.contact_email, ltr: true, max: 160, type: 'email' }),
           dField({ name: 'address_ar', label: t('f_address_ar'), value: st.address_ar, type: 'textarea', max: 300 }),
           dField({ name: 'address_en', label: t('f_address_en'), value: st.address_en, type: 'textarea', max: 300, ltr: true }),
+          dField({ name: 'whatsapp', label: t('f_whatsapp'), value: st.whatsapp, ltr: true, max: 30, type: 'tel', hint: t('f_whatsapp_hint') }),
+          dField({ name: 'hours_ar', label: t('f_hours_ar'), value: st.hours_ar, max: 120, placeholder: t('f_hours_ph') }),
+          dField({ name: 'hours_en', label: t('f_hours_en'), value: st.hours_en, max: 120, ltr: true, placeholder: 'Sun – Thu: 8 am – 5 pm' }),
+          dField({ name: 'about_ar', label: t('f_about_ar'), value: st.about_ar, type: 'textarea', max: 600, hint: t('f_about_hint') }),
+          dField({ name: 'about_en', label: t('f_about_en'), value: st.about_en, type: 'textarea', max: 600, ltr: true }),
           dField({ name: 'public_intake_enabled', label: t('f_public_intake'), type: 'checkbox', value: o.public_intake_enabled !== false, hint: t('f_public_intake_hint'), full: true })
         ]),
         msg, el('div', { class: 'btn-group' }, saveBtn)
@@ -3741,7 +3746,8 @@
           public_intake_enabled: !!form.elements.public_intake_enabled.checked,
           settings: {
             brand_color: color, contact_phone: v('contact_phone'), contact_email: mail ? mail.toLowerCase() : null,
-            address_ar: v('address_ar'), address_en: v('address_en')
+            address_ar: v('address_ar'), address_en: v('address_en'),
+            whatsapp: v('whatsapp'), hours_ar: v('hours_ar'), hours_en: v('hours_en'), about_ar: v('about_ar'), about_en: v('about_en')
           }   // settings.logo_path is left as is (keys not sent are kept): «شعار المؤسسة» below changes it
         };
         saveBtn.disabled = true;
