@@ -2498,6 +2498,11 @@
   function siteServedPorts() {
     return rpc('site_served_ports', { p_org_slug: ORG_SLUG }, function () { return { data: null, error: null }; });
   }
+  // 20261211000100: the office identity for its public website → {name_ar, name_en, brand_color, contact_phone,
+  //   contact_email, address_ar, address_en, logo_path} | null (unknown / inactive office); demo mode → null (page defaults)
+  function siteProfile() {
+    return rpc('site_profile', { p_org_slug: ORG_SLUG }, function () { return { data: null, error: null }; });
+  }
   // o = { orgId?, name (consignee block or name), vatNumber?, crNumber?, limit? } → { source_name, latin_key, candidates
   //   [{client_id, name_ar, name_en, confidence 0..100, method, review, reasons}], best {client_id, confidence, method} | null,
   //   suggested, conflict, confirmed:false, thresholds {suggest:90, review:70} }   (never links: confirm with confirmClientMatch)
@@ -4975,7 +4980,7 @@
     listPayments: listPayments, txDisbursements: txDisbursements, checkPaymentDuplicates: checkPaymentDuplicates,
     matchPaymentTransaction: matchPaymentTransaction, saveCustodyEntry: saveCustodyEntry, voidCustodyEntry: voidCustodyEntry,
     listCustodyEntries: listCustodyEntries, custodyBalances: custodyBalances, clientCustodyBalance: clientCustodyBalance,
-    listServiceItems: listServiceItems, getServiceItemPrice: getServiceItemPrice, setServiceItemPrice: setServiceItemPrice, getServedPorts: getServedPorts, saveServedPorts: saveServedPorts, siteServedPorts: siteServedPorts, txStorageGate: txStorageGate, approveStorageOverride: approveStorageOverride, updateContainerStorage: updateContainerStorage, listDriversDirectory: listDriversDirectory, saveDriverEntry: saveDriverEntry,
+    listServiceItems: listServiceItems, getServiceItemPrice: getServiceItemPrice, setServiceItemPrice: setServiceItemPrice, getServedPorts: getServedPorts, saveServedPorts: saveServedPorts, siteServedPorts: siteServedPorts, siteProfile: siteProfile, txStorageGate: txStorageGate, approveStorageOverride: approveStorageOverride, updateContainerStorage: updateContainerStorage, listDriversDirectory: listDriversDirectory, saveDriverEntry: saveDriverEntry,
     // 20261201000100: legacy gaps (client category / Daftra code, follow-up employee)
     setClientLegacyFields: setClientLegacyFields, setTransactionResponsible: setTransactionResponsible, listAssignableStaff: listAssignableStaff,
     listContainers: listContainers, addContainer: addContainer, updateContainer: updateContainer,
