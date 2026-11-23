@@ -59,8 +59,8 @@ check('the menu groups name only NAV items', () => {
   const bad = groups.flatMap(g => g.items).filter(id => navIds.indexOf(id) === -1);
   return bad.length === 0 || 'unknown: ' + bad.join(', ');
 });
-check('every NAV item has a menu group (search / help in the top bar)', () => {
-  const named = new Set(groups.flatMap(g => g.items).concat(['search', 'help']));
+check('every NAV item has a menu group (search / help in the top bar, the platform panel in the user menu)', () => {
+  const named = new Set(groups.flatMap(g => g.items).concat(['search', 'help', 'platform']));
   const miss = navIds.filter(id => !named.has(id));
   return miss.length === 0 || 'no group: ' + miss.join(', ');
 });
@@ -76,6 +76,13 @@ check('owner labels: «المعاملات», «الفوترة», «الربط ا
   const ctx = { window: {} }; vm.runInNewContext(read('assets/i18n/app.js'), ctx);
   const a = ctx.window.MarsaAppDict.ar;
   return (a.pnav_register === 'المعاملات' && a.pnav_billing === 'الفوترة' && a.pnav_daftra === 'الربط المحاسبي') || JSON.stringify(a);
+});
+
+check('two panels: platform.html has its own menu (its sections), the office menu has no «platform» item', () => {
+  const pf = read('platform.html');
+  const ids = [...chrome.matchAll(/\['pf_[a-z]+', '(pf-[a-z]+-title)'/g)].map(m => m[1]);
+  const miss = ids.filter(id => pf.indexOf('id="' + id + '"') === -1);
+  return (ids.length === 7 && miss.length === 0 && groups.every(g => g.items.indexOf('platform') === -1)) || JSON.stringify({ ids, miss });
 });
 
 console.log('\n' + '-'.repeat(70));

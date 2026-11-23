@@ -91,6 +91,10 @@
 .pl-preview-list a:hover { background: #F1EFEA; }
 .pl-signin { margin: 12px 0; }
 
+/* platform panel: plain group headings (no folding: few items) */
+.pl-grp-static { cursor: default; }
+.pl-brand-mark .icon { width: 20px; height: 20px; }
+
 /* the office in the brand (the shell fills [data-shell-orgname]: building icon or logo + name) */
 .pl-brand-org { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; font-weight: 700; font-size: 14px; line-height: 1.35; }
 .pl-brand-org[hidden] { display: none; }
@@ -167,3 +171,14 @@
 }
 .pl-backdrop[hidden] { display: none; }
 @media print { .pl-side, .pl-top { display: none !important; } .plat-v2 { padding: 0 !important; } }
+
+/* == 7) the platform panel (platform.html): sections in the owner's order; the name / sign-out live in the top bar == */
+.plat-v2 .pf-app > section[aria-labelledby="pf-orgs-title"] { order: 1; }
+.plat-v2 .pf-app > section[aria-labelledby="pf-create-title"] { order: 2; }
+.plat-v2 .pf-app > section[aria-labelledby="pf-subs-title"] { order: 3; }
+.plat-v2 .pf-app > section[aria-labelledby="pf-plans-title"] { order: 4; }
+.plat-v2 .pf-app > section[aria-labelledby="pf-ai-title"] { order: 5; }
+.plat-v2 .pf-app > section[aria-labelledby="pf-health-title"] { order: 6; }
+.plat-v2 .pf-app > section[aria-labelledby="pf-errors-title"] { order: 7; }
+.plat-v2 .pf-app > section { scroll-margin-top: calc(var(--pl-top) + 12px); }
+.plat-v2 .pf-topbar .pf-me, .plat-v2 .pf-topbar [data-pf-signout], .plat-v2 .pf-topbar [data-pf-signout-all] { display: none !important; }

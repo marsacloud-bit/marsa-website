@@ -11,6 +11,10 @@
    guide live in the top bar, not in the menu. The office website and the client page are previews only
    («معاينة الموقع وصفحة العميل», new tab) — not platform functions.
    Each link carries data-nav-id, so MarsaShell.setActive / setBadge (counts) paint it like before.
+   Two panels, two menus (owner 2026-11-23, «فكرة سلة»): the PLATFORM panel (platform.html — the platform owner only:
+   subscribed offices, plans, AI keys, system health; no transactions) has its own menu (PF_GROUPS, the sections of
+   that page); every other page is the OFFICE panel (the office's staff work) with the GROUPS menu. The user menu
+   links one panel to the other when the person has both.
    Hide, not delete: the old site header / footer and admin.html's in-page menu stay in the markup (CSS hides them).
    Texts: assets/i18n/app.js ('app.pl_*', 'app.pnav_*'). Data goes in with textContent only.
    ===================================================================== */
@@ -30,11 +34,18 @@
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'reports', items: ['reports', 'fasah_recon', 'changes'] },
     { id: 'settings', items: ['org', 'branches', 'members', 'requirements', 'attention_rules', 'audit', 'errors', 'legacy_import'] },
-    { id: 'platform', items: ['platform'] },
     { id: 'account', items: ['portal', 'request', 'tracking'] }
   ];
-  var TOP_ONLY = { search: 1, help: 1 };   // in the top bar, not in the menu
-  var OPEN_DEFAULT = { daily: true, platform: true, account: true };
+  var TOP_ONLY = { search: 1, help: 1, platform: 1 };   // in the top bar / the user menu, not in the office menu
+  var OPEN_DEFAULT = { daily: true, account: true };
+  // the platform panel (platform.html): its own sections, in the owner's order
+  var PF_GROUPS = [
+    { id: 'pf_offices', items: [['pf_orgs', 'pf-orgs-title', 'building'], ['pf_create', 'pf-create-title', 'userPlus']] },
+    { id: 'pf_subs', items: [['pf_subs', 'pf-subs-title', 'chart'], ['pf_plans', 'pf-plans-title', 'receipt']] },
+    { id: 'pf_ai', items: [['pf_ai', 'pf-ai-title', 'scan']] },
+    { id: 'pf_system', items: [['pf_health', 'pf-health-title', 'shield'], ['pf_errors', 'pf-errors-title', 'alert']] }
+  ];
+  var PF_PAGE = (document.body.getAttribute('data-page') || '') === 'platform';
   // the old list merged into «المعاملات» (owner 2026-11-18): its detail routes light the register item
   var ADMIN_ACTIVE = { tx: 'register', transactions: 'register', request: 'requests', client: 'clients', import: 'imports' };
   var PAGE_ACTIVE = { ocr: 'ocr', 'bulk-upload': 'bulk', help: 'help', platform: 'platform' };
@@ -127,13 +138,14 @@
       fold.setAttribute('aria-pressed', mini ? 'true' : 'false');
     });
     // the office (name + logo, filled by the shell) once signed in; the platform name before that
-    var signedIn = status === 'ready' && sh && sh.orgId && sh.orgId();
-    var plat = el('span', { class: 'pl-brand-text' }, [el('b', { text: t('brand') }), el('small', { text: t('pl_tagline') })]);
+    var signedIn = !PF_PAGE && status === 'ready' && sh && sh.orgId && sh.orgId();
+    var plat = el('span', { class: 'pl-brand-text' }, [el('b', { text: t('brand') }), el('small', { text: t(PF_PAGE ? 'pl_platform_panel' : 'pl_tagline') })]);
     plat.hidden = !!signedIn;
-    side.appendChild(el('div', { class: 'pl-brand' }, [orgSlot, plat, fold]));
+    side.appendChild(el('div', { class: 'pl-brand' }, PF_PAGE ? [el('span', { class: 'pl-brand-mark', 'aria-hidden': 'true' }, [ico('globe')]), plat, fold] : [orgSlot, plat, fold]));
 
     var nav = el('nav', { class: 'pl-nav', 'aria-label': t('pl_menu_aria') });
     side.appendChild(nav);
+    if (PF_PAGE) { renderPlatformMenu(nav, sh, status); paint(); return; }
     var items = status === 'ready' && sh ? sh.navItems() : [];
     if (!items.length) {
       if (status === 'signedout' || status === 'error') {
@@ -195,6 +207,35 @@
     paint();
   }
 
+  // the platform panel menu: links to the sections of platform.html (platform owner only)
+  function renderPlatformMenu(nav, sh, status) {
+    if (!(status === 'ready' && sh && sh.isPlatformAdmin && sh.isPlatformAdmin())) {
+      if (status === 'signedout' || status === 'error') nav.appendChild(el('a', { class: 'btn btn-primary btn-block pl-signin', href: 'login.html#staff', text: t('sign_in') }));
+      return;
+    }
+    PF_GROUPS.forEach(function (g) {
+      var list = el('ul', { class: 'pl-list', id: 'pl-grp-' + g.id });
+      var head = el('div', { class: 'pl-grp-btn pl-grp-static' }, [el('span', { text: t('pl_grp_' + g.id) })]);
+      g.items.forEach(function (it) {
+        var label = t('pl_' + it[0]);
+        var a = el('a', { class: 'pl-link', href: '#' + it[1], 'data-pf-target': it[1], title: label }, [ico(it[2]), el('span', { text: label })]);
+        a.addEventListener('click', function (e) {
+          var target = doc.getElementById(it[1]);
+          if (!target) return;
+          e.preventDefault();
+          var card = target.closest('section') || target;
+          card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (history.replaceState) history.replaceState(null, '', '#' + it[1]);
+          pfActive = it[1]; markActive();
+          if (body.classList.contains('pl-open')) closeDrawer();
+        });
+        list.appendChild(el('li', null, [a]));
+      });
+      nav.appendChild(el('div', { class: 'pl-grp', 'data-group': g.id }, [head, list]));
+    });
+  }
+  var pfActive = (location.hash || '').replace(/^#/, '') || 'pf-orgs-title';
+
   /* ---------------- top bar ---------------- */
   function dates() {
     var box = el('div', { class: 'pl-dates', 'aria-label': t('pl_today') });
@@ -220,7 +261,7 @@
     });
     top.appendChild(menuBtn);
 
-    if (ready) {
+    if (ready && !PF_PAGE) {
       var search = el('button', { class: 'pl-search', type: 'button', 'aria-label': t('search_aria') },
         [ico('search'), el('span', { text: t('search_field_hint') }), el('kbd', { text: 'Ctrl K' })]);
       search.addEventListener('click', function () { var s = SH(); if (s && s.openSearch) s.openSearch(); });
@@ -232,7 +273,7 @@
     if (ready) {
       var items = sh.navItems(), alerts = null, help = null;
       items.forEach(function (it) { if (it.id === 'alerts') alerts = it; if (it.id === 'help') help = it; });
-      if (alerts) {
+      if (alerts && !PF_PAGE) {
         acts.appendChild(el('a', { class: 'pl-tbtn', href: alerts.local ? '#alerts' : alerts.href, 'data-nav-id': 'alerts', title: alerts.label, 'aria-label': alerts.label }, [ico('bell')]));
       }
       if (help) acts.appendChild(el('a', { class: 'pl-tbtn', href: help.href, title: help.label, 'aria-label': help.label, text: '؟' }));
@@ -252,6 +293,12 @@
     while (userMeta.firstChild) userMeta.removeChild(userMeta.firstChild);
     userMeta.appendChild(el('strong', { text: name }));
     userMeta.appendChild(el('span', { text: (u.roles || []).join('، ') }));
+    // the other panel, when the person has it (platform owner <-> office staff)
+    var old = userMenuEl.querySelector('.pl-switch'); if (old) old.parentNode.removeChild(old);
+    var office = sh.navItems().some(function (it) { return it.id === 'dashboard'; });
+    var sw = PF_PAGE ? (office ? ['admin.html', 'pl_office_panel', 'home'] : null)
+      : (sh.isPlatformAdmin && sh.isPlatformAdmin() ? ['platform.html', 'pl_platform_panel', 'globe'] : null);
+    if (sw) userMenuEl.insertBefore(el('a', { class: 'pl-switch', href: sw[0] }, [ico(sw[2]), el('span', { text: t(sw[1]) })]), secLink);
     return userWrap;
   }
 
@@ -265,6 +312,14 @@
     return PAGE_ACTIVE[p] || null;
   }
   function markActive() {
+    if (PF_PAGE) {
+      side.querySelectorAll('.pl-link[data-pf-target]').forEach(function (a) {
+        var on = a.getAttribute('data-pf-target') === pfActive;
+        a.classList.toggle('is-active', on);
+        if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+      });
+      return;
+    }
     var id = activeId();
     side.querySelectorAll('.pl-link[data-nav-id]').forEach(function (a) {
       var on = a.getAttribute('data-nav-id') === id;
