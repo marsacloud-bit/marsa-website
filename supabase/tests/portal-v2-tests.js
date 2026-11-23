@@ -47,6 +47,28 @@ check('one accent: segmented tabs, info notes on the accent tint (not blue), mea
     && !/alert-(success|warning|danger) \{/.test(css) && !/#0B3A6E|#1673B8/i.test(css)) || 'css');
 check('sw.js precaches portal-v2.css', () => /'assets\/css\/pages\/portal-v2\.css'/.test(sw) || 'sw');
 
+// step 2: the stage line («خط سير المعاملة»)
+const pjs = read('assets/js/portal.js');
+const lineFn = pjs.slice(pjs.indexOf('function stagesFor('), pjs.indexOf('function renderStages('));
+check('stage line: stages from the configured chain (status_labels), no stage list written in the code', () =>
+  (lineFn.length > 500 && /state\.labels\.operational_status/.test(lineFn) && !/'customs_declaration'|'transport'|'appointment'/.test(lineFn)) || 'source');
+check('stage line: the empty-container return only when the transaction has containers (or is at that stage)', () =>
+  (/hasCtr \|\| s\.code !== 'empty_return' \|\| s\.code === tx\.operational_status/.test(lineFn)) || 'empty_return');
+check('stage line: on top of the transaction; a cancelled one keeps its box; the old list hidden by CSS, not deleted', () =>
+  (/var line = tx\.cancelled_at \? null : renderStageLine\(tx\)/.test(pjs) && /stagePanel\.setAttribute\('data-stage-panel', 'line'\)/.test(pjs)
+    && /function renderStages\(tx\)/.test(pjs) && /\[data-stage-panel="line"\] \{ display: none; \}/.test(css)) || 'placement');
+check('stage line: done / current / not started marked with text for screen readers, not colour only; data through h() (no innerHTML)', () =>
+  (/tx-step is-' \+ st/.test(lineFn) && /msg\('step_' \+ st\)/.test(lineFn) && /aria-current/.test(lineFn) && !/innerHTML/.test(lineFn)) || 'a11y');
+check('the list: «المرحلة n من t» under the stage badge (not for a cancelled transaction)', () =>
+  (/txBadge\(tx\), tx\.cancelled_at \? null : stageMini\(tx\)/.test(pjs) && /\.tx-mini-bar/.test(css)) || 'list');
+check('stage line texts exist in Arabic and English', () => {
+  const miss = ['lineTitle', 'lineNow', 'stepOf', 'step_done', 'step_current', 'step_todo'].filter(k => (dict.match(new RegExp('\\b' + k + ':', 'g')) || []).length !== 2);
+  return miss.length === 0 || 'missing: ' + miss.join(', ');
+});
+check('stage line: vertical on narrow screens', () => (/@media \(max-width: 760px\)[\s\S]*\.tx-steps \{ grid-auto-flow: row;/.test(css)) || 'mobile');
+check('main.js animates numeric counters only (the tab counts data-count="tx" are not reset to 0)', () =>
+  (/qsa\('\[data-count\]'\)\.filter\(function \(el\) \{ return isFinite\(parseFloat\(el\.getAttribute\('data-count'\)\)\); \}\)/.test(read('assets/js/main.js'))) || 'main.js');
+
 console.log('\n' + '-'.repeat(70));
 if (fails.length) { console.log('FAILURES:'); fails.forEach(f => console.log('  - ' + f)); }
 console.log((nFail ? 'FAILED' : 'OK') + ' — ' + nPass + ' passed, ' + nFail + ' failed');

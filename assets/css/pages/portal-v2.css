@@ -84,3 +84,43 @@
   .portal-v2 .page-hero .lead { display: none; }
   .portal-v2 .page-hero::after { display: none; }
 }
+
+/* == the stage line («خط سير المعاملة», owner 2026-11-23) ==
+   Across the top of a transaction: done stages with a tick, the current one ringed, the rest faded.
+   The configured chain comes from status_labels (portal.js stagesFor); vertical on narrow screens. */
+.tx-line { padding: 20px 22px; margin-bottom: 20px; border: 1px solid var(--border); border-radius: 16px; box-shadow: none; background: #fff; }
+.tx-line-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.tx-line-head h4 { margin: 0; font-size: var(--fs-md); }
+.tx-line-count { padding: 4px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-weight: 800; font-size: .85rem; white-space: nowrap; }
+.tx-line-now { margin: 6px 0 20px; color: var(--muted); }
+.tx-line-now strong { color: var(--accent-strong); }
+.tx-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.tx-step { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 4px; text-align: center; }
+/* the connector from the previous stage's dot to this one */
+.tx-step::before { content: ""; position: absolute; top: 15px; inset-inline-end: 50%; width: 100%; height: 3px; background: var(--border); }
+.tx-step:first-child::before { display: none; }
+.tx-step.is-done::before, .tx-step.is-current::before { background: var(--accent); }
+.tx-step-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--border-strong); }
+.tx-step-dot .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 3; }
+.tx-step.is-done .tx-step-dot { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tx-step.is-current .tx-step-dot { border: 3px solid var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); }
+.tx-step.is-current .tx-step-dot::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+.tx-step-name { font-size: .82rem; font-weight: 700; line-height: 1.4; color: var(--navy-dark); }
+.tx-step.is-current .tx-step-name { color: var(--accent-strong); font-weight: 800; }
+.tx-step.is-todo .tx-step-name { color: var(--muted); font-weight: 600; }
+/* with the line on top, the old vertical stage list in the side column is hidden (kept in the page) */
+.portal-v2 [data-stage-panel="line"] { display: none; }
+
+/* the list: a short bar and «المرحلة 4 من 10» under the stage badge */
+.tx-mini { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.tx-mini-bar { flex: none; width: 70px; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.tx-mini-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.tx-mini-text { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .tx-steps { grid-auto-flow: row; grid-auto-columns: auto; }
+  .tx-step { flex-direction: row; align-items: center; gap: 12px; padding: 0 0 14px; text-align: start; }
+  .tx-step::before { top: auto; bottom: calc(100% - 16px); inset-inline-end: auto; inset-inline-start: 14.5px; width: 3px; height: 100%; }
+  .tx-step-name { font-size: .9rem; }
+}
