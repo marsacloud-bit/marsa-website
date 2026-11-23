@@ -182,3 +182,5 @@
 .plat-v2 .pf-app > section[aria-labelledby="pf-errors-title"] { order: 7; }
 .plat-v2 .pf-app > section { scroll-margin-top: calc(var(--pl-top) + 12px); }
 .plat-v2 .pf-topbar .pf-me, .plat-v2 .pf-topbar [data-pf-signout], .plat-v2 .pf-topbar [data-pf-signout-all] { display: none !important; }
+/* staff dashboard: each section has its own heading — the old page title band («لوحة الموظفين» + lead) is hidden */
+.plat-v2 .adm-hero { display: none; }

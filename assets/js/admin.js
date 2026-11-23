@@ -51,7 +51,7 @@
      ------------------------------------------------------------------ */
   var T = {
     views: {
-      dashboard: 'نظرة عامة', requests: 'الطلبات الواردة', transactions: 'المعاملات', clients: 'العملاء',
+      dashboard: 'مهامي اليوم', requests: 'الطلبات الواردة', transactions: 'المعاملات', clients: 'العملاء',
       messages: 'رسائل التواصل', imports: 'سجل الاستيراد', members: 'الأعضاء والدعوات',
       org: 'المؤسسة', branches: 'الفروع', audit: 'سجل التدقيق', errors: 'أخطاء الواجهة'
     },
@@ -344,6 +344,8 @@
       inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/>',
       layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
       clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      check: '<path d="M5 12l4 4 10-10"/>',   // «مهامي اليوم» (owner 2026-11-23)
+      calendar: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
       alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
       chevron: '<path d="m9 18 6-6-6-6"/>',   // points back in RTL; flipped for LTR in CSS
       'chevron-down': '<path d="m6 9 6 6 6-6"/>',   // nav group fold (same in RTL and LTR)
@@ -1620,8 +1622,8 @@
      an unknown or forbidden tab → the default tab. Without MarsaDash the overview still works.
      ------------------------------------------------------------------ */
   var DASH_FALLBACK = {
-    ar: { tabs_label: 'أقسام لوحة التحكم', tab_overview: 'نظرة عامة', tab_ops: 'التشغيل', tab_finance: 'المالية', tab_management: 'الإدارة' },
-    en: { tabs_label: 'Dashboard sections', tab_overview: 'Overview', tab_ops: 'Operations', tab_finance: 'Finance', tab_management: 'Management' }
+    ar: { tabs_label: 'أقسام لوحة التحكم', tab_today: 'مهامي اليوم', tab_overview: 'نظرة عامة', tab_ops: 'التشغيل', tab_finance: 'المالية', tab_management: 'الإدارة' },
+    en: { tabs_label: 'Dashboard sections', tab_today: 'My day', tab_overview: 'Overview', tab_ops: 'Operations', tab_finance: 'Finance', tab_management: 'Management' }
   };
   function dashT(k, vars) {
     var I = window.MarsaI18n, key = 'dash.' + k;
@@ -1630,12 +1632,15 @@
   }
   function dashModule() { var D = window.MarsaDash; return D && typeof D.render === 'function' ? D : null; }
   function dashTabs() {
-    var tabs = ['overview', 'ops'];
+    var tabs = ['today', 'overview', 'ops'];   // owner 2026-11-23 (ق5): «مهامي اليوم» first, for every staff member
     if (canAny(R.finRead)) tabs.push('finance');
     if (canAny(R.mgmt)) tabs.push('management');
     return tabs;
   }
   function dashDefaultTab() {
+    return 'today';   // owner 2026-11-23: every staff member opens on «مهامي اليوم» (the role tabs stay, one click away)
+  }
+  function dashDefaultTabOld() {   // the role default before «مهامي اليوم» (kept)
     if (!dashModule()) return 'overview';
     if (canAny(R.mgmt)) return 'management';
     if (canAny(['accountant', 'accounts_manager'])) return 'finance';
@@ -1653,6 +1658,7 @@
     var tabs = dashTabs();
     var tab = param && tabs.indexOf(param) !== -1 ? param : dashDefaultTab();
     var strip = dashTabStrip(tab, tabs);
+    if (tab === 'today') return renderToday(strip);
     if (tab === 'overview') return renderOverview(strip);
     var out = frag(dHead(viewLabel('dashboard'), t('dash_sub')));
     out.appendChild(strip);
@@ -1672,6 +1678,116 @@
     if (I && typeof I.t === 'function') { var s = I.t(key, vars); if (s && s !== key) return s; }
     return fallback;
   }
+  /* ------------------------------------------------------------------
+     «مهامي اليوم» (owner 2026-11-23, suggestion ق5; picture docs/owner/designs/staff-panel-mockup.html): what needs
+     this employee's work today — one main action, four counts (late / to review / today's appointments / containers
+     not returned), the open alerts with the action they need, today's appointments, the latest open transactions.
+     Everything comes from the existing reads (RLS: only what the caller may see, by branch and role); a failed read
+     shows its own message and the rest of the page still works. Colours carry meaning only, always with a word.
+     ------------------------------------------------------------------ */
+  function todayChip(tone, text) {
+    var ic = tone === 'ok' ? 'check' : (tone === 'bad' ? 'alert' : 'clock');
+    return el('span', { class: 'tdy-chip tdy-' + tone }, [svgIcon(ic), text]);
+  }
+  function todayTime(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d)) return '—';
+    var h = d.getHours(), m = d.getMinutes();
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+  }
+  function renderToday(strip) {
+    var ops = canAny(R.opsWriter);
+    var statsP = typeof (api && api.dashboardStats) === 'function' ? call('dashboardStats', S.orgId) : Promise.resolve({ data: null, error: { code: 'MRS_UNAVAILABLE' } });
+    return Promise.all([
+      statsP.then(function (r) { return fillStats(r.error ? {} : normStats(r.data)); }),
+      call('listAlerts', { orgId: S.orgId, limit: 50 }),
+      call('listAppointments', { orgId: S.orgId, from: todayISO(0) + 'T00:00:00', to: todayISO(1) + 'T00:00:00' }),
+      api.listTransactions({ orgId: S.orgId, cancelled: 'exclude', limit: 30 })
+    ]).then(function (res) {
+      var st = res[0], ar = res[1], pr = res[2], tr = res[3];
+      var g3 = opsDashCounts(ar, pr);
+      var out = frag();
+      var p = (S.ctx && S.ctx.profile) || {};
+      var hour = new Date().getHours();
+      var hello = t(hour < 12 ? 'tdy_morning' : 'tdy_evening') + (p.full_name ? t('tdy_name_sep') + p.full_name : '');
+      var actions = [];
+      if (ops) {
+        actions.push(el('a', { class: 'btn btn-ghost', href: '#requests', text: t('tdy_requests') }));
+        actions.push(el('a', { class: 'btn btn-primary', href: 'ocr.html#new-tx', 'data-act': 'new-tx-read' }, [svgIcon('plus'), t('tdy_new_read')]));
+      }
+      out.appendChild(el('div', { class: 'tdy-head' }, [
+        el('div', null, [el('h1', { class: 'tdy-title', text: t('tdy_title') }), el('p', { class: 'tdy-sub', text: hello + t('tdy_sub_sep') + t('tdy_sub') })]),
+        actions.length ? el('div', { class: 'tdy-actions' }, actions) : null
+      ]));
+      if (strip) out.appendChild(strip);
+
+      // four counts (a count that could not be read shows «—», never 0)
+      var late = g3.alerts ? g3.alerts.critical : null, review = st.docs, appts = g3.appts ? g3.appts.total : null;
+      var tile = function (o) {
+        return el('a', { class: 'tdy-tile tdy-tile-' + o.tone, href: o.href }, [
+          el('span', { class: 'tdy-tile-lbl' }, [el('span', { class: 'tdy-dot', 'aria-hidden': 'true' }), o.label]),
+          el('span', { class: 'tdy-tile-val num', text: fmtCount(o.value) }),
+          el('span', { class: 'tdy-tile-sub', text: o.sub })
+        ]);
+      };
+      out.appendChild(el('div', { class: 'tdy-tiles' }, [
+        tile({ tone: late ? 'bad' : 'calm', label: t('tdy_late'), value: late, href: '#alerts', sub: t('tdy_late_sub') }),
+        tile({ tone: review ? 'warn' : 'calm', label: t('tdy_review'), value: review, href: '#transactions', sub: t('tdy_review_sub') }),
+        tile({ tone: 'acc', label: t('tdy_appts'), value: appts, href: '#schedule', sub: g3.appts ? t('tdy_appts_sub', { c: fmtCount(g3.appts.confirmed), r: fmtCount(g3.appts.requested) }) : t('kpi_unavailable') }),
+        tile({ tone: st.overdue ? 'bad' : 'acc', label: t('tdy_returns'), value: st.overdue, href: '#transactions?status=', sub: st.due3 != null ? t('tdy_returns_sub', { n: fmtCount(st.due3) }) : '' })
+      ]));
+
+      // the open alerts, the most urgent first, each with the action it needs
+      var SEV = { critical: 0, warning: 1, info: 2 };
+      var alerts = ar && !ar.error ? rowsOf(ar.data).filter(function (x) { return x && x.status !== 'resolved'; })
+        .sort(function (x, y) { return (SEV[x.severity] == null ? 3 : SEV[x.severity]) - (SEV[y.severity] == null ? 3 : SEV[y.severity]); }).slice(0, 6) : [];
+      var alertBody = ar && ar.error ? dAlert('danger', errText(ar.error)) : (!alerts.length ? emptyState('check', t('tdy_no_alerts')) : el('ul', { class: 'tdy-list' }, alerts.map(function (x) {
+        var tone = x.severity === 'critical' ? 'bad' : (x.severity === 'warning' ? 'warn' : 'info');
+        var title = (isEn() && x.title_en) || x.title_ar || x.title_en || x.kind || '';
+        var ref = x.transaction_ref || x.ref;
+        return el('li', null, [
+          todayChip(tone, t('tdy_sev_' + tone)),
+          el('div', { class: 'tdy-what' }, [el('b', { text: title }), ref ? el('small', null, [el('bdi', { dir: 'ltr', class: 'num', text: ref })]) : null]),
+          el('a', { class: 'tdy-go', href: x.transaction_id ? '#tx/' + x.transaction_id : '#alerts', text: t('tdy_open') })
+        ]);
+      })));
+      // today's appointments
+      var apptRows = pr && !pr.error ? rowsOf(pr.data).filter(function (x) { return x && x.status !== 'cancelled' && x.status !== 'rescheduled'; }).slice(0, 8) : [];
+      var apptBody = pr && pr.error ? dAlert('danger', errText(pr.error)) : (!apptRows.length ? emptyState('calendar', t('tdy_no_appts')) : el('ul', { class: 'tdy-list' }, apptRows.map(function (x) {
+        var tone = x.status === 'confirmed' || x.status === 'completed' ? 'ok' : (x.status === 'missed' ? 'bad' : 'warn');
+        var ctr = x.containers && x.containers.container_no, ref = x.transactions && x.transactions.ref;
+        return el('li', null, [
+          el('span', { class: 'tdy-time num', dir: 'ltr', text: todayTime(x.appointment_at) }),
+          el('div', { class: 'tdy-what' }, [el('b', null, [ctr ? el('bdi', { dir: 'ltr', class: 'num', text: ctr }) : t('tdy_appt')]),
+            ref ? el('small', null, [el('bdi', { dir: 'ltr', class: 'num', text: ref })]) : null]),
+          todayChip(tone, t('tdy_appt_' + (['requested', 'confirmed', 'completed', 'missed'].indexOf(x.status) >= 0 ? x.status : 'requested'))),
+          x.transaction_id ? el('a', { class: 'tdy-go', href: '#tx/' + x.transaction_id, text: t('tdy_open') }) : null
+        ]);
+      })));
+      out.appendChild(el('div', { class: 'tdy-cols' }, [
+        dCard(t('tdy_alerts'), alertBody, [el('a', { class: 'btn btn-sm btn-ghost', href: '#alerts', text: t('see_all') })]),
+        dCard(t('tdy_appts_title'), apptBody, [el('a', { class: 'btn btn-sm btn-ghost', href: '#schedule', text: t('tdy_schedule') })])
+      ]));
+
+      // the latest open transactions (the office's, as the caller may see them)
+      var txRows = tr && !tr.error ? rowsOf(tr.data).filter(function (x) { return x && x.operational_status !== 'closed'; }).slice(0, 8) : [];
+      var txBody = tr && tr.error ? dAlert('danger', errText(tr.error)) : (!txRows.length ? emptyState('layers', t('tdy_no_tx')) : el('div', { class: 'tdy-table-wrap' }, el('table', { class: 'tdy-table' }, [
+        el('thead', null, el('tr', null, [t('col_ref'), t('tdy_col_client'), t('tdy_col_bl'), t('col_port'), t('tdy_col_stage')].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
+        el('tbody', null, txRows.map(function (x) {
+          return el('tr', null, [
+            el('td', null, el('a', { href: '#tx/' + x.id }, el('bdi', { dir: 'ltr', class: 'num', text: x.ref || '' }))),
+            el('td', { text: (x.clients && x.clients.name_ar) || '—' }),
+            el('td', null, x.bl_number ? el('bdi', { dir: 'ltr', class: 'num', text: x.bl_number }) : '—'),
+            el('td', { text: x.port_code || '—' }),
+            el('td', null, el('span', { class: 'tdy-chip tdy-stage', text: lbl('operational_status', x.operational_status) }))
+          ]);
+        }))
+      ])));
+      out.appendChild(dCard(t('tdy_tx'), txBody, [el('a', { class: 'btn btn-sm btn-ghost', href: '#register', text: t('tdy_all_tx') })]));
+      return out;
+    });
+  }
+
   function renderOverview(strip) {
     var ops = canAny(R.opsWriter);
     var statsP = typeof (api && api.dashboardStats) === 'function' ? call('dashboardStats', S.orgId) : Promise.resolve({ data: null, error: { code: 'MRS_UNAVAILABLE' } });
