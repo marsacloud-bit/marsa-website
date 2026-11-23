@@ -1769,16 +1769,18 @@
         dCard(t('tdy_appts_title'), apptBody, [el('a', { class: 'btn btn-sm btn-ghost', href: '#schedule', text: t('tdy_schedule') })])
       ]));
 
-      // the latest open transactions (the office's, as the caller may see them)
-      var txRows = tr && !tr.error ? rowsOf(tr.data).filter(function (x) { return x && x.operational_status !== 'closed'; }).slice(0, 8) : [];
+      // the latest open transactions (the office's, as the caller may see them); operationally finished ones
+      // (complete / billing / billed / closed) are not today's work
+      var TDY_DONE = { operationally_complete: 1, under_billing: 1, billed: 1, closed: 1 };
+      var txRows = tr && !tr.error ? rowsOf(tr.data).filter(function (x) { return x && !TDY_DONE[x.operational_status]; }).slice(0, 8) : [];
       var txBody = tr && tr.error ? dAlert('danger', errText(tr.error)) : (!txRows.length ? emptyState('layers', t('tdy_no_tx')) : el('div', { class: 'tdy-table-wrap' }, el('table', { class: 'tdy-table' }, [
         el('thead', null, el('tr', null, [t('col_ref'), t('tdy_col_client'), t('tdy_col_bl'), t('col_port'), t('tdy_col_stage')].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
         el('tbody', null, txRows.map(function (x) {
           return el('tr', null, [
-            el('td', null, el('a', { href: '#tx/' + x.id }, el('bdi', { dir: 'ltr', class: 'num', text: x.ref || '' }))),
+            el('td', { class: 'tdy-nowrap' }, el('a', { href: '#tx/' + x.id }, el('bdi', { dir: 'ltr', class: 'num', text: x.ref || '' }))),
             el('td', { text: (x.clients && x.clients.name_ar) || '—' }),
-            el('td', null, x.bl_number ? el('bdi', { dir: 'ltr', class: 'num', text: x.bl_number }) : '—'),
-            el('td', { text: x.port_code || '—' }),
+            el('td', { class: 'tdy-nowrap' }, x.bl_number ? el('bdi', { dir: 'ltr', class: 'num', text: x.bl_number }) : '—'),
+            el('td', { class: 'tdy-nowrap', dir: 'ltr', text: x.port_code || '—' }),
             el('td', null, el('span', { class: 'tdy-chip tdy-stage', text: lbl('operational_status', x.operational_status) }))
           ]);
         }))
@@ -3998,7 +4000,12 @@
   function orgAiKeysCard() {
     if (!api || typeof api.orgAiKeys !== 'function' || !isOrgAdmin()) return Promise.resolve(null);
     return call('orgAiKeys', S.orgId).then(function (r) {
-      if (r.error) return dCard(t('okey_title'), [dAlert('danger', apiErr(r.error))]);
+      if (r.error) {
+        // migration 20261212000100 not applied yet → a calm «not ready» note, not an error
+        var raw = r.error.raw || {};
+        var missing = /org_ai_keys|does not exist|could not find the function|PGRST202|42883/i.test([r.error.message, r.error.code, raw.code, raw.message].join(' '));
+        return dCard(t('okey_title'), [dAlert(missing ? 'info' : 'danger', missing ? t('okey_not_ready') : apiErr(r.error))]);
+      }
       var rows = Array.isArray(r.data) ? r.data : [];
       var provName = function (c) { var k = 'ai_prov_' + c, v = t(k); return v && v !== k ? v : c; };
       var body = [el('p', { class: 'text-sm text-muted', text: t('okey_sub') })];
