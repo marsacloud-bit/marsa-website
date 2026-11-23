@@ -3761,7 +3761,8 @@
       out.appendChild(orgLogoCard(st));
       return clearancePriceCard().then(function (pc) { if (pc) out.appendChild(pc); })
         .then(function () { return servedPortsCard().then(function (sp) { if (sp) out.appendChild(sp); }); }).then(function () {
-        return aiSettingsCard().then(function (card) { if (card) out.appendChild(card); return out; });
+        return aiSettingsCard().then(function (card) { if (card) out.appendChild(card); })
+          .then(function () { return orgAiKeysCard().then(function (card) { if (card) out.appendChild(card); return out; }); });
       });
     });
   }
@@ -3868,6 +3869,93 @@
       });
       return dCard(t('ai_title'), [el('p', { class: 'text-sm text-muted', text: t('ai_sub') }), status,
         el('h4', { text: t('ai_usage') }), usage, form, dAlert('info', t('ai_privacy'))]);
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     «مفتاح الذكاء الاصطناعي الخاص بالمكتب» (owner 2026-11-23, migration 20261212000100) — org admins only.
+     Optional: an office key is used for the office's readings before the platform's. The key is typed once and kept
+     in Vault: never shown again (last 4 characters only), never put in the page after saving. A Gemini key is
+     «مدفوع» or «مجاني»; a free one only after the admin ticks the warning (owner decision: Google's free tier may use
+     the documents sent to improve its services and reviewers may read them).
+     ------------------------------------------------------------------ */
+  function orgAiKeysCard() {
+    if (!api || typeof api.orgAiKeys !== 'function' || !isOrgAdmin()) return Promise.resolve(null);
+    return call('orgAiKeys', S.orgId).then(function (r) {
+      if (r.error) return dCard(t('okey_title'), [dAlert('danger', apiErr(r.error))]);
+      var rows = Array.isArray(r.data) ? r.data : [];
+      var provName = function (c) { var k = 'ai_prov_' + c, v = t(k); return v && v !== k ? v : c; };
+      var body = [el('p', { class: 'text-sm text-muted', text: t('okey_sub') })];
+      if (rows.some(function (x) { return x && !x.key && x.platform_tier === 'free'; })) body.push(dAlert('warning', t('okey_platform_free')));
+      rows.forEach(function (x) {
+        if (!x || !x.provider) return;
+        var k = x.key, p = x.provider;
+        var state = k ? [dBadge('success', t('okey_saved')), ' ', dLtr('…' + (k.last4 || '')), ' ',
+            k.tier === 'free' ? dBadge('warning', t('okey_tier_free')) : dBadge('navy', t('okey_tier_paid'))]
+          : [x.platform_key ? dBadge('navy', t('okey_uses_platform')) : dBadge('warning', t('okey_none'))];
+        if (k && k.tested_at) state.push(' ', k.test_ok ? dBadge('success', t('okey_test_ok')) : dBadge('danger', t('okey_test_bad')));
+        var msg = el('p', { class: 'form-error', role: 'alert', hidden: true });
+        var formBox = el('div', { class: 'adm-okey-form', hidden: true });
+        var btns = [dBtn(k ? t('okey_replace') : t('okey_add'), 'btn-secondary', function () { formBox.hidden = !formBox.hidden; })];
+        if (k) {
+          btns.push(dBtn(t('okey_test'), 'btn-ghost', function (b) {
+            b.disabled = true; msg.hidden = true;
+            call('orgAiTestKey', S.orgId, p).then(function (res) {
+              b.disabled = false;
+              if (res.error) { msg.textContent = apiErr(res.error); msg.hidden = false; return; }
+              toast(res.data && res.data.ok ? t('okey_test_ok') : t('okey_test_bad'), res.data && res.data.ok ? 'success' : 'error'); rerender();
+            });
+          }));
+          btns.push(dBtn(t('okey_remove'), 'btn-ghost adm-text-danger', function (b) {
+            if (!window.confirm(t('okey_remove_confirm', { p: provName(p) }))) return;
+            b.disabled = true;
+            call('orgAiClearKey', S.orgId, p).then(function (res) {
+              b.disabled = false;
+              if (res.error) { msg.textContent = apiErr(res.error); msg.hidden = false; return; }
+              toast(T.common.saved, 'success'); rerender();
+            });
+          }));
+        }
+        // the add / replace form: the key (never echoed), and for Gemini the tier + the free-tier consent
+        var keyIn = el('input', { class: 'form-control', type: 'password', autocomplete: 'off', spellcheck: 'false', dir: 'ltr', maxlength: '400',
+          'aria-label': t('okey_key_label', { p: provName(p) }), placeholder: t('okey_key_ph') });
+        var tierBox = null, freeWarn = null, freeAck = null;
+        if (p === 'gemini') {
+          var paid = el('input', { type: 'radio', name: 'okey_tier_' + p, value: 'paid', checked: true });
+          var free = el('input', { type: 'radio', name: 'okey_tier_' + p, value: 'free' });
+          freeAck = el('input', { type: 'checkbox' });
+          freeWarn = el('div', { hidden: true }, [dAlert('warning', t('okey_free_warning')),
+            el('label', { class: 'check' }, [freeAck, ' ', t('okey_free_ack')])]);
+          var sync = function () { freeWarn.hidden = !free.checked; };
+          paid.addEventListener('change', sync); free.addEventListener('change', sync);
+          tierBox = el('fieldset', { class: 'adm-okey-tier' }, [el('legend', { text: t('okey_tier') }),
+            el('label', { class: 'radio' }, [paid, ' ', t('okey_tier_paid')]), el('label', { class: 'radio' }, [free, ' ', t('okey_tier_free')])]);
+        }
+        var save = el('button', { class: 'btn btn-primary', type: 'button', text: T.common.save });
+        save.addEventListener('click', function () {
+          msg.hidden = true;
+          var v = keyIn.value.trim();
+          var tier = tierBox && tierBox.querySelector('input[value="free"]').checked ? 'free' : 'paid';
+          var bad = v.length < 20 || v.length > 400 || /\s/.test(v) ? t('okey_err_key') : (tier === 'free' && !(freeAck && freeAck.checked) ? t('okey_err_ack') : null);
+          if (bad) { msg.textContent = bad; msg.hidden = false; return; }
+          save.disabled = true;
+          call('orgAiSetKey', S.orgId, p, v, tier, tier === 'free' && !!(freeAck && freeAck.checked)).then(function (res) {
+            save.disabled = false;
+            keyIn.value = '';   // never kept in the page
+            if (res.error) { msg.textContent = apiErr(res.error); msg.hidden = false; return; }
+            toast(T.common.saved, 'success'); rerender();
+          });
+        });
+        formBox.appendChild(el('div', { class: 'form-group' }, [keyIn, el('span', { class: 'form-hint', text: t('okey_key_hint') })]));
+        if (tierBox) { formBox.appendChild(tierBox); formBox.appendChild(freeWarn); }
+        formBox.appendChild(el('div', { class: 'btn-group' }, [save]));
+        body.push(el('div', { class: 'adm-okey-row' }, [
+          el('div', { class: 'adm-okey-head' }, [el('strong', { text: provName(p) }), el('span', { class: 'adm-okey-state' }, state)]),
+          el('div', { class: 'btn-group' }, btns), formBox, msg
+        ]));
+      });
+      body.push(dAlert('info', t('okey_privacy')));
+      return dCard(t('okey_title'), body);
     });
   }
 

@@ -1764,6 +1764,34 @@
       }, function (e) { return { data: null, error: normalizeError(e) }; });
     }, function (e) { return { data: null, error: normalizeError(e) }; });
   }
+  // 20261212000100: the tier of the platform key (gemini 'free' only with consent = true)
+  function platformAiSetKeyTier(provider, tier, consent) {
+    if (AI_PROVIDER_CODES.indexOf(provider) === -1) return Promise.resolve(fail('MRS_INVALID', 'provider'));
+    return rpc('platform_ai_set_key_tier', { p_provider: provider, p_tier: tier === 'free' ? 'free' : 'paid', p_consent: consent === true });
+  }
+  // 20261212000100: an office's own AI key (org admins). orgAiKeys → [{provider, sort, key: {last4, tier, test…} | null,
+  //   platform_key: boolean, platform_tier}]; the key itself is never returned
+  function orgAiKeys(oid) { return rpc('org_ai_keys', { p_org: oid }); }
+  function orgAiSetKey(oid, provider, key, tier, consent) {
+    if (AI_PROVIDER_CODES.indexOf(provider) === -1) return Promise.resolve(fail('MRS_INVALID', 'provider'));
+    var k = String(key == null ? '' : key).trim();
+    if (k.length < 20 || k.length > 400 || /\s/.test(k)) return Promise.resolve(fail('MRS_INVALID', 'key'));
+    var t = tier === 'free' ? 'free' : 'paid';
+    if (t === 'free' && consent !== true) return Promise.resolve(fail('MRS_AI_FREE_CONSENT'));
+    return rpc('org_ai_set_key', { p_org: oid, p_provider: provider, p_key: k, p_tier: t, p_consent: consent === true });
+  }
+  function orgAiClearKey(oid, provider) { return rpc('org_ai_clear_key', { p_org: oid, p_provider: provider }); }
+  // the office key's connection test (the Edge Function, the office's own key only) → {provider, ok, note, models}
+  function orgAiTestKey(oid, provider) {
+    if (!configured) return demoOnly();
+    if (AI_PROVIDER_CODES.indexOf(provider) === -1) return Promise.resolve(fail('MRS_INVALID', 'provider'));
+    return ready().then(function (c) {
+      return c.functions.invoke('ai-extract', { body: { action: 'org_key_test', org_id: oid, provider: provider } }).then(function (res) {
+        if (res && !res.error && res.data && typeof res.data === 'object' && typeof res.data.ok === 'boolean') return ok(res.data);
+        return aiEdgeError(res && res.error);
+      }, function (e) { return { data: null, error: normalizeError(e) }; });
+    }, function (e) { return { data: null, error: normalizeError(e) }; });
+  }
   // → [{org_id, slug, name_ar, name_en, is_active, plan_code, plan_name_ar, plan_name_en, status, period_start, period_end,
   //     limit_overrides, limits, usage, over_limit[], status_reason, suspended_at, updated_at}]
   function platformListSubscriptions() { return rpc('platform_list_subscriptions'); }
@@ -4937,6 +4965,7 @@
     platformListPlans: platformListPlans, platformSavePlan: platformSavePlan,
     platformAiProviders: platformAiProviders, platformAiSetKey: platformAiSetKey, platformAiClearKey: platformAiClearKey,
     platformAiSaveProvider: platformAiSaveProvider, platformAiTestKey: platformAiTestKey, platformListSubscriptions: platformListSubscriptions,
+    platformAiSetKeyTier: platformAiSetKeyTier, orgAiKeys: orgAiKeys, orgAiSetKey: orgAiSetKey, orgAiClearKey: orgAiClearKey, orgAiTestKey: orgAiTestKey,
     platformSetOrgPlan: platformSetOrgPlan, platformSuspendOrg: platformSuspendOrg, platformActivateOrg: platformActivateOrg,
     platformOrgUsage: platformOrgUsage, platformRecountUsage: platformRecountUsage, orgSubscription: orgSubscription,
     // requests
