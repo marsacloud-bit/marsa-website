@@ -136,6 +136,7 @@
         <div class="portal-user" data-portal-view="app" hidden>
           <span class="portal-user-name"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><strong data-portal-name></strong> <span class="text-sm" dir="ltr" data-portal-email></span></span>
           <div class="portal-org" data-shell-org hidden></div>
+          <a class="btn btn-primary pt-new" href="#new" data-new-btn><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/></svg><span data-i18n="portal.ntButton">رفع معاملة جديدة</span></a>
           <button class="btn btn-sm btn-outline-white" type="button" data-shell-search hidden></button>
           <button class="btn btn-sm btn-outline-white" type="button" data-sign-out data-i18n="portal.signOut">تسجيل الخروج</button>
         </div>
@@ -231,6 +232,8 @@
               <div data-req-detail hidden></div>
             </div>
 
+            <!-- the new-transaction screen (#new; built by portal.js) -->
+            <div class="tab-panel nt-panel" id="panel-new" aria-labelledby="nt-title" data-new-panel hidden></div>
             <div class="tab-panel" role="tabpanel" id="panel-link" aria-labelledby="tab-link" hidden>
               <h3 class="portal-h" data-i18n="portal.linkTitle">ربط طلب سابق بحسابك</h3>
               <p class="text-muted text-sm" data-i18n="portal.linkIntro">إن أرسلت طلبًا قبل إنشاء حسابك فأدخل رقمه المرجعي ورمز التتبع الذي ظهر لك عند الإرسال. نتحقق منهما ثم نرسل طلب الربط إلى فريق مرسى.</p>

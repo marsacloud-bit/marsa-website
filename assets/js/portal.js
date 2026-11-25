@@ -261,6 +261,9 @@
   }
   function doRoute() {
     if (!state.booted) return;
+    // #new: the new-transaction screen (not a tab of its own)
+    if (location.hash === '#new') { showNew(); return; }
+    hideNew();
     var r = parseHash();
     selectTab(r.tab);
     if (r.tab === 'tx') { if (r.id) openTransaction(r.id); else showTxList(); }
@@ -890,7 +893,8 @@
     reqSeq++;
     clear(reqDetail); reqDetail.hidden = true; reqList.hidden = false;
   }
-  function newRequestBtn() { return h('p', { class: 'mt-2' }, [h('a', { class: 'btn btn-primary btn-sm', href: 'request.html', text: msg('newRequest') })]); }
+  // the new transaction opens inside the client page (#new); request.html stays for visitors
+  function newRequestBtn() { return h('p', { class: 'mt-2' }, [h('a', { class: 'btn btn-primary btn-sm', href: '#new', text: msg('ntButton') })]); }
   function loadRequests() {
     clear(reqList).appendChild(loadingBox());
     return api.listRequests({ limit: 100 }).then(function (r) {
@@ -957,6 +961,270 @@
       q.status === 'converted' ? h('p', { class: 'text-sm mt-2', text: msg('convertedNote') }) : null,
       h('p', { class: 'text-xs text-muted mt-2', text: msg('declaredNote') })
     ]));
+  }
+
+  /* ======================================================================
+     NEW TRANSACTION FROM THE CLIENT PAGE (owner 2026-11-25) — #new
+     One screen: type (import / export), shipping (sea / air / land), the goods in a line, the port, the documents
+     (one place per kind, at least one file), a note → submit_service_request (the signed-in client's own request,
+     source 'portal') → the files uploaded to that request (documents.request_id; RLS: the request owner).
+     The request then waits in «طلباتي» for the office to review and convert it into a transaction.
+     Files are never lost: a file that fails stays listed with «إعادة المحاولة»; the request itself is already saved.
+     ====================================================================== */
+  // the values submit_service_request accepts today (its checks); a new type (e.g. transit) is added here and there
+  var NEW_DIRS = ['import', 'export'];
+  var NEW_MODES = ['sea', 'air', 'land'];
+  // one place per document kind (labels: status_labels 'document_kind'); none is required on its own
+  var NEW_SLOTS = [{ kind: 'bill_of_lading', main: true }, { kind: 'commercial_invoice', main: true },
+    { kind: 'packing_list' }, { kind: 'other' }];
+  var NEW_MAX_FILES = 5;   // per place
+  var newPanel = $('[data-new-panel]');
+  var newState = null;     // { files: {kind: [File]}, sending: bool, done: {ref, id, failed: [{file, kind}]} }
+
+  function checkFile(f) {
+    var ext = (String(f.name).split('.').pop() || '').toLowerCase();
+    var mime = f.type || EXT_MIME[ext] || '';
+    if (ALLOWED_MIME.indexOf(mime) === -1 || !EXT_MIME[ext]) return { error: msg('badType') };
+    if (f.size <= 0 || f.size > MAX_BYTES) return { error: msg('tooBig') };
+    return { file: f.type ? f : new File([f], f.name, { type: mime }) };
+  }
+  function choiceGroup(name, values, prefix, legend) {
+    var box = h('div', { class: 'nt-choices', role: 'radiogroup', 'aria-label': legend });
+    values.forEach(function (v, i) {
+      var id = name + '-' + v;
+      box.appendChild(h('label', { class: 'nt-choice', for: id }, [
+        h('input', { type: 'radio', id: id, name: name, value: v, checked: i === 0 }),
+        h('span', { text: codeText(prefix, v) })
+      ]));
+    });
+    return h('fieldset', { class: 'form-group nt-fieldset' }, [h('legend', { class: 'form-label', text: legend }), box]);
+  }
+  function fileSlot(slot) {
+    var id = 'nt-file-' + slot.kind;
+    var list = h('ul', { class: 'nt-files' });
+    var input = h('input', { type: 'file', id: id, class: 'nt-input', multiple: true,
+      accept: '.pdf,.jpg,.jpeg,.png,.webp,.heic,.xlsx,.csv,' + ALLOWED_MIME.join(',') });
+    var err = h('span', { class: 'form-error', 'aria-live': 'polite' });
+    var zone = h('label', { class: 'nt-drop', for: id }, [
+      svgIcon(['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm17 8-5-5-5 5M12 3v12']),
+      h('span', { class: 'nt-drop-text', text: msg('ntDrop') })
+    ]);
+    var box = h('div', { class: 'form-group nt-slot' + (slot.main ? ' is-main' : '') }, [
+      h('span', { class: 'form-label' }, [label('document_kind', slot.kind),
+        slot.main ? null : h('span', { class: 'opt', text: ' ' + msg('ntOptional') })]),
+      zone, input, list, err
+    ]);
+    function paint() {
+      clear(list);
+      (newState.files[slot.kind] || []).forEach(function (f, i) {
+        list.appendChild(h('li', { class: 'nt-file' }, [
+          h('span', { class: 'nt-file-name', dir: 'auto', text: f.name }),
+          h('button', { type: 'button', class: 'nt-file-remove', 'aria-label': msg('ntRemove') + ' ' + f.name, text: '×',
+            disabled: newState.sending, onclick: function () { newState.files[slot.kind].splice(i, 1); paint(); } })
+        ]));
+      });
+      box.classList.toggle('has-files', (newState.files[slot.kind] || []).length > 0);
+    }
+    function add(fileList) {
+      err.textContent = ''; box.classList.remove('has-error');
+      var arr = newState.files[slot.kind] = newState.files[slot.kind] || [];
+      var bad = [];
+      Array.prototype.forEach.call(fileList || [], function (f) {
+        if (arr.length >= NEW_MAX_FILES) { bad.push(f.name + ' — ' + msg('ntTooMany', { n: NEW_MAX_FILES })); return; }
+        var c = checkFile(f);
+        if (c.error) { bad.push(f.name + ' — ' + c.error); return; }
+        if (arr.some(function (x) { return x.name === c.file.name && x.size === c.file.size; })) return;
+        arr.push(c.file);
+      });
+      if (bad.length) { err.textContent = bad.join(' · '); box.classList.add('has-error'); }
+      paint();
+    }
+    input.addEventListener('change', function () { add(input.files); input.value = ''; });
+    ['dragenter', 'dragover'].forEach(function (t) {
+      zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.add('is-over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (t) {
+      zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.remove('is-over'); });
+    });
+    zone.addEventListener('drop', function (e) { if (!newState.sending && e.dataTransfer) add(e.dataTransfer.files); });
+    paint();   // files already chosen (kept across a language switch)
+    return box;
+  }
+  function fieldGroup(id, labelText, input, hint, required) {
+    return h('div', { class: 'form-group' }, [
+      h('label', { class: 'form-label', for: id }, [labelText, required ? h('span', { class: 'req', text: ' *' }) : h('span', { class: 'opt', text: ' ' + msg('ntOptional') })]),
+      input, hint ? h('span', { class: 'form-hint', text: hint }) : null, h('span', { class: 'form-error' })
+    ]);
+  }
+
+  function showNew() {
+    if (!newPanel) return;
+    $$('[data-portal-tab]').forEach(function (b) { b.setAttribute('aria-selected', 'false'); var p = document.getElementById(b.getAttribute('aria-controls')); if (p) p.hidden = true; });
+    newPanel.hidden = false;
+    if (!newState || !newPanel.firstChild) paintNew();
+    try { newPanel.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* ignore */ }
+  }
+  // leaving the screen after a sent request: the next visit starts a fresh form (a form in progress is kept)
+  function hideNew() {
+    if (!newPanel) return;
+    newPanel.hidden = true;
+    if (newState && newState.done && !newState.sending) { newState = null; clear(newPanel); }
+  }
+
+  // what the client already entered / chose (kept across a language switch)
+  function newDraft() {
+    var f = newPanel && newPanel.querySelector('.nt-form');
+    if (!f || !newState) return null;
+    var val = function (id) { var x = document.getElementById(id); return x ? x.value : ''; };
+    return { files: newState.files, goods: val('nt-goods'), port: val('nt-port'), phone: val('nt-phone'), notes: val('nt-notes'),
+      dir: (f.querySelector('input[name="nt-dir"]:checked') || {}).value, mode: (f.querySelector('input[name="nt-mode"]:checked') || {}).value };
+  }
+  function repaintNewForLang() {
+    if (!newPanel || newPanel.hidden || !newState || newState.sending) return;
+    if (newState.done) { finishNew(); return; }
+    paintNew(newDraft());
+  }
+  function paintNew(draft) {
+    newState = { files: (draft && draft.files) || {}, sending: false, done: null };
+    clear(newPanel);
+    var p = (state.ctx && state.ctx.profile) || {};
+    var goods = h('input', { class: 'form-control', id: 'nt-goods', type: 'text', maxlength: 300, placeholder: msg('ntGoodsPh') });
+    var port = h('input', { class: 'form-control', id: 'nt-port', type: 'text', maxlength: 80, placeholder: msg('ntPortPh'), list: 'nt-ports' });
+    var ports = h('datalist', { id: 'nt-ports' });
+    var notes = h('textarea', { class: 'form-control', id: 'nt-notes', rows: 3, maxlength: 1000 });
+    var phone = h('input', { class: 'form-control', id: 'nt-phone', type: 'tel', dir: 'ltr', inputmode: 'tel', maxlength: 20, placeholder: '05XXXXXXXX', value: p.phone || '' });
+    var hp = h('input', { type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true', class: 'nt-hp', 'data-hp': true });
+    var status = h('div', { class: 'mt-3', 'aria-live': 'polite' });
+    var submit = h('button', { class: 'btn btn-primary nt-submit', type: 'submit' }, [
+      svgIcon(['M22 2 11 13', 'M22 2 15 22l-4-9-9-4z']), msg('ntSend')]);
+    var docsErr = h('span', { class: 'form-error nt-docs-err' });
+    var form = h('form', { class: 'form nt-form', novalidate: true }, [
+      h('div', { class: 'nt-head' }, [
+        h('h3', { class: 'portal-h', id: 'nt-title', text: msg('ntTitle') }),
+        h('p', { class: 'text-muted text-sm mb-0', text: msg('ntIntro') })
+      ]),
+      h('section', { class: 'nt-step', 'aria-labelledby': 'nt-s1' }, [
+        h('h4', { id: 'nt-s1' }, [h('span', { class: 'nt-step-no', text: '1' }), msg('ntStep1')]),
+        h('div', { class: 'nt-row' }, [choiceGroup('nt-dir', NEW_DIRS, 'dir', msg('ntDir')), choiceGroup('nt-mode', NEW_MODES, 'mode', msg('ntMode'))]),
+        h('div', { class: 'nt-row' }, [fieldGroup('nt-goods', msg('ntGoods'), goods, null, true), fieldGroup('nt-port', msg('ntPort'), port, msg('ntPortHint'), true)]),
+        ports
+      ]),
+      h('section', { class: 'nt-step', 'aria-labelledby': 'nt-s2' }, [
+        h('h4', { id: 'nt-s2' }, [h('span', { class: 'nt-step-no', text: '2' }), msg('ntStep2')]),
+        h('p', { class: 'text-muted text-sm', text: msg('ntDocsHint') }),
+        h('div', { class: 'nt-slots' }, NEW_SLOTS.map(fileSlot)),
+        docsErr
+      ]),
+      h('section', { class: 'nt-step', 'aria-labelledby': 'nt-s3' }, [
+        h('h4', { id: 'nt-s3' }, [h('span', { class: 'nt-step-no', text: '3' }), msg('ntStep3')]),
+        h('div', { class: 'nt-row' }, [fieldGroup('nt-phone', msg('ntPhone'), phone, msg('ntPhoneHint'), true), fieldGroup('nt-notes', msg('ntNotes'), notes, null, false)]),
+        hp,
+        h('div', { class: 'nt-actions' }, [submit, h('button', { class: 'btn btn-ghost', type: 'button', text: msg('ntCancel'), onclick: function () { go('tx'); } })]),
+        status
+      ])
+    ]);
+    if (api.armForm) api.armForm(form);
+    newPanel.appendChild(form);
+    if (draft) {
+      goods.value = draft.goods || ''; port.value = draft.port || ''; notes.value = draft.notes || '';
+      if (draft.phone) phone.value = draft.phone;
+      [['nt-dir', draft.dir], ['nt-mode', draft.mode]].forEach(function (x) {
+        var r = x[1] && document.getElementById(x[0] + '-' + x[1]);
+        if (r) r.checked = true;
+      });
+    }
+    // the office's served ports as suggestions (any text is still accepted)
+    if (typeof api.siteServedPorts === 'function') api.siteServedPorts().then(function (r) {
+      var rows = (r && !r.error && Array.isArray(r.data)) ? r.data : [];
+      rows.forEach(function (x) { var n = (lang() === 'en' && x.name_en) || x.name_ar; if (n) ports.appendChild(h('option', { value: n })); });
+    }, function () { /* suggestions only */ });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (newState.sending) return;
+      clear(status); docsErr.textContent = '';
+      [goods, port, phone].forEach(function (x) { fieldError(x, null); });
+      var bad = null;
+      var g = goods.value.trim(), pt = port.value.trim(), ph = normPhone(phone.value);
+      if (g.length < 3) { fieldError(goods, msg('ntGoodsErr')); bad = bad || goods; }
+      if (pt.length < 2) { fieldError(port, msg('ntPortErr')); bad = bad || port; }
+      if (!ph) { fieldError(phone, msg('pfPhoneErr')); bad = bad || phone; }
+      var all = [];
+      NEW_SLOTS.forEach(function (s) { (newState.files[s.kind] || []).forEach(function (f) { all.push({ file: f, kind: s.kind }); }); });
+      if (!all.length) { docsErr.textContent = msg('ntNoFiles'); bad = bad || newPanel.querySelector('.nt-input'); }
+      if (bad) { bad.focus(); return; }
+      var dir = (form.querySelector('input[name="nt-dir"]:checked') || {}).value;
+      var mode = (form.querySelector('input[name="nt-mode"]:checked') || {}).value;
+      var clients = (state.ctx && state.ctx.clients) || [];
+      var record = {
+        fullName: p.full_name || (state.user && state.user.email) || '', phone: ph, email: (state.user && state.user.email) || '',
+        direction: dir, mode: mode, service: 'clearance', port: pt, goods: g, notes: notes.value.trim(),
+        documents: all.map(function (x) { return { kind: x.kind, name: x.file.name, size: x.file.size }; }),
+        docsLater: false, terms: true, clientId: clients.length === 1 ? clients[0].client_id : undefined
+      };
+      newState.sending = true;
+      form.classList.add('is-sending');
+      Array.prototype.forEach.call(form.elements, function (x) { x.disabled = true; });
+      status.appendChild(h('p', { class: 'portal-loading', role: 'status' }, [h('span', { class: 'dot dot-pulse' }), msg('ntSending')]));
+      api.submitServiceRequest(record, { antispam: api.formSignals ? api.formSignals(form) : null }).then(function (r) {
+        if (r.error || !r.data || !r.data.ref) {
+          newState.sending = false; form.classList.remove('is-sending');
+          Array.prototype.forEach.call(form.elements, function (x) { x.disabled = false; });
+          clear(status).appendChild(alertBox('danger', r.error ? errText(r.error) : msg('unexpected')));
+          return;
+        }
+        var ref = r.data.ref;
+        // the new request's id (for the files): the client reads their own requests (RLS)
+        return api.listRequests({ search: ref, limit: 5 }).then(function (lr) {
+          var row = (lr.data || []).filter(function (q) { return q.ref === ref; })[0];
+          newState.done = { ref: ref, id: row ? row.id : null, failed: [] };
+          if (!row) { newState.done.failed = all; return finishNew(); }
+          return uploadAll(row.id, all).then(function (failed) { newState.done.failed = failed; finishNew(); });
+        });
+      });
+    });
+  }
+  // one file after the other; → the list of {file, kind} that did not upload
+  function uploadAll(reqId, items) {
+    var failed = [];
+    return items.reduce(function (p, it) {
+      return p.then(function () {
+        return api.uploadDocument({ file: it.file, requestId: reqId, kind: it.kind, source: 'upload' }).then(function (r) {
+          if (r.error) failed.push(it);
+        }, function () { failed.push(it); });
+      });
+    }, Promise.resolve()).then(function () { return failed; });
+  }
+  function finishNew() {
+    var d = newState.done;
+    newState.sending = false;
+    clear(newPanel);
+    loadRequests();
+    var kids = [
+      h('div', { class: 'nt-done-icon', 'aria-hidden': 'true' }, [svgIcon('M5 12l5 5L20 7')]),
+      h('h3', { class: 'portal-h', text: msg('ntDoneTitle') }),
+      h('p', null, [msg('ntDoneRef') + ' ', num(d.ref)]),
+      h('p', { class: 'text-muted text-sm', text: msg('ntDoneNext') })
+    ];
+    if (d.failed.length) {
+      var list = h('ul', { class: 'nt-files' });
+      d.failed.forEach(function (it) { list.appendChild(h('li', { class: 'nt-file is-failed' }, [h('span', { class: 'nt-file-name', dir: 'auto', text: it.file.name })])); });
+      var retry = h('button', { class: 'btn btn-primary', type: 'button', text: msg('ntRetry') });
+      retry.addEventListener('click', function () {
+        if (!d.id) { go('req'); return; }
+        retry.disabled = true;
+        uploadAll(d.id, d.failed).then(function (failed) { d.failed = failed; finishNew(); });
+      });
+      kids.push(alertBox('warning', msg('ntSomeFailed', { n: d.failed.length })), list, h('div', { class: 'nt-actions' }, [retry]));
+    } else {
+      kids.push(alertBox('success', msg('ntAllUploaded')));
+    }
+    kids.push(h('div', { class: 'nt-actions' }, [
+      d.id ? h('button', { class: 'btn btn-secondary', type: 'button', text: msg('ntOpenReq'), onclick: function () { go('req/' + d.id); } }) : null,
+      h('button', { class: 'btn btn-ghost', type: 'button', text: msg('ntAnother'), onclick: function () { paintNew(); } })
+    ]));
+    newPanel.appendChild(h('div', { class: 'nt-done', role: 'status' }, kids));
+    toast(msg('ntDoneTitle'), 'success');
   }
 
   /* ======================================================================
@@ -1101,6 +1369,7 @@
     loadRequests();
     if (state.ctr.loaded) loadContainers();
     if (state.inv.loaded) loadInvoices();
+    repaintNewForLang();
     doRoute();
   });
 

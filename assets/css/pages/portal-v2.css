@@ -124,3 +124,55 @@
   .tx-step::before { top: auto; bottom: calc(100% - 16px); inset-inline-end: auto; inset-inline-start: 14.5px; width: 3px; height: 100%; }
   .tx-step-name { font-size: .9rem; }
 }
+
+/* == «رفع معاملة جديدة» (owner 2026-11-25): the hero button + the one-screen form (#new) == */
+.portal-v2 .portal-user .pt-new { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 12px;
+  font-weight: 800; box-shadow: 0 6px 16px rgba(40, 32, 60, .14); margin-inline-start: auto; }
+.portal-v2 .portal-user .pt-new .icon { width: 18px; height: 18px; }
+.nt-head { margin-bottom: 18px; }
+.nt-step { padding: 18px 0; border-top: 1px solid var(--border); }
+.nt-step h4 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: var(--fs-md); }
+.nt-step-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: .9rem; }
+.nt-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
+.nt-fieldset { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+.nt-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.nt-choice { position: relative; cursor: pointer; }
+.nt-choice input { position: absolute; opacity: 0; inset: 0; }
+.nt-choice span { display: inline-flex; align-items: center; min-height: 42px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--border);
+  background: #fff; font-weight: 700; color: var(--navy); }
+.nt-choice input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); box-shadow: inset 0 0 0 1px var(--accent); }
+.nt-choice input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+.nt-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
+.nt-slot { position: relative; margin: 0; }
+.nt-step { position: relative; }
+.nt-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.nt-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 96px; padding: 14px;
+  border: 2px dashed var(--border-strong); border-radius: 14px; background: var(--pt-bg); color: var(--muted); text-align: center; cursor: pointer; }
+.nt-slot.is-main .nt-drop { border-color: var(--accent-line); background: var(--accent-soft); }
+.nt-drop .icon { width: 24px; height: 24px; color: var(--accent); }
+.nt-drop:hover, .nt-drop.is-over { border-color: var(--accent); color: var(--accent-strong); }
+.nt-input:focus-visible + .nt-files, .nt-slot:focus-within .nt-drop { outline: 3px solid var(--accent); outline-offset: 2px; }
+.nt-slot.has-files .nt-drop { min-height: 64px; }
+.nt-slot.has-error .nt-drop { border-color: var(--danger); }
+.nt-files { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.nt-file { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: #fff; font-size: .88rem; }
+.nt-file::before { content: "✓"; color: var(--success); font-weight: 800; }
+.nt-file.is-failed::before { content: "!"; color: var(--danger); }
+.nt-file-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nt-file-remove { border: 0; background: transparent; color: var(--muted); font-size: 1.2rem; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.nt-file-remove:hover { background: var(--danger-bg); color: var(--danger); }
+.nt-docs-err { display: block; margin-top: 8px; }
+.nt-docs-err:empty { display: none; }
+.nt-hp { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); pointer-events: none; }
+.nt-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.nt-submit { min-height: 48px; padding: 0 26px; font-size: 1rem; }
+.nt-form.is-sending { opacity: .85; }
+.nt-done { text-align: center; max-width: 560px; margin: 0 auto; padding: 18px 0; }
+.nt-done .nt-actions { justify-content: center; }
+.nt-done .nt-files { text-align: start; }
+.nt-done-icon { display: inline-grid; place-items: center; width: 64px; height: 64px; margin-bottom: 10px; border-radius: 50%; background: var(--success-bg); color: var(--success); }
+.nt-done-icon .icon { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 3; }
+@media (max-width: 760px) {
+  .nt-row, .nt-slots { grid-template-columns: 1fr; }
+  .portal-v2 .portal-user .pt-new { width: 100%; justify-content: center; margin-inline-start: 0; }
+}

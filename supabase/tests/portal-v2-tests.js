@@ -66,6 +66,31 @@ check('stage line texts exist in Arabic and English', () => {
   return miss.length === 0 || 'missing: ' + miss.join(', ');
 });
 check('stage line: vertical on narrow screens', () => (/@media \(max-width: 760px\)[\s\S]*\.tx-steps \{ grid-auto-flow: row;/.test(css)) || 'mobile');
+// step 3: «رفع معاملة جديدة» (#new)
+const ntFn = pjs.slice(pjs.indexOf('var NEW_DIRS'), pjs.indexOf('LINK A REQUEST (ref + token)'));
+check('new transaction: one main button in the welcome band and the screen #new inside the client page (request.html kept)', () =>
+  (/class="btn btn-primary pt-new" href="#new" data-new-btn/.test(html) && /id="panel-new"[^>]*data-new-panel hidden/.test(html)
+    && /if \(location\.hash === '#new'\) \{ showNew\(\); return; \}/.test(pjs) && /href: '#new', text: msg\('ntButton'\)/.test(pjs)
+    && fs.existsSync(path.join(ROOT, 'request.html'))) || 'entry');
+check('new transaction: the signed-in client request (submit_service_request with the form signals), then the files to that request', () =>
+  (ntFn.length > 3000 && /api\.submitServiceRequest\(record, \{ antispam: api\.formSignals/.test(ntFn) && /api\.armForm\(form\)/.test(ntFn)
+    && /api\.uploadDocument\(\{ file: it\.file, requestId: reqId, kind: it\.kind, source: 'upload' \}\)/.test(ntFn)
+    && /data-hp/.test(ntFn)) || 'flow');
+check('new transaction: at least one file; type / size checked; a failed file stays listed with «إعادة المحاولة» (files never lost)', () =>
+  (/if \(!all\.length\) \{ docsErr\.textContent = msg\('ntNoFiles'\)/.test(ntFn) && /function checkFile\(f\)/.test(ntFn) && /MAX_BYTES/.test(ntFn)
+    && /msg\('ntRetry'\)/.test(ntFn) && /uploadAll\(d\.id, d\.failed\)/.test(ntFn)) || 'files');
+check('new transaction: document places by kind with labels from status_labels; data through h() / textContent (no innerHTML)', () =>
+  (/NEW_SLOTS = \[\{ kind: 'bill_of_lading'/.test(ntFn) && /label\('document_kind', slot\.kind\)/.test(ntFn) && !/innerHTML/.test(ntFn)) || 'slots');
+check('new transaction: a language switch repaints the form and keeps what was entered and the chosen files', () =>
+  (/repaintNewForLang\(\);\n    doRoute\(\);/.test(pjs) && /paintNew\(newDraft\(\)\)/.test(ntFn) && /paint\(\);   \/\/ files already chosen/.test(ntFn)) || 'lang');
+check('new transaction texts exist in Arabic and English', () => {
+  const used = [...new Set([...ntFn.matchAll(/msg\('(nt[A-Za-z]+)'/g)].map(m => m[1]))];
+  const miss = used.filter(k => (dict.match(new RegExp('\\b' + k + ':', 'g')) || []).length !== 2);
+  return (used.length > 20 && miss.length === 0) || 'missing: ' + miss.join(', ');
+});
+check('new transaction styles: the decoy field hidden without widening the page; one column on phones', () =>
+  (/\.nt-hp \{ position: absolute; width: 1px; height: 1px;[^}]*clip-path: inset\(50%\)/.test(css) && !/\.nt-hp \{[^}]*-9999px/.test(css)
+    && /@media \(max-width: 760px\) \{\n  \.nt-row, \.nt-slots \{ grid-template-columns: 1fr; \}/.test(css)) || 'css');
 check('main.js animates numeric counters only (the tab counts data-count="tx" are not reset to 0)', () =>
   (/qsa\('\[data-count\]'\)\.filter\(function \(el\) \{ return isFinite\(parseFloat\(el\.getAttribute\('data-count'\)\)\); \}\)/.test(read('assets/js/main.js'))) || 'main.js');
 
