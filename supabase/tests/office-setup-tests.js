@@ -34,7 +34,7 @@ check('eight steps, each ticked from data already saved (no new table / RPC)', (
 check('a step that could not be read is never counted as done («—»)', () =>
   (/s\.done === true/.test(fn) && /state === 'unknown' \? '—'/.test(fn) && /setup_unknown/.test(fn)) || 'unknown');
 check('every step links to the page where it is done; the next step is the one main button', () =>
-  (/href: '#org'/.test(fn) && /href: '#team'/.test(fn) && /href: '#clients'/.test(fn) && /href: '#register'/.test(fn)
+  (/href: '#org'/.test(fn) && /href: '#members'/.test(fn) && /href: '#clients'/.test(fn) && /href: '#register'/.test(fn)
     && /isNext \? 'btn-primary' : 'btn-ghost'/.test(fn)) || 'links');
 check('done / not done carried by a word, not colour only; data through el() (no innerHTML)', () =>
   (/setup_state_' \+ state/.test(fn) && /sr-only/.test(fn) && !/innerHTML/.test(fn)) || 'a11y');

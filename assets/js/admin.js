@@ -1734,7 +1734,7 @@
         { key: 'about', done: st ? (has('about_ar') && has('hours_ar')) : null, href: '#org' },
         { key: 'ports', done: ports && !ports.error ? rowsOf(ports.data).some(function (p) { return p && p.served; }) : null, href: '#org' },
         { key: 'staff', done: mem && !mem.error ? (rowsOf(mem.data).some(function (m) { return m && m.is_active && m.role !== 'client' && !isMe(m); })
-          || (inv && !inv.error && rowsOf(inv.data).some(function (i) { return i && i.role !== 'client' && inviteStatus(i) === 'pending'; }))) : null, href: '#team' },
+          || (inv && !inv.error && rowsOf(inv.data).some(function (i) { return i && i.role !== 'client' && inviteStatus(i) === 'pending'; }))) : null, href: '#members' },
         { key: 'clients', done: cli && !cli.error ? ((cli.count || rowsOf(cli.data).length) > 0) : null, href: '#clients' },
         { key: 'tx', done: txRes && !txRes.error ? ((txRes.count || rowsOf(txRes.data).length) > 0) : null, href: '#register' },
         { key: 'intake', done: o ? !!o.public_intake_enabled : null, href: '#org' }
