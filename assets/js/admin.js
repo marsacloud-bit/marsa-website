@@ -1695,6 +1695,90 @@
     var h = d.getHours(), m = d.getMinutes();
     return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
   }
+  /* ------------------------------------------------------------------
+     «جهّز مكتبك» (owner 2026-11-26, lesson from Salla's start path): for the org admin only, at the top of «مهامي اليوم»,
+     the steps that make the office ready, each ticked from what is already saved (no new table, no new setting):
+     contact details, logo, about + hours, served ports, staff, clients, first transaction, website requests on.
+     Every step links to the page where it is done. A step that could not be read stays unticked with «—» and never
+     counts as done. The admin may hide the card (this browser only); when every step is done it says so once.
+     ------------------------------------------------------------------ */
+  var SETUP_HIDE_KEY = 'marsa:setup-hidden:';
+  function setupHidden() { try { return localStorage.getItem(SETUP_HIDE_KEY + S.orgId) === '1'; } catch (e) { return false; } }
+  function setSetupHidden(v) { try { if (v) localStorage.setItem(SETUP_HIDE_KEY + S.orgId, '1'); else localStorage.removeItem(SETUP_HIDE_KEY + S.orgId); } catch (e) { /* private mode */ } }
+  function setupCard(txRes) {
+    var orgId = S.orgId;
+    var box = el('section', { class: 'card setup-card', 'data-setup': '', 'aria-labelledby': 'setup-title' });
+    if (setupHidden()) {
+      var show = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: t('setup_show') });
+      show.addEventListener('click', function () { setSetupHidden(false); rerender(); });
+      return el('p', { class: 'setup-shown-again' }, [show]);
+    }
+    box.appendChild(el('p', { class: 'text-sm text-muted', role: 'status', text: t('setup_loading') }));
+    var safe = function (p) { return p && typeof p.then === 'function' ? p.then(null, function (e) { return { data: null, error: e || { code: 'MRS_UNKNOWN' } }; }) : Promise.resolve({ data: null, error: { code: 'MRS_UNAVAILABLE' } }); };
+    Promise.all([
+      safe(L.getOrgRow(orgId)),
+      safe(api && typeof api.getServedPorts === 'function' ? call('getServedPorts', orgId) : null),
+      safe(L.adminListMembers(orgId)),
+      safe(call('listInvitations', orgId)),
+      safe(api && typeof api.listClients === 'function' ? api.listClients({ orgId: orgId, limit: 1 }) : null)
+    ]).then(function (res) {
+      if (S.orgId !== orgId) return;
+      var org = res[0], ports = res[1], mem = res[2], inv = res[3], cli = res[4];
+      var o = org && !org.error ? org.data : null;
+      var st = o && o.settings && typeof o.settings === 'object' ? o.settings : null;
+      var has = function (k) { return !!(st && typeof st[k] === 'string' && st[k].trim()); };
+      // null = could not be read (shown as «—», never ticked)
+      var steps = [
+        { key: 'contact', done: st ? (has('contact_phone') && (has('whatsapp') || has('contact_email')) && has('address_ar')) : null, href: '#org' },
+        { key: 'logo', done: st ? has('logo_path') : null, href: '#org' },
+        { key: 'about', done: st ? (has('about_ar') && has('hours_ar')) : null, href: '#org' },
+        { key: 'ports', done: ports && !ports.error ? rowsOf(ports.data).some(function (p) { return p && p.served; }) : null, href: '#org' },
+        { key: 'staff', done: mem && !mem.error ? (rowsOf(mem.data).some(function (m) { return m && m.is_active && m.role !== 'client' && !isMe(m); })
+          || (inv && !inv.error && rowsOf(inv.data).some(function (i) { return i && i.role !== 'client' && inviteStatus(i) === 'pending'; }))) : null, href: '#team' },
+        { key: 'clients', done: cli && !cli.error ? ((cli.count || rowsOf(cli.data).length) > 0) : null, href: '#clients' },
+        { key: 'tx', done: txRes && !txRes.error ? ((txRes.count || rowsOf(txRes.data).length) > 0) : null, href: '#register' },
+        { key: 'intake', done: o ? !!o.public_intake_enabled : null, href: '#org' }
+      ];
+      var doneN = steps.filter(function (s) { return s.done === true; }).length, total = steps.length;
+      box.textContent = '';
+      var hide =el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: t('setup_hide') });
+      hide.addEventListener('click', function () { setSetupHidden(true); rerender(); });
+      box.appendChild(el('div', { class: 'setup-head' }, [
+        el('div', null, [
+          el('h2', { class: 'setup-title', id: 'setup-title', text: doneN === total ? t('setup_done_title') : t('setup_title') }),
+          el('p', { class: 'setup-sub', text: doneN === total ? t('setup_done_sub') : t('setup_sub') })
+        ]),
+        hide
+      ]));
+      var pct = Math.round(doneN * 100 / total);
+      box.appendChild(el('div', { class: 'setup-progress' }, [
+        el('span', { class: 'setup-count', text: t('setup_count', { n: doneN, t: total }) }),
+        el('div', { class: 'setup-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(doneN), 'aria-label': t('setup_count', { n: doneN, t: total }) },
+          [el('span', { style: 'width:' + pct + '%' })])
+      ]));
+      var nextDone = false;
+      box.appendChild(el('ol', { class: 'setup-steps' }, steps.map(function (s, i) {
+        var state = s.done === true ? 'done' : (s.done === null ? 'unknown' : 'todo');
+        var isNext = state === 'todo' && !nextDone;
+        if (isNext) nextDone = true;
+        return el('li', { class: 'setup-step is-' + state + (isNext ? ' is-next' : ''), 'data-step': s.key }, [
+          el('span', { class: 'setup-mark', 'aria-hidden': 'true', text: state === 'done' ? '✓' : (state === 'unknown' ? '—' : String(i + 1)) }),
+          el('div', { class: 'setup-what' }, [
+            el('b', { text: t('setup_' + s.key) }),
+            el('small', { text: state === 'unknown' ? t('setup_unknown') : t('setup_' + s.key + '_hint') }),
+            el('span', { class: 'sr-only', text: t('setup_state_' + state) })
+          ]),
+          state === 'done' ? el('span', { class: 'setup-ok', text: t('setup_state_done') })
+            : el('a', { class: 'btn btn-sm ' + (isNext ? 'btn-primary' : 'btn-ghost'), href: s.href, text: t('setup_go_' + s.key) })
+        ]);
+      })));
+      // the office website (index.html = the office home page, as in the panel's «معاينة الموقع» link)
+      box.appendChild(el('p', { class: 'setup-foot' }, [
+        el('a', { href: 'index.html', target: '_blank', rel: 'noopener', text: t('setup_preview') })
+      ]));
+    });
+    return box;
+  }
   function renderToday(strip) {
     var ops = canAny(R.opsWriter);
     var statsP = typeof (api && api.dashboardStats) === 'function' ? call('dashboardStats', S.orgId) : Promise.resolve({ data: null, error: { code: 'MRS_UNAVAILABLE' } });
@@ -1720,6 +1804,7 @@
         actions.length ? el('div', { class: 'tdy-actions' }, actions) : null
       ]));
       if (strip) out.appendChild(strip);
+      if (isOrgAdmin()) { var setup = setupCard(tr); if (setup) out.appendChild(setup); }
 
       // four counts (a count that could not be read shows «—», never 0)
       var late = g3.alerts ? g3.alerts.critical : null, review = st.docs, appts = g3.appts ? g3.appts.total : null;

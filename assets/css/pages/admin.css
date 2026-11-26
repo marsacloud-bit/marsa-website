@@ -383,5 +383,30 @@ a.adm-mini-row:focus-visible { outline: none; box-shadow: var(--ring); }
 .tdy-table td { padding: 10px; border-bottom: 1px solid var(--border); }
 .tdy-table td.tdy-nowrap { white-space: nowrap; }
 .tdy-table td[dir=ltr] { text-align: end; }
+/* «جهّز مكتبك» (owner 2026-11-26): the org admin's setup steps at the top of «مهامي اليوم». One accent; green only for done, with a word. */
+.setup-card { padding: 18px 20px; margin-block: 4px 18px; border: 1px solid var(--accent-line, #D9D3EF); border-radius: 14px; background: var(--surface); }
+.setup-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; }
+.setup-head > div { flex: 1; min-width: 220px; }
+.setup-title { margin: 0; font-size: 1.15rem; }
+.setup-sub { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
+.setup-progress { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px; }
+.setup-count { font-weight: 700; font-size: .85rem; white-space: nowrap; color: var(--accent-strong, #4A3C91); }
+.setup-bar { flex: 1; height: 8px; border-radius: 999px; background: var(--accent-soft, #EFECF8); overflow: hidden; }
+.setup-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent, #5B4BA8); }
+.setup-steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+.setup-step { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.setup-mark { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .85rem;
+  border: 2px solid var(--border-strong, #D6D0C7); color: var(--muted); background: var(--surface); }
+.setup-step.is-next .setup-mark { border-color: var(--accent, #5B4BA8); color: var(--accent-strong, #4A3C91); }
+.setup-step.is-done .setup-mark { border-color: #1F7A4D; background: #E6F4EC; color: #1F7A4D; }
+.setup-what { flex: 1; min-width: 0; display: grid; }
+.setup-what b { font-size: .95rem; }
+.setup-what small { color: var(--muted); font-size: .8rem; }
+.setup-step.is-done .setup-what b { color: var(--muted); }
+.setup-ok { font-size: .78rem; font-weight: 700; color: #1F7A4D; background: #E6F4EC; border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.setup-step .btn { white-space: nowrap; }
+.setup-foot { margin: 12px 0 0; font-size: .85rem; }
+.setup-shown-again { margin: 0 0 10px; text-align: end; }
+@media (max-width: 900px) { .setup-steps { grid-template-columns: 1fr; } }
 @media (max-width: 1100px) { .tdy-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tdy-cols { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .tdy-tiles { grid-template-columns: 1fr; } .tdy-actions { margin-inline-start: 0; } }
