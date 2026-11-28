@@ -677,7 +677,9 @@ const NO_API_TABLES = ['idempotency_keys', 'platform_admins', 'schema_versions',
   // G6b: msg_mock_mailboxes (fake mailbox / WhatsApp state) is service-role only (RLS on, no policy, nothing granted)
   'msg_mock_mailboxes',
   // G7: subscription plans / per-org subscriptions / events / usage cache — read through platform RPCs only
-  'plans', 'org_subscriptions', 'subscription_events', 'org_usage_counters'];
+  'plans', 'org_subscriptions', 'subscription_events', 'org_usage_counters',
+  // platform subscription requests from the home page (20261216009500): platform admins read them through platform_* RPCs only
+  'platform_signup_requests'];
 // platform reference tables without org: read-only for authenticated, nothing for anon (legacy core 20261117000100)
 const PLATFORM_TABLES = ['customs_ports'];
 const ALL_PUBLIC_TABLES = TENANT_TABLES.map(t => t[0]).concat(['status_labels'], NO_API_TABLES, PLATFORM_TABLES);
@@ -798,13 +800,14 @@ async function main() {
                         WHERE grantee IN ('anon','authenticated') AND table_schema = 'public' AND table_name = ANY($1)`, [NO_API_TABLES]);
     return (r.length === 0 && c.length === 0) || r.concat(c).map(x => x.grantee + ':' + x.table_name + ':' + (x.privilege_type || 'column')).join(', ');
   });
+  // + public_plans, submit_platform_signup (20261216009500): the platform home page reads the public plans / sends a subscription request
   // + site_profile, site_logo_visible (20261211000100): the office website reads the office identity / its current logo
   // + site_served_ports (20261210000100): the office website reads the ports the office chose (nothing else)
-  await check('anon can execute exactly the 9 public RPCs', async () => {
+  await check('anon can execute exactly the 11 public RPCs', async () => {
     const r = await q(`SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                         WHERE n.nspname = 'public' AND has_function_privilege('anon', p.oid, 'EXECUTE') ORDER BY 1`);
     const got = r.map(x => x.proname).join(',');
-    return got === 'health_check,invitation_preview,log_client_error,public_track,site_logo_visible,site_profile,site_served_ports,submit_contact_message,submit_service_request' || 'anon may execute: ' + got;
+    return got === 'health_check,invitation_preview,log_client_error,public_plans,public_track,site_logo_visible,site_profile,site_served_ports,submit_contact_message,submit_platform_signup,submit_service_request' || 'anon may execute: ' + got;
   });
   await check('privilege tables carry the audit trigger (memberships, invitations, platform_admins)', async () => {
     const r = await q(`SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
@@ -889,6 +892,8 @@ async function main() {
       'owner_transfer',
       // one stage list (20261216007100): the owner steps of the transactions the caller may see (staff of the branch / its client)
       'tx_stage_steps',
+      // platform signup (20261216009500): the home page plan list + subscription request (anon too), the platform panel's requests / plan visibility
+      'public_plans', 'submit_platform_signup', 'platform_list_signup_requests', 'platform_set_signup_request', 'platform_set_plan_public',
       // legacy pay (20261122000100): the payment register (four-eyes review, correct / void, attachments, the transaction panel,
       // the duplicate / transaction checks) and the client custody
       'record_payment_bundle', 'correct_payment', 'void_payment', 'review_payment', 'add_payment_documents', 'remove_payment_document',
@@ -913,7 +918,7 @@ async function main() {
       'legacy_import_commit', 'legacy_import_void', 'legacy_import_get_run', 'legacy_import_list_runs', 'legacy_import_list_rows',
       'legacy_import_skip_rows', 'legacy_import_queue_daftra', 'legacy_import_daftra_candidates'];
     const got = r.map(x => x.proname);
-    if (exp.length !== 331) return 'expected list has ' + exp.length + ' names';   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
+    if (exp.length !== 336) return 'expected list has ' + exp.length + ' names';   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
     const extra = got.filter(x => !exp.includes(x));
     const missing = exp.filter(x => !got.includes(x));
     return (extra.length === 0 && missing.length === 0) || 'unexpected: ' + extra.join(', ') + ' missing: ' + missing.join(', ');
@@ -1036,7 +1041,11 @@ async function main() {
     ['platform_ai_providers', `SELECT public.platform_ai_providers()`],
     ['platform_ai_set_key', `SELECT public.platform_ai_set_key('openai', 'sk-test-ONLYFORTESTS-rls-0000000000')`],
     ['platform_ai_clear_key', `SELECT public.platform_ai_clear_key('openai')`],
-    ['platform_ai_save_provider', `SELECT public.platform_ai_save_provider('openai', '{"model":"gpt-x"}'::jsonb)`]]) {
+    ['platform_ai_save_provider', `SELECT public.platform_ai_save_provider('openai', '{"model":"gpt-x"}'::jsonb)`],
+    // platform signup (20261216009500): the requests and the plan visibility are platform admins only
+    ['platform_list_signup_requests', `SELECT public.platform_list_signup_requests()`],
+    ['platform_set_signup_request', `SELECT public.platform_set_signup_request(gen_random_uuid(), 'contacted')`],
+    ['platform_set_plan_public', `SELECT public.platform_set_plan_public('basic', false)`]]) {
     for (const who of ['adminA', 'staffA', 'clientA', 'staffB']) {
       await expectErr(`${who} cannot call ${fn} (G7 platform-only)`, () => as(who, sql), /MRS_FORBIDDEN/, 'G7 app.is_platform_admin() check');
     }

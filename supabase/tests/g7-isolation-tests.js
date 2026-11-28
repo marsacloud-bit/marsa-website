@@ -189,7 +189,10 @@ const PUBLIC_BY_DESIGN = {
   submit_contact_message: 'public contact form (by design)', log_client_error: 'client error log (own session only)',
   // the office website (20261210000100 / 20261211000100): the public identity, ports and current logo of an active office
   site_served_ports: 'public office website: the ports an office serves', site_profile: 'public office website: name, colour, contacts, logo path',
-  site_logo_visible: 'storage policy helper: is this object the current logo of an active office (a boolean, no row)'
+  site_logo_visible: 'storage policy helper: is this object the current logo of an active office (a boolean, no row)',
+  // the platform home page (20261216009500): the active public plans (no tenant data) and the platform subscription request
+  public_plans: 'public platform home page: the active public plans (no tenant data)',
+  submit_platform_signup: 'public platform subscription request (by design; platform-level, no org)'
 };
 let B_IDS = {};
 async function collectBIds() {

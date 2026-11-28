@@ -1,10 +1,16 @@
 /* =====================================================================
    Platform home page (index.html, owner 2026-11-24): language button, header shadow, mobile menu,
    the platform name in every [data-brand], and the plan cards.
-   Load order: config.js → i18n.js → assets/i18n/home.js → home.js (all defer).
-   PLANS: placeholder prices in SAR (owner: «مبدئيًا» until a payment gateway is connected). The plan codes
-   match public.plans (20261108000100); limits mirror its seed. When the gateway lands, this list is read
-   from the database instead (one place to change), and «choose» opens the checkout.
+   Load order: config.js → i18n.js → supa.js → assets/i18n/home.js → home.js (all defer).
+   PLANS (owner review 26 Nov): ONE source — the platform's plan list (public.plans, edited in platform.html «الباقات»),
+   read through MarsaApi.publicPlans() (public.public_plans: active public plans, public fields only). A plan without a
+   price shows «السعر عند الطلب». While that list cannot be read (database not updated yet, demo, offline) the cards
+   show the plan names without any price or limit. The description / extra feature lines per plan code are marketing
+   text (assets/i18n/home.js), never a price or a limit.
+   SUBSCRIBE: «اطلب الاشتراك» opens the platform subscription form (dialog in index.html) →
+   MarsaApi.submitPlatformSignup (public.submit_platform_signup): the request reaches the platform panel
+   «طلبات الاشتراك», never an office inbox. Anti-spam as the contact form (decoy [data-hp] + fill time). When it cannot
+   be sent the form says «تعذّر الإرسال الآن» — nothing is sent another way and nothing is kept on the device.
    ===================================================================== */
 (function () {
   'use strict';
@@ -14,14 +20,48 @@
   function lang() { return I ? I.lang() : 'ar'; }
   function num(n) { return Number(n).toLocaleString('en-US'); }   // latin digits 0-9 (owner rule)
 
-  var PLANS = [
-    { code: 'basic', name: 'pBasic', desc: 'pBasicD', price: 499,
-      lines: [['lUsers', 5], ['lBranch1'], ['lTx', 300], ['lAi', 500], ['lStorage', 10], ['lSupportMail']] },
-    { code: 'pro', name: 'pPro', desc: 'pProD', price: 1499, featured: true,
-      lines: [['lUser25', 25], ['lBranches', 5], ['lTx', 3000], ['lAi', 5000], ['lStorage', 100], ['lAccounting'], ['lSite'], ['lSupportPrio']] },
-    { code: 'enterprise', name: 'pEnt', desc: 'pEntD', price: null,
-      lines: [['lUnlimited'], ['lAccounting'], ['lSite'], ['lManager'], ['lCustomInt']] }
-  ];
+  var API = window.MarsaApi || null;
+  // marketing text per plan code (no price, no limit): description, extra lines, the highlighted card
+  var MARKETING = {
+    basic: { desc: 'pBasicD', name: 'pBasic', extra: ['lSupportMail'] },
+    pro: { desc: 'pProD', name: 'pPro', featured: true, extra: ['lAccounting', 'lSite', 'lSupportPrio'] },
+    enterprise: { desc: 'pEntD', name: 'pEnt', extra: ['lAccounting', 'lSite', 'lManager', 'lCustomInt'] }
+  };
+  // before the plan list is read (or when it cannot be): names only, no price, no limit
+  var FALLBACK = [{ code: 'basic' }, { code: 'pro' }, { code: 'enterprise' }];
+  var PLANS = null;          // the list from the database (array) once read
+  var plansState = 'loading';  // loading | ready | unavailable
+  function isNum(v) { return v !== null && v !== undefined && v !== '' && isFinite(Number(v)); }
+  function planName(p) {
+    var m = MARKETING[p.code];
+    var dbName = lang() === 'en' ? (p.name_en || p.name_ar) : (p.name_ar || p.name_en);
+    return dbName || (m ? t(m.name) : p.code);
+  }
+  // limit lines from the plan's limits (null = unlimited); storage in MB → GB when ≥ 1024
+  function limitLines(p) {
+    var L = p.limits;
+    if (!L || typeof L !== 'object') return [];
+    if (L.users == null && L.branches == null && L.transactions_month == null) return [[t('lUnlimited')]];
+    var out = [];
+    out.push([L.users == null ? t('lUsersAll') : t('lUsersN', { n: num(L.users) })]);
+    out.push([L.branches == null ? t('lBranchesAll') : (Number(L.branches) === 1 ? t('lBranch1') : t('lBranchesN', { n: num(L.branches) }))]);
+    out.push([L.transactions_month == null ? t('lTxAll') : t('lTxN', { n: num(L.transactions_month) })]);
+    if (L.ai_runs_month != null) out.push([t('lAiN', { n: num(L.ai_runs_month) })]);
+    if (L.storage_mb != null) {
+      var mb = Number(L.storage_mb);
+      out.push([mb >= 1024 ? t('lStorageGb', { n: num(Math.round(mb / 1024 * 10) / 10) }) : t('lStorageMb', { n: num(mb) })]);
+    }
+    return out;
+  }
+  function loadPlans() {
+    if (!API || typeof API.publicPlans !== 'function') { plansState = 'unavailable'; renderPlans(); return; }
+    API.publicPlans().then(function (r) {
+      if (r && !r.error && Array.isArray(r.data)) { PLANS = r.data.slice(); plansState = 'ready'; }
+      else plansState = 'unavailable';
+      renderPlans(); revealPlans(); fillPlanSelect();
+    }, function () { plansState = 'unavailable'; renderPlans(); });
+  }
+  function currentPlans() { return plansState === 'ready' && PLANS && PLANS.length ? PLANS : FALLBACK; }
 
   function el(tag, attrs, kids) {
     var e = doc.createElement(tag);
@@ -44,25 +84,134 @@
     var box = doc.querySelector('[data-h-plans]');
     if (!box) return;
     box.textContent = '';
-    PLANS.forEach(function (p) {
-      var price = p.price == null
-        ? el('div', { class: 'h-price' }, [el('b', { text: t('custom'), style: 'font-size:32px' })])
-        : el('div', { class: 'h-price' }, [el('b', { class: 'h-amount', text: num(p.price) }), el('span', { text: t('perMonth') })]);
-      var href = 'contact.html?plan=' + encodeURIComponent(p.code);
-      var card = el('article', { class: 'h-plan' + (p.featured ? ' is-featured' : ''), 'data-plan': p.code }, [
-        p.featured ? el('span', { class: 'h-plan-badge', text: t('featured') }) : null,
-        el('h3', { text: t(p.name) }),
-        el('p', { class: 'h-plan-desc', text: t(p.desc) }),
+    currentPlans().forEach(function (p) {
+      var m = MARKETING[p.code] || {};
+      var priced = isNum(p.price_monthly_sar);
+      var price = priced
+        ? el('div', { class: 'h-price' }, [el('b', { class: 'h-amount', text: num(Number(p.price_monthly_sar)) }), el('span', { text: t('perMonth') })])
+        : el('div', { class: 'h-price' }, [el('b', { class: 'h-amount-text', text: t('onRequest'), style: 'font-size:28px' })]);
+      var lines = limitLines(p).concat((m.extra || []).map(function (k) { return [t(k)]; }));
+      var btn = el('a', { class: 'h-btn ' + (m.featured ? 'h-btn-main' : 'h-btn-line'), href: '#subscribe', 'data-h-subscribe': '', 'data-plan': p.code, text: t('choose') });
+      var card = el('article', { class: 'h-plan' + (m.featured ? ' is-featured' : ''), 'data-plan': p.code }, [
+        m.featured ? el('span', { class: 'h-plan-badge', text: t('featured') }) : null,
+        el('h3', { text: planName(p) }),
+        m.desc ? el('p', { class: 'h-plan-desc', text: t(m.desc) }) : null,
         price,
-        el('div', { class: 'h-price-note', text: p.price == null ? t('customNote') : t('vatNote') }),
-        el('ul', null, p.lines.map(function (l) {
-          return el('li', null, [check(), el('span', { text: t(l[0], l.length > 1 ? { n: num(l[1]) } : undefined) })]);
-        })),
-        el('a', { class: 'h-btn ' + (p.featured ? 'h-btn-main' : 'h-btn-line'), href: href, text: p.price == null ? t('contactSales') : t('choose') })
+        el('div', { class: 'h-price-note', text: priced ? t('vatNote') : t('onRequestNote') }),
+        lines.length ? el('ul', null, lines.map(function (l) { return el('li', null, [check(), el('span', { text: l[0] })]); })) : null,
+        btn
       ]);
       box.appendChild(card);
     });
   }
+
+  /* ---------------- the platform subscription request (dialog) ---------------- */
+  var dlg = doc.querySelector('[data-h-sub-dialog]');
+  var form = dlg ? dlg.querySelector('[data-h-sub-form]') : null;
+  var subMsg = form ? form.querySelector('[data-h-sub-msg]') : null;
+  var subBusy = false;
+  function fillPlanSelect(selected) {
+    var sel = form ? form.querySelector('[data-h-sub-plan]') : null;
+    if (!sel) return;
+    var keep = selected !== undefined ? selected : sel.value;
+    while (sel.options.length > 1) sel.remove(1);
+    sel.options[0].textContent = t('subPlanAny');
+    // only the plans read from the database can be sent (the server accepts an active public plan only)
+    (plansState === 'ready' && PLANS ? PLANS : []).forEach(function (p) {
+      var o = doc.createElement('option'); o.value = p.code; o.textContent = planName(p); sel.appendChild(o);
+    });
+    sel.value = keep && Array.prototype.some.call(sel.options, function (o) { return o.value === keep; }) ? keep : '';
+  }
+  function showSubMsg(text) { if (!subMsg) return; subMsg.textContent = text || ''; subMsg.hidden = !text; }
+  function openSubscribe(plan) {
+    if (!dlg || !form) return;
+    form.querySelector('[data-h-sub-body]').hidden = false;
+    form.querySelector('[data-h-sub-done]').hidden = true;
+    showSubMsg('');
+    fillPlanSelect(plan || '');
+    form.removeAttribute('data-rendered-at');                 // the fill time counts from this opening
+    if (API && typeof API.armForm === 'function') API.armForm(form);
+    if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+    var first = form.querySelector('input[name="office_name"]');
+    if (first) try { first.focus(); } catch (e) { /* ignore */ }
+  }
+  function closeSubscribe() {
+    if (!dlg) return;
+    if (typeof dlg.close === 'function' && dlg.open) dlg.close(); else dlg.removeAttribute('open');
+  }
+  var FIELD_ERR = { office_name: 'subErrOffice', contact_name: 'subErrContact', phone: 'subErrPhone', email: 'subErrEmail', city: 'subErrCity',
+    plan_code: 'subErrPlan', consent: 'subErrConsent' };
+  function toLatin(v) {
+    return String(v || '').replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+  }
+  function readEntry() {
+    var f = form.elements;
+    return {
+      office_name: f.office_name.value.trim(), contact_name: f.contact_name.value.trim(),
+      phone: toLatin(f.phone.value).replace(/[\s().-]/g, ''), email: f.email.value.trim().toLowerCase(), city: f.city.value.trim(),
+      plan_code: f.plan_code.value || null, notes: f.notes.value.trim() || null, lang: lang() === 'en' ? 'en' : 'ar', consent: !!f.consent.checked
+    };
+  }
+  function localCheck(e) {
+    if (e.office_name.length < 2) return 'office_name';
+    if (e.contact_name.length < 2) return 'contact_name';
+    if (!/^(\+?966|0)?5\d{8}$/.test(e.phone) && !/^(\+?966|0)?1[1-7]\d{7}$/.test(e.phone)) return 'phone';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.email)) return 'email';
+    if (e.city.length < 2) return 'city';
+    if (!e.consent) return 'consent';
+    return null;
+  }
+  // the server answer → one message; anything that is not a field / limit answer is «تعذّر الإرسال الآن»
+  function errMessage(err) {
+    var code = err && err.code, field = err && err.field;
+    if (code === 'MRS_RATE_LIMITED') return t('subErrBusy');
+    if ((code === 'MRS_INVALID' || code === 'MRS_REQUIRED' || code === 'MRS_TOO_LONG') && FIELD_ERR[field]) return t(FIELD_ERR[field]);
+    return t('subErrSend');
+  }
+  function focusField(name) {
+    var n = form && form.elements[name];
+    if (n && typeof n.focus === 'function') try { n.focus(); } catch (e) { /* ignore */ }
+  }
+  if (form) {
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (subBusy) return;
+      showSubMsg('');
+      var entry = readEntry();
+      var bad = localCheck(entry);
+      if (bad) { showSubMsg(t(FIELD_ERR[bad])); focusField(bad); return; }
+      if (!API || typeof API.submitPlatformSignup !== 'function') { showSubMsg(t('subErrSend')); return; }
+      var send = form.querySelector('[data-h-sub-send]');
+      subBusy = true;
+      if (send) { send.disabled = true; send.textContent = t('subSending'); }
+      var signals = typeof API.formSignals === 'function' ? API.formSignals(form) : null;
+      API.submitPlatformSignup(entry, { antispam: signals }).then(function (r) {
+        subBusy = false;
+        if (send) { send.disabled = false; send.textContent = t('subSend'); }
+        if (!r || r.error || !r.data) { showSubMsg(errMessage(r && r.error)); if (r && r.error && FIELD_ERR[r.error.field]) focusField(r.error.field); return; }
+        form.querySelector('[data-h-sub-body]').hidden = true;
+        var done = form.querySelector('[data-h-sub-done]');
+        done.querySelector('[data-h-sub-done-text]').textContent = t('subDoneText', { ref: String(r.data.ref || '') });
+        done.hidden = false;
+        form.reset();
+      }, function () {
+        subBusy = false;
+        if (send) { send.disabled = false; send.textContent = t('subSend'); }
+        showSubMsg(t('subErrSend'));
+      });
+    });
+    Array.prototype.forEach.call(form.querySelectorAll('[data-h-sub-close]'), function (b) { b.addEventListener('click', closeSubscribe); });
+  }
+  if (dlg) dlg.addEventListener('click', function (e) { if (e.target === dlg) closeSubscribe(); });   // a click on the backdrop
+  // every «اطلب الاشتراك» / «تواصل معنا» link of the page (the plan cards are re-rendered: delegated)
+  doc.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('[data-h-subscribe]') : null;
+    if (!a || !dlg) return;
+    e.preventDefault();
+    openSubscribe(a.getAttribute('data-plan') || '');
+  });
+  if (location.hash === '#subscribe') setTimeout(function () { openSubscribe(''); }, 0);
 
   function fillBrand() {
     var name = t('brand');
@@ -79,7 +228,7 @@
     b.setAttribute('lang', lang() === 'ar' ? 'en' : 'ar');
   }
 
-  function paint() { fillBrand(); renderPlans(); paintLang(); }
+  function paint() { fillBrand(); renderPlans(); fillPlanSelect(); paintLang(); }
 
   // language button
   var lb = doc.querySelector('[data-h-lang]');
@@ -468,6 +617,7 @@
 
   initMarquee();
   paint();
+  loadPlans();
   paintMarquee();
   initReveal();
   revealPlans();

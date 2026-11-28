@@ -143,3 +143,5 @@
 /* G7 review fix: extra status badges next to the subscription status (paused org, ended trial) */
 [data-pf-paused],
 [data-pf-trial-ended] { margin-inline-start: 4px; }
+/* owner review 26 Nov: the status filter of «طلبات الاشتراك» (as small as the card-head buttons) */
+.pf-select-sm { width: auto; min-width: 140px; min-height: 34px; padding-block: 4px; font-size: 14px; }

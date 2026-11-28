@@ -4002,6 +4002,27 @@
       ]);
     });
   }
+  // owner review 26 Nov: «روابط الدخول» — the sign-in links of this office's site to hand to the staff and the clients.
+  // login.html has no office parameter: the office of a site is the one its config.js names (orgSlug), so the links are
+  // this site's login.html with the tab of each audience (#staff / #client). The office name comes from its settings.
+  function loginLinksCard(o) {
+    var office = (isEn() && o.name_en) || o.name_ar || o.name_en || o.slug || '';
+    function row(id, label, hash) {
+      var url = new URL('login.html#' + hash, location.href).href;
+      var input = el('input', { class: 'form-control adm-link-input', id: id, type: 'text', readOnly: true, dir: 'ltr', value: url,
+        onfocus: function (e) { e.target.select(); } });
+      return el('div', { class: 'form-group', 'data-login-link': hash }, [
+        el('label', { class: 'form-label', for: id, text: label }),
+        el('div', { class: 'adm-inline-row' }, [input, dBtn(t('copy'), 'btn-secondary', function () { copyText(input); }, { 'data-copy-login-link': hash })])
+      ]);
+    }
+    return dCard(t('login_links_title'), [
+      el('p', { class: 'text-sm text-muted', text: t('login_links_sub', { office: office }) }),
+      row('adm-login-staff', t('login_link_staff', { office: office }), 'staff'),
+      row('adm-login-client', t('login_link_client', { office: office }), 'client'),
+      el('p', { class: 'form-hint', text: t('login_links_hint') })
+    ], null, 'adm-login-links');
+  }
   function renderOrg() {
     return L.getOrgRow(S.orgId).then(function (r) {
       var out = frag(dHead(t('org_title'), t('org_sub')));
@@ -4015,6 +4036,7 @@
           : dBadge('warning', o.environment === 'staging' ? t('env_staging') : String(o.environment || ''))],
         [t('f_status'), o.is_active ? dBadge('success', t('active')) : dBadge('danger', t('suspended'))]
       ])));
+      out.appendChild(loginLinksCard(o));
 
       var swatch = el('span', { class: 'adm-swatch', 'aria-hidden': 'true' });
       var msg = el('p', { class: 'form-error', role: 'alert', hidden: true });

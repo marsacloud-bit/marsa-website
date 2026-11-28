@@ -1745,6 +1745,27 @@
   function platformListPlans() { return rpc('platform_list_plans'); }
   // payload = {name_ar, name_en?, sort?, is_active?, limits:{…six keys, null = unlimited}, price_monthly_sar?, notes?}; code immutable once created
   function platformSavePlan(code, payload) { return rpc('platform_save_plan', { p_code: code, p_payload: payload || {} }); }
+  /* ---- the platform and the office are separate (20261216009500, owner review 26 Nov) ----
+     publicPlans: the active public plans for the platform home page (anon) →
+       [{code, name_ar, name_en, sort, price_monthly_sar (null = on request), currency, period, limits{…}}]
+     submitPlatformSignup: the platform subscription request (anon; anti-spam like the contact form: opts.antispam =
+       formSignals(form)); entry = {office_name, contact_name, phone, email, city, plan_code?, notes?, lang, consent} → {ref}
+     The requests reach the platform panel only (platformListSignupRequests), never an office inbox.
+     No demo fallback: demo mode answers MRS_DEMO_MODE (the page then says it could not send, nothing is kept locally). */
+  function publicPlans() { return rpc('public_plans'); }
+  function submitPlatformSignup(entry, opts) {
+    var e = entry || {};
+    var key = (opts && opts.idemKey) || e.idempotencyKey;
+    var base = withSignals({ office_name: e.office_name || '', contact_name: e.contact_name || '', phone: e.phone || '', email: e.email || '',
+      city: e.city || '', plan_code: e.plan_code || null, notes: e.notes || null, lang: e.lang === 'en' ? 'en' : 'ar', consent: !!e.consent }, opts);
+    return idemRpc('submit_platform_signup', key, function (k) { return { payload: withKey(base, k) }; })
+      .then(noteRefusal('submit_platform_signup'));
+  }
+  // platform admins: the requests (newest first; status = new | contacted | converted | rejected | null = all)
+  function platformListSignupRequests(status) { return rpc('platform_list_signup_requests', { p_status: status || null, p_limit: 200 }); }
+  function platformSetSignupRequest(id, status, note) { return rpc('platform_set_signup_request', { p_id: id, p_status: status, p_note: note || null }); }
+  // platform admins: show / hide a plan on the platform home page (pilot is never shown)
+  function platformSetPlanPublic(code, isPublic) { return rpc('platform_set_plan_public', { p_code: code, p_public: !!isPublic }); }
   // AI provider keys (20261209000100, owner 22 Nov 2026) — platform admins. The key is sent once to the database
   // (kept in Vault) and never read back: the list carries the last 4 characters only.
   var AI_PROVIDER_CODES = ['anthropic', 'openai', 'gemini'];
@@ -5191,6 +5212,8 @@
     platformRecentErrors: platformRecentErrors,
     // G7 plans / subscriptions / usage (platform admin) + the org admin's own subscription
     platformListPlans: platformListPlans, platformSavePlan: platformSavePlan,
+    publicPlans: publicPlans, submitPlatformSignup: submitPlatformSignup, platformListSignupRequests: platformListSignupRequests,
+    platformSetSignupRequest: platformSetSignupRequest, platformSetPlanPublic: platformSetPlanPublic,
     platformAiProviders: platformAiProviders, platformAiSetKey: platformAiSetKey, platformAiClearKey: platformAiClearKey,
     platformAiSaveProvider: platformAiSaveProvider, platformAiTestKey: platformAiTestKey, platformListSubscriptions: platformListSubscriptions,
     platformAiSetKeyTier: platformAiSetKeyTier, orgAiKeys: orgAiKeys, orgAiSetKey: orgAiSetKey, orgAiClearKey: orgAiClearKey, orgAiTestKey: orgAiTestKey,

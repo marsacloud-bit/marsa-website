@@ -362,6 +362,44 @@
             </div>
           </section>
 
+          <!-- owner review 26 Nov (20261216009500): subscription requests from the platform home page (index.html) — they reach
+               this panel only, never an office inbox -->
+          <section class="card pf-card" aria-labelledby="pf-signups-title" data-pf-signups-card>
+            <div class="pf-card-head">
+              <h2 id="pf-signups-title" data-i18n="platform.signupsTitle">طلبات الاشتراك</h2>
+              <div class="pf-row-actions">
+                <label class="sr-only" for="pf-signups-filter" data-i18n="platform.signupsFilter">عرض</label>
+                <select class="form-control pf-select-sm" id="pf-signups-filter" data-pf-signups-filter>
+                  <option value="" data-i18n="platform.signupsAll">كل الطلبات</option>
+                  <option value="new" data-i18n="platform.signup_new">جديد</option>
+                  <option value="contacted" data-i18n="platform.signup_contacted">تم التواصل</option>
+                  <option value="converted" data-i18n="platform.signup_converted">فُعِّل الاشتراك</option>
+                  <option value="rejected" data-i18n="platform.signup_rejected">مرفوض</option>
+                </select>
+                <button class="btn btn-sm btn-ghost" type="button" data-pf-signups-reload data-i18n="platform.refresh">تحديث</button>
+              </div>
+            </div>
+            <p class="text-muted text-sm" data-i18n="platform.signupsLead">طلبات «اطلب الاشتراك» من صفحة المنصة الرئيسية. تواصل مع صاحب الطلب، ثم غيّر حالته. هذه الطلبات لا تظهر في أي مكتب.</p>
+            <div class="table-wrap">
+              <table class="table table-striped adm-table pf-table">
+                <caption class="sr-only" data-i18n="platform.signupsTitle">طلبات الاشتراك</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-i18n="platform.colSignupRef">رقم الطلب</th>
+                    <th scope="col" data-i18n="platform.colSignupOffice">المكتب والمدينة</th>
+                    <th scope="col" data-i18n="platform.colSignupContact">المسؤول وبيانات التواصل</th>
+                    <th scope="col" data-i18n="platform.colPlan">الباقة</th>
+                    <th scope="col" data-i18n="platform.colSignupNotes">الملاحظات</th>
+                    <th scope="col" data-i18n="platform.colSignupAt">تاريخ الطلب</th>
+                    <th scope="col" data-i18n="platform.colStatus">الحالة</th>
+                    <th scope="col" data-i18n="platform.colActions">الإجراء</th>
+                  </tr>
+                </thead>
+                <tbody data-pf-signups></tbody>
+              </table>
+            </div>
+          </section>
+
           <!-- G7 subscriptions & usage (counts only; the server enforces the limits) -->
           <section class="card pf-card" aria-labelledby="pf-subs-title" data-pf-subs-card>
             <div class="pf-card-head">
@@ -401,7 +439,7 @@
                 <button class="btn btn-sm btn-ghost" type="button" data-pf-plans-reload data-i18n="platform.refresh">تحديث</button>
               </div>
             </div>
-            <p class="text-muted text-sm" data-i18n="platform.plansLead">حدود كل باقة (فارغ = غير محدود). القيم الحالية مبدئية — قرار المالك، والأسعار لم تُحدَّد بعد. الفوترة الإلكترونية للاشتراكات مؤجلة.</p>
+            <p class="text-muted text-sm" data-i18n="platform.plansLead">حدود كل باقة (فارغ = غير محدود) وسعرها الشهري. هذه القائمة هي مصدر الباقات والأسعار في صفحة المنصة الرئيسية: تظهر فيها الباقات المفعّلة المعلَّمة «تظهر في صفحة المنصة»، والباقة بلا سعر تظهر «السعر عند الطلب». الفوترة الإلكترونية للاشتراكات مؤجلة.</p>
             <div class="table-wrap">
               <table class="table table-striped adm-table pf-table">
                 <caption class="sr-only" data-i18n="platform.plansTitle">الباقات</caption>

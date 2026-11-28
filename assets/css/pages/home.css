@@ -483,3 +483,34 @@ html[lang="en"] .h-word small { direction: ltr; }
 .h-logo { direction: ltr; flex-direction: row-reverse; gap: 6px; }
 .h-word { text-align: right; align-items: flex-end; }
 .h-word small { text-align: right; }
+
+/* ---------------- platform subscription request (owner review 26 Nov) ---------------- */
+.h-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); border: 0; border-radius: var(--h-radius); padding: 0;
+  background: var(--h-surface); color: var(--h-text); box-shadow: var(--h-shadow); }
+.h-dialog::backdrop { background: rgba(31, 28, 36, .45); }
+.h-sub-form { padding: 24px 28px 28px; }
+.h-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.h-dialog-head h2 { margin: 0; font-size: 22px; }
+.h-dialog-x { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--h-muted); cursor: pointer; }
+.h-dialog-x:hover { background: var(--h-alt); }
+.h-dialog-x svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+.h-sub-lead { margin: 0 0 16px; color: var(--h-muted); }
+.h-sub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+.h-field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14.5px; }
+.h-field-full { grid-column: 1 / -1; }
+.h-field input, .h-field select, .h-field textarea { font: inherit; font-weight: 400; min-height: 44px; padding: 8px 12px; border: 1.5px solid var(--h-border);
+  border-radius: 10px; background: #fff; color: var(--h-text); }
+.h-field textarea { resize: vertical; }
+.h-field input:focus, .h-field select:focus, .h-field textarea:focus { border-color: var(--h-accent); outline: none; }
+.h-check { display: flex; align-items: flex-start; gap: 10px; font-size: 14.5px; }
+.h-check input { width: 18px; height: 18px; margin-top: 4px; accent-color: var(--h-accent); }
+.h-hp { position: absolute; inset-inline-start: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.h-sub-msg { margin: 14px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--h-bad-bg); color: var(--h-bad); font-weight: 600; }
+.h-sub-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.h-sub-done { text-align: center; padding: 12px 0 4px; }
+.h-sub-done svg { width: 56px; height: 56px; padding: 12px; border-radius: 50%; background: var(--h-ok-bg); stroke: var(--h-ok); fill: none; stroke-width: 2.4;
+  stroke-linecap: round; stroke-linejoin: round; }
+.h-sub-done h3 { margin: 12px 0 6px; font-size: 20px; }
+.h-sub-done p { margin: 0 0 18px; color: var(--h-muted); }
+@media (max-width: 600px) { .h-sub-grid { grid-template-columns: 1fr; } .h-sub-form { padding: 20px 16px 22px; } }

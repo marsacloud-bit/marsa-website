@@ -78,6 +78,21 @@
     bandTitle: 'جاهز تنقل مكتبك إلى العمل الرقمي؟', bandText: 'اختر باقتك اليوم، ونجهّز لك حساب مكتبك.', bandCta: 'اختر باقتك',
     footAbout: '<span data-brand></span> منصة سحابية لإدارة أعمال مكاتب التخليص الجمركي في المملكة العربية السعودية.',
     footLinks: 'روابط', footAccount: 'الحساب', footStaff: 'دخول الموظفين', footClient: 'دخول العملاء', footContact: 'تواصل معنا',
+    // owner review 26 Nov: plans from the platform's plan list; the platform subscription request form
+    onRequest: 'السعر عند الطلب', onRequestNote: 'نرسل لك السعر عند طلب الاشتراك', plansLoading: 'جارٍ تحميل الباقات…',
+    lUsersN: 'عدد المستخدمين: {n}', lUsersAll: 'مستخدمون بلا حدود', lBranchesN: 'عدد الفروع: {n}', lBranchesAll: 'فروع بلا حدود',
+    lTxN: '{n} معاملة شهريًا', lTxAll: 'معاملات بلا حدود', lAiN: '{n} قراءة مستند بالذكاء الاصطناعي شهريًا',
+    lStorageGb: '{n} جيجابايت للمستندات', lStorageMb: '{n} ميغابايت للمستندات',
+    subTitle: 'طلب اشتراك في المنصة', subClose: 'إغلاق', subLead: 'اكتب بيانات مكتبك، ويتواصل معك فريق المنصة لتفعيل الاشتراك.',
+    subOffice: 'اسم المكتب', subContact: 'اسم المسؤول', subPhone: 'رقم الجوال', subEmail: 'البريد الإلكتروني', subCity: 'المدينة',
+    subPlan: 'الباقة', subPlanAny: 'لم أحدد بعد', subNotes: 'ملاحظات (اختياري)',
+    subConsent: 'أوافق على أن يتواصل معي فريق المنصة بخصوص هذا الطلب.', subSend: 'إرسال الطلب', subSending: 'جارٍ الإرسال…', subCancel: 'إلغاء',
+    subDoneTitle: 'وصلنا طلبك', subDoneText: 'رقم طلبك {ref}. يتواصل معك فريق المنصة قريبًا.', subDoneClose: 'تم',
+    subErrOffice: 'اكتب اسم المكتب (حرفان على الأقل).', subErrContact: 'اكتب اسم المسؤول (حرفان على الأقل).',
+    subErrPhone: 'اكتب رقم جوال سعودي صحيحًا، مثل 05XXXXXXXX.', subErrEmail: 'اكتب بريدًا إلكترونيًا صحيحًا.',
+    subErrCity: 'اكتب المدينة.', subErrPlan: 'الباقة المختارة غير متاحة الآن. اختر باقة أخرى.', subErrConsent: 'ضع علامة الموافقة أولًا.',
+    subErrBusy: 'وصلنا عدد كبير من الطلبات خلال وقت قصير. حاول مرة أخرى بعد قليل.',
+    subErrSend: 'تعذّر الإرسال الآن. حاول مرة أخرى لاحقًا.',
     footRights: 'جميع الحقوق محفوظة.'
   },
   en: {
@@ -149,6 +164,20 @@
     bandTitle: 'Ready to take your office digital?', bandText: 'Choose your plan today and we set up your office account.', bandCta: 'Choose your plan',
     footAbout: '<span data-brand></span> is a cloud platform for running customs-clearance offices in Saudi Arabia.',
     footLinks: 'Links', footAccount: 'Account', footStaff: 'Staff sign-in', footClient: 'Client sign-in', footContact: 'Contact us',
+    onRequest: 'Price on request', onRequestNote: 'We send you the price when you request the plan', plansLoading: 'Loading the plans…',
+    lUsersN: '{n} users', lUsersAll: 'Unlimited users', lBranchesN: '{n} branches', lBranchesAll: 'Unlimited branches',
+    lTxN: '{n} transactions a month', lTxAll: 'Unlimited transactions', lAiN: '{n} AI document readings a month',
+    lStorageGb: '{n} GB for documents', lStorageMb: '{n} MB for documents',
+    subTitle: 'Request a platform subscription', subClose: 'Close', subLead: 'Tell us about your office and the platform team contacts you to activate your subscription.',
+    subOffice: 'Office name', subContact: 'Contact person', subPhone: 'Mobile number', subEmail: 'E-mail', subCity: 'City',
+    subPlan: 'Plan', subPlanAny: 'Not decided yet', subNotes: 'Notes (optional)',
+    subConsent: 'I agree that the platform team may contact me about this request.', subSend: 'Send the request', subSending: 'Sending…', subCancel: 'Cancel',
+    subDoneTitle: 'We received your request', subDoneText: 'Your request number is {ref}. The platform team will contact you soon.', subDoneClose: 'Done',
+    subErrOffice: 'Enter the office name (at least 2 characters).', subErrContact: 'Enter the contact person (at least 2 characters).',
+    subErrPhone: 'Enter a valid Saudi mobile number, e.g. 05XXXXXXXX.', subErrEmail: 'Enter a valid e-mail address.',
+    subErrCity: 'Enter the city.', subErrPlan: 'The selected plan is not available now. Choose another plan.', subErrConsent: 'Tick the consent box first.',
+    subErrBusy: 'We received many requests in a short time. Please try again shortly.',
+    subErrSend: 'Could not send now. Please try again later.',
     footRights: 'All rights reserved.'
   }
   });

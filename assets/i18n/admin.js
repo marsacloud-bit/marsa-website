@@ -113,6 +113,10 @@
       // org
       org_title: 'المؤسسة', org_sub: 'هوية المؤسسة وإعداداتها العامة. التعديل لمدير المؤسسة فقط، ويُسجَّل في سجل التدقيق.',
       org_identity: 'الهوية الثابتة', org_settings: 'الإعدادات', org_not_found: 'تعذّر العثور على بيانات المؤسسة.',
+      // owner review 26 Nov: the sign-in links of the office
+      login_links_title: 'روابط الدخول', login_links_sub: 'أرسل هذه الروابط لموظفي «{office}» ولعملائه ليدخلوا إلى المنصة.',
+      login_link_staff: 'رابط دخول الموظفين — {office}', login_link_client: 'رابط دخول العملاء — {office}',
+      login_links_hint: 'الموظف يدخل ببريده وكلمة المرور، والعميل يدخل إلى بوابة العملاء. الرابط واحد لكل موظفي المكتب ولكل عملائه.',
       org_settings_info: 'المعرّف المختصر وبادئة المراجع والبيئة لا تتغير من هنا.',
       err_name_ar: 'الاسم بالعربية مطلوب (حرفان على الأقل).', err_brand_color: 'لون الهوية يجب أن يكون بصيغة ‎#rrggbb‎.',
       // AI document reading (Claude) — 20261114000100
@@ -409,6 +413,9 @@
       locale_ar: 'العربية', locale_en: 'English', env_staging: 'Staging', env_production: 'Production',
       org_title: 'Organization', org_sub: 'Organization identity and general settings. Only the organization admin can edit; every change is audited.',
       org_identity: 'Fixed identity', org_settings: 'Settings', org_not_found: 'Organization data could not be found.',
+      login_links_title: 'Sign-in links', login_links_sub: 'Send these links to the staff and the clients of "{office}" so they can sign in.',
+      login_link_staff: 'Staff sign-in link — {office}', login_link_client: 'Client sign-in link — {office}',
+      login_links_hint: 'Staff sign in with their e-mail and password; clients sign in to the client portal. One link for all of the office\'s staff and all of its clients.',
       org_settings_info: 'Slug, reference prefix and environment cannot be changed here.',
       err_name_ar: 'Arabic name is required (at least 2 characters).', err_brand_color: 'Brand color must use the #rrggbb format.',
       // AI document reading (Claude) — 20261114000100

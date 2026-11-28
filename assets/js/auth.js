@@ -155,6 +155,9 @@
   // the session cap ended the previous session (supa.js expiredHref → login.html?expired=1&next=…#staff|#client)
   var expiredAtLoad = query.expired === '1';
   var routing = false;
+  // owner review 26 Nov: the platform home page links here as login.html?from=platform (no tab forced: the visitor is
+  // an office owner or employee and is routed by their own tiers); «العودة إلى الموقع» then goes back to the platform page
+  if (query.from === 'platform') $$('.lg-back').forEach(function (a) { a.setAttribute('href', 'index.html'); });
 
   function parseParams(s) {
     var o = {};

@@ -634,13 +634,102 @@
       });
       cells.push(h('td', { class: 'pf-nowrap' + (num(p.price_monthly_sar) == null ? ' pf-unlimited' : ''), text: fmtPrice(p.price_monthly_sar) }));
       cells.push(h('td', { class: 'num', text: fmtNum(p.orgs) }));
-      cells.push(h('td', null, h('span', { class: 'badge ' + (p.is_active ? 'badge-success' : 'badge-muted'), text: p.is_active ? tr('planActive') : tr('planInactive') })));
+      // 20261216009500: is_public = shown on the platform home page (absent before that migration: nothing shown)
+      var hasPublic = typeof p.is_public === 'boolean';
+      cells.push(h('td', null, [h('span', { class: 'badge ' + (p.is_active ? 'badge-success' : 'badge-muted'), text: p.is_active ? tr('planActive') : tr('planInactive') }),
+        hasPublic && p.code !== 'pilot' ? h('span', { class: 'pf-sub', 'data-pf-plan-public': p.is_public ? '1' : '0', text: p.is_public ? tr('planPublic') : tr('planHidden') }) : null]));
       var edit = h('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: tr('edit'), 'data-pf-plan-edit': p.code,
         on: { click: function () { openPlanDialog(p); } } });
-      cells.push(h('td', null, h('div', { class: 'pf-row-actions' }, edit)));
+      var pub = hasPublic && p.code !== 'pilot' && typeof api.platformSetPlanPublic === 'function'
+        ? h('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: p.is_public ? tr('planHide') : tr('planShow'), 'data-pf-plan-toggle-public': p.code })
+        : null;
+      if (pub) pub.addEventListener('click', function () { togglePlanPublic(p, pub); });
+      cells.push(h('td', null, h('div', { class: 'pf-row-actions' }, [edit, pub])));
       plansBody.appendChild(h('tr', { class: p.is_active ? null : 'pf-row-off', 'data-pf-plan': p.code }, cells));
     });
   }
+  function togglePlanPublic(p, btn) {
+    busy(btn, true);
+    api.platformSetPlanPublic(p.code, !p.is_public).then(function (r) {
+      busy(btn, false);
+      if (r.error) { showMsg(missingRpc(r.error) ? tr('featureNotReady') : errText(r.error), 'danger'); return; }
+      showMsg(tr(r.data && r.data.is_public ? 'planPublicSaved' : 'planHiddenSaved', { code: p.code }), 'success');
+      loadPlans();
+    });
+  }
+  // an RPC of a migration that is not applied yet (PostgREST: function not found)
+  function missingRpc(err) {
+    var raw = (err && err.raw) || {};
+    return /PGRST202|does not exist|Could not find the function/i.test([err && err.code, err && err.message, raw.code, raw.message].join(' '));
+  }
+
+  /* ---- subscription requests from the platform home page (20261216009500, owner review 26 Nov) ---- */
+  var signupsBody = $('[data-pf-signups]'), SIGNUPS_COLS = 8, signups = [];
+  var signupsFilter = $('[data-pf-signups-filter]');
+  var SIGNUP_STATUSES = ['new', 'contacted', 'converted', 'rejected'];
+  var SIGNUP_TONE = { 'new': 'badge-warning', contacted: 'badge-teal', converted: 'badge-success', rejected: 'badge-muted' };
+  function signupLabel(st) { var s = tr('signup_' + st); return s === 'platform.signup_' + st ? String(st || '—') : s; }
+  function signupPlan(x) {
+    if (!x.plan_code) return tr('signupNoPlan');
+    return (lang() === 'en' ? (x.plan_name_en || x.plan_name_ar) : (x.plan_name_ar || x.plan_name_en)) || x.plan_code;
+  }
+  function renderSignups() {
+    if (!signupsBody) return;
+    if (!signups.length) { emptyRow(signupsBody, SIGNUPS_COLS, tr('signupsEmpty')); return; }
+    clear(signupsBody);
+    signups.forEach(function (x) {
+      var change = h('button', { class: 'btn btn-sm btn-secondary', type: 'button', text: tr('signupChange'), 'data-pf-signup-act': x.id,
+        on: { click: function () { openSignupDialog(x); } } });
+      signupsBody.appendChild(h('tr', { class: x.status === 'rejected' ? 'pf-row-off' : null, 'data-pf-signup': x.id }, [
+        h('td', null, h('span', { class: 'pf-mono', dir: 'ltr', text: x.ref || '' })),
+        h('td', null, [h('strong', { text: x.office_name || '' }), h('span', { class: 'pf-sub', text: x.city || '' })]),
+        h('td', null, [h('span', { text: x.contact_name || '' }),
+          h('a', { class: 'pf-sub pf-mono', dir: 'ltr', href: 'tel:' + String(x.phone || ''), text: x.phone || '' }),
+          h('a', { class: 'pf-sub pf-mono', dir: 'ltr', href: 'mailto:' + String(x.email || ''), text: x.email || '' })]),
+        h('td', { text: signupPlan(x) }),
+        h('td', null, [x.notes ? h('span', { text: x.notes }) : h('span', { class: 'pf-unlimited', text: '—' }),
+          x.status_note ? h('span', { class: 'pf-sub', text: tr('signupNotePrefix', { note: x.status_note }) }) : null]),
+        h('td', { class: 'pf-nowrap', text: fmtDate(x.created_at) }),
+        h('td', null, h('span', { class: 'badge ' + (SIGNUP_TONE[x.status] || 'badge-muted'), text: signupLabel(x.status) })),
+        h('td', null, h('div', { class: 'pf-row-actions' }, change))
+      ]));
+    });
+  }
+  function loadSignups() {
+    if (!signupsBody) return Promise.resolve();
+    if (!api || typeof api.platformListSignupRequests !== 'function') { emptyRow(signupsBody, SIGNUPS_COLS, tr('featureNotReady')); return Promise.resolve(); }
+    emptyRow(signupsBody, SIGNUPS_COLS, tr('loading'), true);
+    return api.platformListSignupRequests(signupsFilter ? signupsFilter.value : null).then(function (r) {
+      if (r.error) { signups = []; emptyRow(signupsBody, SIGNUPS_COLS, missingRpc(r.error) ? tr('featureNotReady') : errText(r.error)); return; }
+      signups = Array.isArray(r.data) ? r.data : [];
+      renderSignups();
+    });
+  }
+  function openSignupDialog(x) {
+    var d = mkDialog('pf-signup-dialog', tr('signupDialogTitle', { ref: x.ref || '' }));
+    var st = fieldEl({ id: 'pf-signup-status', type: 'select', label: tr('signupStatus'), value: x.status,
+      options: SIGNUP_STATUSES.map(function (k) { return { value: k, label: signupLabel(k) }; }) });
+    var note = fieldEl({ id: 'pf-signup-note', type: 'textarea', label: tr('signupNote'), rows: 2, max: 500, value: x.status_note || '', full: true });
+    d.body.appendChild(grid([st.group, note.group]));
+    var ok = footButtons(d, tr('save'));
+    d.form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      d.error(null);
+      busy(ok, true);
+      api.platformSetSignupRequest(x.id, st.input.value, inputVal(note.input) || null).then(function (r) {
+        busy(ok, false);
+        if (r.error) { d.error(errText(r.error)); return; }
+        d.close();
+        showMsg(tr('signupSaved', { ref: x.ref || '' }), 'success');
+        loadSignups();
+      });
+    });
+    d.open();
+    try { st.input.focus(); } catch (e2) { /* ignore */ }
+  }
+  var sgr = $('[data-pf-signups-reload]'); if (sgr) sgr.addEventListener('click', loadSignups);
+  if (signupsFilter) signupsFilter.addEventListener('change', loadSignups);
+
   function loadPlans() {
     if (!api || typeof api.platformListPlans !== 'function') return Promise.resolve();
     if (plansBody) emptyRow(plansBody, PLANS_COLS, tr('loading'), true);
@@ -1155,7 +1244,7 @@
   /* ======================================================================
      TOP BAR + BOOT
      ====================================================================== */
-  function loadAll() { hideMsg(); return Promise.all([runHealth(), loadOrgs().then(loadErrors), loadSubs(), loadPlans(), loadAi()]); }
+  function loadAll() { hideMsg(); return Promise.all([runHealth(), loadOrgs().then(loadErrors), loadSignups(), loadSubs(), loadPlans(), loadAi()]); }
   var refresh = $('[data-pf-refresh]');
   if (refresh) refresh.addEventListener('click', loadAll);
   var hr = $('[data-pf-health-run]'); if (hr) hr.addEventListener('click', runHealth);
@@ -1190,6 +1279,7 @@
     setShellTitle(); renderOrgs(); renderErrors();
     if (subsLoaded) renderSubs();
     if (plans.length) renderPlans();
+    if (signups.length) renderSignups();
     if (aiRows.length) renderAi();
   });
   // the platform console is not scoped to the active organization: nothing to reload on marsa:orgchange

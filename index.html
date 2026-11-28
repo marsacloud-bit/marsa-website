@@ -19,8 +19,11 @@
   <link rel="stylesheet" href="assets/css/pages/home.css">
 </head>
 <!-- owner 2026-11-24: the platform's own home page (it presents the platform to customs-clearance offices, with
-     its plans). The office website of Blue Sea moved to office.html. All texts: assets/i18n/home.js; the platform
-     name is filled into every [data-brand] from one key (home.brand). Plans: assets/js/home.js (placeholder prices). -->
+     its plans). The office website moved to office.html. All texts: assets/i18n/home.js; the platform
+     name is filled into every [data-brand] from one key (home.brand).
+     Owner review 26 Nov: the plans come from the platform's plan list (public.public_plans, one source with the platform
+     panel; no price set = «السعر عند الطلب»), and «اطلب الاشتراك» opens the platform subscription form below
+     (public.submit_platform_signup → the platform panel «طلبات الاشتراك», never an office inbox). -->
 <body class="home" data-page="home">
   <a class="h-skip" href="#main" data-i18n="home.skip">تخطَّ إلى المحتوى</a>
 
@@ -42,7 +45,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
           <span data-h-lang-label>En</span>
         </button>
-        <a class="h-btn h-btn-line h-btn-sm h-login" href="login.html#staff" data-i18n="home.login">تسجيل الدخول</a>
+        <a class="h-btn h-btn-line h-btn-sm h-login" href="login.html?from=platform" data-i18n="home.login">تسجيل الدخول</a>
         <a class="h-btn h-btn-main h-btn-sm h-start" href="#pricing" data-i18n="home.start">اشترك الآن</a>
         <button class="h-menu-btn" type="button" data-h-menu aria-expanded="false" aria-controls="h-drawer" aria-label="القائمة" data-i18n-attr="aria-label:home.menu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -55,7 +58,7 @@
         <li><a href="#how" data-i18n="home.navHow">كيف تعمل</a></li>
         <li><a href="#pricing" data-i18n="home.navPricing">الباقات والأسعار</a></li>
         <li><a href="#faq" data-i18n="home.navFaq">الأسئلة الشائعة</a></li>
-        <li><a href="login.html#staff" data-i18n="home.login">تسجيل الدخول</a></li>
+        <li><a href="login.html?from=platform" data-i18n="home.login">تسجيل الدخول</a></li>
         <li><a class="h-btn h-btn-main" href="#pricing" data-i18n="home.start">اشترك الآن</a></li>
       </ul>
     </div>
@@ -287,9 +290,9 @@
         <div>
           <h2 data-i18n="home.footAccount">الحساب</h2>
           <ul>
-            <li><a href="login.html#staff" data-i18n="home.footStaff">دخول الموظفين</a></li>
-            <li><a href="login.html#client" data-i18n="home.footClient">دخول العملاء</a></li>
-            <li><a href="contact.html" data-i18n="home.footContact">تواصل معنا</a></li>
+            <li><a href="login.html?from=platform#staff" data-i18n="home.footStaff">دخول الموظفين</a></li>
+            <li><a href="login.html?from=platform#client" data-i18n="home.footClient">دخول العملاء</a></li>
+            <li><a href="#subscribe" data-h-subscribe data-i18n="home.footContact">تواصل معنا</a></li>
           </ul>
         </div>
       </div>
@@ -297,8 +300,47 @@
     </div>
   </footer>
 
+  <!-- platform subscription request (owner review 26 Nov): assets/js/home.js; the requests reach the platform panel only -->
+  <dialog class="h-dialog" id="h-subscribe" data-h-sub-dialog aria-labelledby="h-sub-title">
+    <form class="h-sub-form" data-h-sub-form novalidate>
+      <div class="h-dialog-head">
+        <h2 id="h-sub-title" data-i18n="home.subTitle">طلب اشتراك في المنصة</h2>
+        <button class="h-dialog-x" type="button" data-h-sub-close aria-label="إغلاق" data-i18n-attr="aria-label:home.subClose">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div data-h-sub-body>
+        <p class="h-sub-lead" data-i18n="home.subLead">اكتب بيانات مكتبك، ويتواصل معك فريق المنصة لتفعيل الاشتراك.</p>
+        <div class="h-sub-grid">
+          <label class="h-field"><span data-i18n="home.subOffice">اسم المكتب</span><input name="office_name" type="text" maxlength="160" required autocomplete="organization"></label>
+          <label class="h-field"><span data-i18n="home.subContact">اسم المسؤول</span><input name="contact_name" type="text" maxlength="120" required autocomplete="name"></label>
+          <label class="h-field"><span data-i18n="home.subPhone">رقم الجوال</span><input name="phone" type="tel" maxlength="25" required dir="ltr" inputmode="tel" autocomplete="tel" placeholder="05XXXXXXXX"></label>
+          <label class="h-field"><span data-i18n="home.subEmail">البريد الإلكتروني</span><input name="email" type="email" maxlength="160" required dir="ltr" autocomplete="email"></label>
+          <label class="h-field"><span data-i18n="home.subCity">المدينة</span><input name="city" type="text" maxlength="80" required autocomplete="address-level2"></label>
+          <label class="h-field"><span data-i18n="home.subPlan">الباقة</span><select name="plan_code" data-h-sub-plan><option value="" data-i18n="home.subPlanAny">لم أحدد بعد</option></select></label>
+          <label class="h-field h-field-full"><span data-i18n="home.subNotes">ملاحظات (اختياري)</span><textarea name="notes" rows="3" maxlength="1000"></textarea></label>
+          <!-- anti-spam decoy (hidden from people and assistive tech; docs/online/ANTISPAM_AR.md) -->
+          <div class="h-hp" aria-hidden="true"><label>Website<input type="text" name="website" tabindex="-1" autocomplete="off" data-hp></label></div>
+          <label class="h-check h-field-full"><input type="checkbox" name="consent" required><span data-i18n="home.subConsent">أوافق على أن يتواصل معي فريق المنصة بخصوص هذا الطلب.</span></label>
+        </div>
+        <p class="h-sub-msg" data-h-sub-msg role="alert" hidden></p>
+        <div class="h-sub-actions">
+          <button class="h-btn h-btn-main" type="submit" data-h-sub-send data-i18n="home.subSend">إرسال الطلب</button>
+          <button class="h-btn h-btn-line" type="button" data-h-sub-close data-i18n="home.subCancel">إلغاء</button>
+        </div>
+      </div>
+      <div class="h-sub-done" data-h-sub-done hidden role="status">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+        <h3 data-i18n="home.subDoneTitle">وصلنا طلبك</h3>
+        <p data-h-sub-done-text></p>
+        <button class="h-btn h-btn-main" type="button" data-h-sub-close data-i18n="home.subDoneClose">تم</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="assets/js/config.js" defer></script>
   <script src="assets/js/i18n.js" defer></script>
+  <script src="assets/js/supa.js" defer></script>
   <script src="assets/i18n/home.js" defer></script>
   <script src="assets/js/home.js" defer></script>
 </body>
