@@ -299,6 +299,8 @@
         return new Date(iso).toLocaleString(lang() === 'en' ? 'en-GB' : 'ar-SA-u-nu-latn-ca-gregory');
       } catch (e) { return String(iso || ''); }
     }
+    // download file-name prefix: the platform-name slug from the one source (MarsaI18n.brandSlug)
+    function fileSlug() { return window.MarsaI18n && window.MarsaI18n.brandSlug ? window.MarsaI18n.brandSlug() : 'file'; }
     function stamp() {
       var d = new Date();
       function p(n) { return (n < 10 ? '0' : '') + n; }
@@ -2873,7 +2875,7 @@
     }
     $('ocr-match-json').addEventListener('click', function () {
       if (!S.result) return;
-      try { download(new Blob([JSON.stringify(exportObj(), null, 2)], { type: 'application/json' }), 'marsa-match-' + stamp() + '.json'); }
+      try { download(new Blob([JSON.stringify(exportObj(), null, 2)], { type: 'application/json' }), fileSlug() + '-match-' + stamp() + '.json'); }
       catch (e) { toast(T('m_export_failed'), 'error'); }
     });
     $('ocr-match-xlsx').addEventListener('click', function () {
@@ -2901,7 +2903,7 @@
         sum.push([T('m_note_label'), noteText()]);
         sum.push([T('m_engine_version'), R.version]);
         if (S.saved.match && S.saved.match.id) sum.push([T('m_match_id'), S.saved.match.id]);
-        download(X.write([{ name: T('m_sheet_rows'), rows: rows }, { name: T('m_sheet_summary'), rows: sum }]), 'marsa-match-' + stamp() + '.xlsx');
+        download(X.write([{ name: T('m_sheet_rows'), rows: rows }, { name: T('m_sheet_summary'), rows: sum }]), fileSlug() + '-match-' + stamp() + '.xlsx');
       } catch (e) { toast(T('m_export_failed'), 'error'); }
     });
     $('ocr-match-print').addEventListener('click', function () {
@@ -2944,7 +2946,7 @@
         // the browser could not encode the large canvas (memory): once more at 1×
         return encode(drawReport(1));
       }).then(function (blob) {
-        download(blob, 'marsa-match-' + stamp() + '.png');
+        download(blob, fileSlug() + '-match-' + stamp() + '.png');
       }).catch(function () { toast(T('m_export_failed'), 'error'); }).then(function () { b.disabled = false; });
     });
     // maxScale: upper bound of the pixel ratio (a retry after a failed encode passes 1)

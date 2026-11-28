@@ -206,7 +206,7 @@
       const write = method !== 'GET';
       const qstr = qs(query);
       const refusal = guardDaftraRequest(method, path, body, qstr, policy);
-      if (refusal) throw err('validation', 'request refused by the Marsa Daftra guard: ' + refusal, refusal);
+      if (refusal) throw err('validation', 'request refused by the platform Daftra guard: ' + refusal, refusal);
       const want = write ? T.write : T.read;
       if (runDeadline !== null) {
         // the run's wall clock (index.ts): a write that could still be in flight when the function is killed is never started
@@ -565,15 +565,15 @@
         const ev = {
           'clients.search_by_ref': 'GET clients.json?keywords (documented to cover client number) + exact client_number match; listing 200' + (nCl !== null ? ' (' + nCl + ' clients)' : ''),
           'clients.read': 'GET clients/{id}.json (documented); clients listing 200 on this account',
-          'clients.create': 'POST clients.json {Client} → 202 id (documented); client_number = Marsa ref; not exercised by the read-only probe',
+          'clients.create': 'POST clients.json {Client} → 202 id (documented); client_number = the platform ref; not exercised by the read-only probe',
           'clients.update': 'PUT clients/{id}.json partial update (documented); not exercised by the read-only probe',
           'products.search_by_code': 'GET products.json?product_code exact filter (documented) + exact match; listing 200' + (nPr !== null ? ' (' + nPr + ' products)' : ''),
           'products.search_by_name': 'GET products.json?keywords (name / code / barcode) + exact normalized name match',
           'products.create': 'POST products.json {Product} → 202 id (documented); tax1 = mapped tax id; not exercised by the read-only probe',
-          'invoices.create_draft': 'POST invoices.json with Invoice.draft = 1, is_offline = 1 (documented); never issued by Marsa',
+          'invoices.create_draft': 'POST invoices.json with Invoice.draft = 1, is_offline = 1 (documented); never issued by the platform',
           'invoices.read': 'GET invoices/{id}.json (documented); invoices listing 200' + (nIv !== null ? ' (' + nIv + ' invoices)' : ''),
           'invoices.search_by_reference': 'po_number filter + keywords + API-invoice scan (id DESC, ' + invScanCap + ' max), exact match on po_number / notes [MARSA-REF:]; '
-            + (poKept ? 'po_number kept on Marsa\'s invoices' : 'po_number ' + (poSeen ? 'field present but not proven kept' : 'NOT seen in the sample'))
+            + (poKept ? 'po_number kept on the platform\'s invoices' : 'po_number ' + (poSeen ? 'field present but not proven kept' : 'NOT seen in the sample'))
             + '; ' + (nApi === null ? 'API invoice count unknown' : nApi + ' API invoices') + (refOk ? '' : ': lookup cannot prove "none" (enable PO numbers)'),
           'invoices.update_draft': 'PUT invoices/{id}.json full payload (items replaced) with draft = 1, after a re-read (draft + modified check)',
           'invoices.line_reference_field': 'InvoiceItem.item = "<text> [MRSL-…]" marker; item '
@@ -581,7 +581,7 @@
           'invoices.version_token': 'Invoice.modified ' + (modSeen ? 'returned on this account' : '(documented; not seen in the sample)'),
           'invoices.multi_currency': 'Invoice.currency_code (documented); account currency ' + (s(site.currency_code) || s(site.currency) || 'unknown')
             + (curs.length ? '; sample currencies ' + curs.join(',') : ''),
-          'invoices.issue': 'not used by policy: Marsa never issues (update_draft refused by the request guard)',
+          'invoices.issue': 'not used by policy: the platform never issues (update_draft refused by the request guard)',
           'payments.read': 'InvoicePayment[] in GET invoices/{id}.json (documented); read only',
           'credit_notes.create': 'not implemented and never used'
         };
@@ -671,7 +671,7 @@
         return Array.from(seen.values()).sort(byId).slice(0, 10).map(viewProduct);
       },
       async createProduct(ctx, d) {
-        if (!policy.allow_product_create) throw invalid('Marsa never creates Daftra products (allow_product_create is off)', 'product_create_refused');
+        if (!policy.allow_product_create) throw invalid('the platform never creates Daftra products (allow_product_create is off)', 'product_create_refused');
         if (!d || !s(d.code) || !s(d.name_ar)) throw invalid('product code and name required', 'product');
         const code = checkRef(d.code, 'product');
         const rate = d.vat_rate === undefined || d.vat_rate === null ? 0 : d.vat_rate;
@@ -761,7 +761,7 @@
         if (ev !== undefined && ev !== null && String(ev) !== String(s(inv.modified))) {
           throw err('conflict', 'Daftra invoice changed since it was read (modified)', 'version', { http_status: 409 });
         }
-        if (paymentsOf(data).length) throw err('conflict', 'Daftra draft carries payments: not updated by Marsa', 'has_payments', { http_status: 409 });
+        if (paymentsOf(data).length) throw err('conflict', 'Daftra draft carries payments: not updated by the platform', 'has_payments', { http_status: 409 });
         const rawItems = (Array.isArray(data.InvoiceItem) ? data.InvoiceItem : (Array.isArray(inv.InvoiceItem) ? inv.InvoiceItem : [])).map(r => unwrap(r, 'InvoiceItem'));
         const rawById = new Map(rawItems.filter(r => idOf(r.id)).map(r => [String(r.id), r]));
         const lines = d && Array.isArray(d.lines) ? d.lines : null;

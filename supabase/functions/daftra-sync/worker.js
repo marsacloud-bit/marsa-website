@@ -104,7 +104,7 @@
     const refusal = op => {
       if (o.readOnly && A.WRITE_METHODS.includes(op)) return ['read_only_kind', 'a read-only job never writes to Daftra'];
       if (pol && op === 'updateDraftInvoice' && !pol.allow_draft_update) return ['draft_update_disabled', 'editing an existing Daftra draft is not allowed (HF5): change it by hand in Daftra'];
-      if (pol && op === 'createProduct' && !pol.allow_product_create) return ['product_create_disabled', 'Marsa never creates Daftra products: map the product code'];
+      if (pol && op === 'createProduct' && !pol.allow_product_create) return ['product_create_disabled', 'the platform never creates Daftra products: map the product code'];
       return null;
     };
     for (const op of A.ADAPTER_METHODS) {
@@ -216,7 +216,7 @@
       if (opts && opts.noCreate) {
         // step 7 resolve-only: Marsa never creates Daftra products (the code is mapped by a human: save_daftra_product_code)
         throw new Outcome('failed', { item_link_id: it.link_id }, { kind: 'validation', code: 'product_create_disabled',
-          message: 'no Daftra product for this item and Marsa never creates products (fields: ' + it.item_key + ')', http_status: null });
+          message: 'no Daftra product for this item and the platform never creates products (fields: ' + it.item_key + ')', http_status: null });
       }
       const p = await R.createProduct({ code: it.product_code, name_ar: it.name_ar, name_en: it.name_en || null, tax_code: it.tax_code || null, vat_rate: it.default_vat_rate });
       return { item_link_id: it.link_id, external_product_id: String(p.id), found_by: 'created', remote_snapshot: productSnapshot(p) };
@@ -451,7 +451,7 @@
       if (cf && Array.isArray(cf.missing) && cf.missing.length) {
         throw failed(base, 'custom_required', 'required Daftra custom fields have no value; nothing was sent', cf.missing.map(String).slice(0, 20));
       }
-      if (it.client && it.client.active === false) throw failed(base, 'client_inactive', 'the client is inactive in Marsa; nothing was sent');
+      if (it.client && it.client.active === false) throw failed(base, 'client_inactive', 'the client is inactive on the platform; nothing was sent');
       const opening = it.origin === 'opening' || opt.opening === true;
       if (opening && !(it.client && it.client.external_id && LINKED.includes(it.client.status))) {
         throw failed(base, 'client_not_linked', 'an opening draft needs a client linked to Daftra');

@@ -13,6 +13,8 @@
 
 Options -Indexes
 DirectoryIndex index.html
+# custom «page not found» (owner review 2026-11-26) instead of the host default; 404.html uses absolute paths only
+ErrorDocument 404 /404.html
 AddDefaultCharset UTF-8
 AddCharset utf-8 .html .css .js .json .md .webmanifest
 
@@ -62,7 +64,7 @@ RedirectMatch 404 /\.(?!well-known/)
   </FilesMatch>
 
   # signed-in / utility pages stay out of search engines (the public pages are indexable)
-  <FilesMatch "^(admin|platform|portal|login|bulk-upload|ocr|help|offline)\.html$">
+  <FilesMatch "^(admin|platform|portal|login|bulk-upload|ocr|help|offline|404)\.html$">
     Header set X-Robots-Tag "noindex, nofollow"
   </FilesMatch>
 </IfModule>

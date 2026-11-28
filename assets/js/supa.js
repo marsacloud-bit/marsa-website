@@ -126,7 +126,7 @@
       MRS_TASTO_INVALID: 'رقم أمر النقل يجب أن يبدأ بـ TASTO ثم أرقام فقط، مثل TASTO2026111000001.',
       MRS_TASTO_TAKEN: 'رقم أمر النقل مسجل مسبقًا في معاملة أخرى ({f}).',
       MRS_TASTO_STAGE: 'لا يمكن تسجيل أمر نقل لشركة قبل انتهاء المعاملة جمركيًا (المرحلة الحالية: {f}).',
-      MRS_AI_WRONG_DOCUMENT: 'المستند المرفوع ليس من النوع المطلوب ({f}). إن كان فاتورة موعد فارفع بطاقة الموعد نفسها، وإن كان غير إيصال إعادة الفارغ فارفع الإيصال.',
+      MRS_AI_WRONG_DOCUMENT: 'المستند المرفوع ليس من النوع المطلوب ({f}). إن كان فاتورة موعد فارفع بطاقة الموعد نفسها، وإن لم يكن إيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع) فارفع هذا الإيصال.',
       // legacy step 6 (20261122000100): the payment register and the client custody
       MRS_PAY_REF_TAKEN: 'المرجع ({f}) مسجل سابقًا في سداد آخر ({x}). راجع السداد السابق قبل المتابعة.',
       MRS_PAY_REF_METHOD: 'الحقل ({f}) لا يخص طريقة السداد المختارة. امسحه أو غيّر طريقة السداد.',
@@ -584,7 +584,7 @@
         MRS_AI_UNSUPPORTED: 'This file type is not supported for AI reading. Use JPG, PNG, WEBP, GIF or PDF.',
         MRS_AI_UNAVAILABLE: 'The AI reading service is not available right now. Try later or use in-browser reading.',
         MRS_AI_FAILED: 'AI reading failed. Try again or use in-browser reading.',
-        MRS_AI_WRONG_DOCUMENT: 'The uploaded document is not of the expected type ({f}). For an appointment invoice upload the appointment card itself; otherwise upload the empty-return receipt.',
+        MRS_AI_WRONG_DOCUMENT: 'The uploaded document is not of the expected type ({f}). For an appointment invoice upload the appointment card itself; otherwise upload the empty-container receipt from the yard (return EIR).',
         // document matching (20261116000100)
         MRS_MATCH_DOC_KIND: 'The document saved as “{f}” is not of the expected type (commercial invoice, bill of lading, customs declaration, packing list). Check the document type and read it again.',
         MRS_MATCH_DOC_VOIDED: 'The “{f}” reading is void, so the match cannot be saved on it. Read the document again, then save.',

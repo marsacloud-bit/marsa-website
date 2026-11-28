@@ -85,7 +85,7 @@
     financial_status: { not_started: 'لم تبدأ', estimate_only: 'تقدير غير ضريبي فقط', draft_pending: 'مسودة قيد الإعداد', invoiced: 'صدرت الفاتورة (خارج النظام)', settled: 'مسددة' },
     request_status: { new: 'جديد', under_review: 'قيد المراجعة', converted: 'تحوّل إلى معاملة', rejected: 'مرفوض' },
     container_return_status: { pending: 'بانتظار الإرجاع', evidence_submitted: 'دليل مرفوع بانتظار التحقق', returned_verified: 'أُرجعت (دليل استلام موثّق)', disputed: 'دليل غامض — مراجعة بشرية', waived: 'لا يلزم إرجاع (استثناء موثّق)' },
-    document_kind: { bill_of_lading: 'بوليصة الشحن', commercial_invoice: 'الفاتورة التجارية', packing_list: 'قائمة التعبئة', certificate_of_origin: 'شهادة المنشأ', saber_certificate: 'شهادة سابر', customs_declaration: 'البيان الجمركي', delivery_order: 'إذن التسليم', appointment: 'مستند موعد', container_delivery_eir: 'إيصال تسليم الحاوية الممتلئة (EIR)', empty_return_note: 'تعليمات إرجاع الفارغ (ليست إثباتًا)', empty_return_receipt: 'إيصال استلام الفارغ من الساحة/المشغل', operator_invoice: 'فاتورة مشغل/مورد', government_doc: 'مستند حكومي', import_file: 'ملف رفع جماعي', other: 'مستند آخر' },
+    document_kind: { bill_of_lading: 'بوليصة الشحن', commercial_invoice: 'الفاتورة التجارية', packing_list: 'قائمة التعبئة', certificate_of_origin: 'شهادة المنشأ', saber_certificate: 'شهادة سابر', customs_declaration: 'البيان الجمركي', delivery_order: 'إذن التسليم', appointment: 'مستند موعد', container_delivery_eir: 'EIR الخروج من الميناء (تسليم الممتلئ)', empty_return_note: 'تعليمات إرجاع الفارغ (ليست إثباتًا)', empty_return_receipt: 'إيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع)', operator_invoice: 'فاتورة مشغل/مورد', government_doc: 'مستند حكومي', import_file: 'ملف رفع جماعي', other: 'مستند آخر' },
     classification_status: { unreviewed: 'لم يُراجع', confirmed: 'تصنيف مؤكد', reclassified: 'أعيد تصنيفه', ambiguous: 'غامض — يحتاج مراجعة' },
     contact_status: { new: 'جديدة', in_progress: 'قيد المعالجة', closed: 'مغلقة' },
     import_row_status: { pending: 'بانتظار التحقق', valid: 'صالح', error: 'به أخطاء', duplicate: 'مكرر محتمل — قرار بشري', committed: 'تحوّل إلى طلب', skipped: 'تم تجاهله' },
@@ -2706,7 +2706,7 @@
             field({ name: 'note', label: 'ملاحظة / سبب', type: 'textarea', rows: 2, attrs: ' maxlength="2000"', hint: 'الملاحظة داخلية ولا تظهر للعميل. السبب إلزامي عند الرجوع لمرحلة سابقة.' }) +
             '<button class="btn btn-primary btn-sm" type="submit">تغيير الحالة</button></form>';
           if (cur < order.indexOf('operationally_complete')) {
-            status += '<p class="form-hint">لا يمكن الوصول إلى «' + esc(lbl('operational_status', 'operationally_complete')) + '» قبل توثيق إرجاع كل حاوية بإيصال استلام فارغ مؤكّد أو استثناء موثّق.</p>';
+            status += '<p class="form-hint">لا يمكن الوصول إلى «' + esc(lbl('operational_status', 'operationally_complete')) + '» قبل توثيق إرجاع كل حاوية بإيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع) مؤكّد أو استثناء موثّق.</p>';
           }
         } else {
           status += '<p class="text-sm text-muted">' + T.common.notAllowed + '</p>';
@@ -2729,7 +2729,7 @@
             '</td><td>' + (canTr ? '<button class="btn btn-sm btn-ghost" type="button" data-act="ctr-edit" data-tx="' + esc(t.id) + '" data-id="' + esc(c.id) + '">' + T.common.edit + '</button>' : '') + '</td></tr>';
         });
         html += card('الحاويات وإرجاع الفارغ', table(['رقم الحاوية', 'النوع', 'آخر موعد للإرجاع', 'مكان الإرجاع', 'حالة الإرجاع', 'دليل الإرجاع', ''], cRows) +
-          '<p class="form-hint">الإثبات الوحيد المقبول لإرجاع الحاوية هو «' + esc(lbl('document_kind', 'empty_return_receipt')) + '» بعد تأكيد تصنيفه من الموظف. إيصال التسليم (EIR) وتعليمات الإرجاع ليست إثباتًا.</p>',
+          '<p class="form-hint">الإثبات الوحيد المقبول لإرجاع الحاوية هو «' + esc(lbl('document_kind', 'empty_return_receipt')) + '» بعد تأكيد تصنيفه من الموظف. EIR الخروج من الميناء وتعليمات الإرجاع أو ملاحظة «Kindly accept» ليست إثباتًا للإرجاع.</p>',
           canTr ? '<button class="btn btn-sm btn-primary" type="button" data-act="ctr-add" data-tx="' + esc(t.id) + '">' + icon('plus') + 'إضافة حاوية</button>' : '', 'adm-txc-containers');
         }
 
@@ -2984,10 +2984,10 @@
         field({ name: 'container_type', label: 'نوع الحاوية', type: 'select', options: opts('container_type', ctr.container_type, 'غير محدد') }) +
         field({ name: 'gate_out_at', label: 'خروج الحاوية من الميناء', type: 'datetime-local', value: toLocalInput(ctr.gate_out_at) }) +
         field({ name: 'delivered_at', label: 'تاريخ التسليم للعميل', type: 'datetime-local', value: toLocalInput(ctr.delivered_at) }) +
-        field({ name: 'return_deadline', label: 'آخر موعد لإرجاع الفارغ', type: 'date', value: ctr.return_deadline, hint: 'مثل «EMPTY RETURN BY» في إيصال التسليم — موعد وليس إثباتًا.' }) +
+        field({ name: 'return_deadline', label: 'آخر موعد لإرجاع الفارغ', type: 'date', value: ctr.return_deadline, hint: 'مثل «EMPTY RETURN BY» في EIR الخروج من الميناء — موعد وليس إثباتًا.' }) +
         field({ name: 'return_location', label: 'مكان الإرجاع (الساحة / المشغل)', value: ctr.return_location, attrs: ' maxlength="120"' }) +
         field({ name: 'return_status', label: 'حالة الإرجاع', type: 'select', options: opts('container_return_status', ctr.return_status) }) +
-        field({ name: 'evidence_document_id', label: 'مستند الإثبات', type: 'select', options: evidenceOptions(c.docs, ctr.evidence_document_id), hint: '✓ = إيصال استلام فارغ مؤكّد (الوحيد المقبول لحالة «أُرجعت»).' }) +
+        field({ name: 'evidence_document_id', label: 'مستند الإثبات', type: 'select', options: evidenceOptions(c.docs, ctr.evidence_document_id), hint: '✓ = إيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع) مؤكّد، وهو الوحيد المقبول لحالة «أُرجعت».' }) +
         field({ name: 'returned_at', label: 'تاريخ الإرجاع الفعلي', type: 'datetime-local', value: toLocalInput(ctr.returned_at) }) +
         field({ name: 'waiver_reason', label: 'سبب الاستثناء (عند «لا يلزم إرجاع»)', value: ctr.waiver_reason, attrs: ' maxlength="500"' }) +
         field({ name: 'notes', label: 'ملاحظات', type: 'textarea', rows: 2, value: ctr.notes, attrs: ' maxlength="1000"', full: true })
@@ -3054,7 +3054,7 @@
     openDialog({
       title: 'تصنيف المستند', submit: 'حفظ التصنيف',
       body: '<p class="text-sm"><strong>' + esc(d.original_name) + '</strong><br><span class="text-muted">النوع الذي أعلنه الرافع: ' + esc(lbl('document_kind', d.kind)) + '</span></p>' +
-        alertBox('info', 'التصنيف قرار الموظف بعد فتح المستند. «' + esc(lbl('document_kind', 'empty_return_receipt')) + '» فقط يثبت إرجاع الحاوية؛ إيصال التسليم (EIR) وتعليمات الإرجاع ليست إثباتًا.', true) +
+        alertBox('info', 'التصنيف قرار الموظف بعد فتح المستند. «' + esc(lbl('document_kind', 'empty_return_receipt')) + '» فقط يثبت إرجاع الحاوية؛ EIR الخروج من الميناء وتعليمات الإرجاع أو ملاحظة «Kindly accept» ليست إثباتًا للإرجاع.', true) +
         grid(
           field({ name: 'classification', label: 'التصنيف', type: 'select', options: opts('document_kind', cur), req: true }) +
           field({ name: 'status', label: 'حالة التصنيف', type: 'select', options: opts('classification_status', d.classification_status === 'unreviewed' ? 'confirmed' : d.classification_status, false, ['confirmed', 'reclassified', 'ambiguous']) }) +

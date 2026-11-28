@@ -635,7 +635,7 @@ async function txFlows() {
   await S('readiness').render(h1, tx, T1.api);
   check('readiness blocked: warning, the pending container (overdue, proofs waiting), the TASTO note, the fixed policy', () =>
     (h1.querySelector('.alert-warning') && /الفوترة موقوفة حتى تُثبَت إعادة الفارغ/.test(h1.textContent) && /MSKU1234565/.test(h1.textContent) && /متأخرة/.test(h1.textContent)
-      && /إثبات بانتظار التأكيد: 1/.test(h1.textContent) && /TASTO77[\s\S]*لا يغني عن إيصال إعادة الفارغ/.test(h1.textContent) && /ثابتة ولا يمكن تعطيلها/.test(h1.textContent)) || h1.textContent);
+      && /إثبات بانتظار التأكيد: 1/.test(h1.textContent) && /TASTO77[\s\S]*لا يغني عن إيصال استلام الحاوية الفارغة/.test(h1.textContent) && /ثابتة ولا يمكن تعطيلها/.test(h1.textContent)) || h1.textContent);
   readiness = { billing_gate_open: true, pending_containers: [], containers_total: 2, policy: { empty_return_blocks_billing: true, switchable: false } };
   const h1b = document.createElement('div');
   await S('readiness').render(h1b, tx, T1.api);
@@ -740,7 +740,7 @@ async function txFlows() {
   host2.querySelector('#appt-er-file').files = [F('eir.pdf')];
   host2.querySelector('#appt-er-read').click(); await settle(60);
   check('EIR wrong document (a full-container exit): the reason shown, no document uploaded, no proof', () =>
-    (/ليس لإعادة حاوية فارغة/.test(host2.textContent) && !rc.slice(n0).some(c => c[0] === 'upload' || c[0] === 'create')) || host2.textContent.slice(0, 300));
+    (/وليس لاستلام حاوية فارغة في الساحة/.test(host2.textContent) && !rc.slice(n0).some(c => c[0] === 'upload' || c[0] === 'create')) || host2.textContent.slice(0, 300));
   check('the error repaint keeps the chosen file (one file input for the section) and the manual toggle keeps it too', () => {
     const f1 = host2.querySelector('#appt-er-file');
     host2.querySelector('#appt-er-manual-toggle').click();

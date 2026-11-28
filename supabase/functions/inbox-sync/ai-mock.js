@@ -477,7 +477,7 @@
         (orgName ? '\n' + plain(orgName, 160) : '');
       const fixed = {
         counterpart_name: () => greeting,
-        org_name: () => orgName ? plain(orgName, 160) : (lang === 'ar' ? 'مرسى' : 'Marsa'),
+        org_name: () => orgName ? plain(orgName, 160) : (lang === 'ar' ? 'فريق التخليص' : 'Clearance team'),   // no org name: neutral, never the platform name
         signature: () => signatureText,
         today: () => isoDay(clock())
       };

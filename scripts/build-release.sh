@@ -394,7 +394,7 @@ for f in sorted(os.listdir(root)):
     if not f.endswith('.html'): continue
     for ref in re.findall(r'(?:href|src)="([^"]+)"', open(os.path.join(root, f), encoding='utf-8').read()):
         if re.match(r'^(?:[a-z]+:|#|//)', ref): continue
-        p = ref.split('#')[0].split('?')[0]
+        p = ref.split('#')[0].split('?')[0].lstrip('/')   # '/x' = site root (404.html is served at any path depth)
         if p and not os.path.exists(os.path.join(root, p)): missing.append(f + ' → ' + ref)
 if missing: sys.exit('build-release: missing local references:\n  ' + '\n  '.join(missing))
 PY

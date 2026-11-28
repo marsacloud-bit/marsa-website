@@ -170,7 +170,7 @@
         title: t('edit_settings'), intro: t('settings_intro'), warn: null, submitText: t('save'),
         fields: [
           { name: 'mode', label: t('f_mode'), type: 'select', required: true, value: c.mode || 'mock', options: ['mock', 'live_pending'].map(function (m) { return [m, B.lab('daftra_mode', m)]; }), hint: t('mode_hint') },
-          { name: 'subdomain', label: t('f_subdomain'), value: c.subdomain || '', ltr: true, max: 63, pattern: SUB_RE, patternMsg: t('subdomain_invalid'), placeholder: 'marsa-demo', hint: t('subdomain_hint') },
+          { name: 'subdomain', label: t('f_subdomain'), value: c.subdomain || '', ltr: true, max: 63, pattern: SUB_RE, patternMsg: t('subdomain_invalid'), placeholder: 'your-company', hint: t('subdomain_hint') },
           { name: 'sync_enabled', label: t('f_sync_enabled'), type: 'checkbox', value: !!c.sync_enabled, hint: t('sync_enabled_hint') },
           { name: 'default_service_vat_rate', label: t('f_default_vat') + ' %', required: true, ltr: true, inputmode: 'decimal', value: c.default_service_vat_rate != null ? String(+c.default_service_vat_rate) : '15', pattern: RATE_RE, patternMsg: t('rate_invalid') },
           { name: 'allowed_vat_rates', label: t('f_allowed_rates') + ' %', required: true, ltr: true, value: rates.map(function (x) { return String(+x); }).join(', '), hint: t('allowed_rates_hint') },

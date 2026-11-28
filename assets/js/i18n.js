@@ -12,6 +12,7 @@
      hasPageDict()                    true once a page dictionary (not only the shared chrome) is registered
      apply(root?)                     [data-i18n] → text, [data-i18n-html] → innerHTML (trusted dicts only),
                                       [data-i18n-attr="placeholder:ns.k;title:ns.k;aria-label:ns.k"]
+     brand() / brandSlug()            the platform name (one source) / its download file-name prefix ('bluesea')
      label(domain, code, row?)        status_labels row.label_ar/label_en, else 'label.<domain>.<code>', else code
      fmtDate(d, {time?}) fmtNumber(n, {digits?}) fmtMoney(n, currency='SAR')   Intl, latin digits
      has(key)
@@ -35,6 +36,13 @@
   var pageDict = false;
   // Platform display name: the ONE source for every page (dictionaries write '{brand}').
   var BRAND = (window.MARSA_CONFIG && window.MARSA_CONFIG.platformName) || 'Blue Sea';
+  // File-name prefix of downloads ('bluesea-<report>-<stamp>.xlsx'): MARSA_CONFIG.platformSlug, else derived from
+  // the same platform name (latin letters / digits only, lower case); 'file' when the name has none.
+  var BRAND_SLUG = (function () {
+    var c = window.MARSA_CONFIG && window.MARSA_CONFIG.platformSlug;
+    var v = String(c || BRAND).toLowerCase().replace(/[^a-z0-9]+/g, '');
+    return v || 'file';
+  })();
   function brandify(s) { return s == null ? s : String(s).replace(/\{brand\}/g, BRAND); }
 
   function norm(l) { return l === 'en' ? 'en' : (l === 'ar' ? 'ar' : null); }
@@ -401,7 +409,7 @@
       MRS_TASTO_INVALID: 'رقم أمر النقل يجب أن يبدأ بـ TASTO ثم أرقام فقط، مثل TASTO2026111000001.',
       MRS_TASTO_TAKEN: 'رقم أمر النقل مسجل مسبقًا في معاملة أخرى ({f}).',
       MRS_TASTO_STAGE: 'لا يمكن تسجيل أمر نقل لشركة قبل انتهاء المعاملة جمركيًا (المرحلة الحالية: {f}).',
-      MRS_AI_WRONG_DOCUMENT: 'المستند المرفوع ليس من النوع المطلوب ({f}). إن كان فاتورة موعد فارفع بطاقة الموعد نفسها، وإن كان غير إيصال إعادة الفارغ فارفع الإيصال.',
+      MRS_AI_WRONG_DOCUMENT: 'المستند المرفوع ليس من النوع المطلوب ({f}). إن كان فاتورة موعد فارفع بطاقة الموعد نفسها، وإن لم يكن إيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع) فارفع هذا الإيصال.',
       // legacy step 6 (20261122000100): the payment register and the client custody
       MRS_OVERPAID: 'المبلغ يتجاوز المتبقي من إجمالي الفاتورة (المتبقي: {f}).',
       MRS_PAY_REF_TAKEN: 'المرجع ({f}) مسجل سابقًا في سداد آخر ({x}). راجع السداد السابق قبل المتابعة.',
@@ -652,7 +660,7 @@
       MRS_TASTO_INVALID: 'The transport order number must start with TASTO followed by digits only, e.g. TASTO2026111000001.',
       MRS_TASTO_TAKEN: 'The transport order number is already recorded on another transaction ({f}).',
       MRS_TASTO_STAGE: 'A transport company order cannot be recorded before customs is done (current stage: {f}).',
-      MRS_AI_WRONG_DOCUMENT: 'The uploaded document is not of the expected type ({f}). For an appointment invoice upload the appointment card itself; otherwise upload the empty-return receipt.',
+      MRS_AI_WRONG_DOCUMENT: 'The uploaded document is not of the expected type ({f}). For an appointment invoice upload the appointment card itself; otherwise upload the empty-container receipt from the yard (return EIR).',
       // legacy step 6 (20261122000100): the payment register and the client custody
       MRS_OVERPAID: 'The amount exceeds what is left of the invoice total (left: {f}).',
       MRS_PAY_REF_TAKEN: 'The reference ({f}) is already recorded on another payment ({x}). Review the earlier payment before continuing.',
@@ -876,6 +884,7 @@
   window.MarsaI18n = {
     register: register, t: t, has: has, lang: lang, dir: dir, locale: locale,
     brand: function () { return BRAND; },
+    brandSlug: function () { return BRAND_SLUG; },
     hasPageDict: function () { return pageDict; },
     setLang: setLang, apply: apply, label: label,
     fmtDate: fmtDate, fmtNumber: fmtNumber, fmtMoney: fmtMoney,

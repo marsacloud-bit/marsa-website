@@ -1,6 +1,6 @@
 # Organization administration
 
-For the organization admin, the branch manager (own branch only) and the supervisor (read only). All screens are in the "Staff console" (`admin.html`), group "Administration". Back to the [guide index](index.md).
+For the organization owner and admin, the branch manager (own branch only) and the supervisor (read only). They sign in with "Organisation sign-in" or "Management sign-in" on the sign-in page. All screens are in the "Staff console" (`admin.html`), group "Administration & settings". Back to the [guide index](index.md).
 
 ## How do I review the organization's data?
 
@@ -21,9 +21,9 @@ For the organization admin, the branch manager (own branch only) and the supervi
 
 ## How do I invite a new member?
 
-1. Open "Members & invitations" → "Invite member".
-2. Enter the e-mail, choose the "Role" and the "Branch" (pick a branch to limit the role to it; organization admins have no branch, branch managers need one).
-3. To invite a client to the portal choose the "Client" role and "Choose the client" (the client file they will see).
+1. Open "Team" (`admin.html#team`). It shows the organisation owner, "Management", "Employees" and the client portal accounts.
+2. Pick the button: "Add admin" (the owner only), "Invite branch manager or supervisor", "Invite employee" or "Invite client".
+3. Enter the e-mail, choose the "Role" and the "Branch" (pick a branch to limit the role to it; a branch manager needs one). For a client, choose the client file they will see.
 4. Click "Create invitation". The "Invitation accept link" is shown **once only** and is valid for 7 days. Copy it with "Copy link" and send it to the invitee yourself, safely.
 5. If the link is lost use "Re-issue" (the previous link stops working immediately); to cancel use "Revoke".
 
@@ -34,8 +34,8 @@ Example: invite `clearance.jed@example.com` as "Clearance staff" in branch `JED`
 
 ## How do I deactivate a membership?
 
-1. In the "Members" table click "Deactivate" on the membership.
-2. The user loses that access immediately. You cannot deactivate yourself or the last active organization admin.
+1. In "Team" click "Deactivate" on the membership.
+2. The user loses that access immediately. You cannot deactivate yourself, and the owner account is never deactivated (transfer the ownership first with "Transfer ownership"). Only the owner deactivates admins.
 
 ## How do I set the document rules?
 

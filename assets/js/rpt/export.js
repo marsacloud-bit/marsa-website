@@ -201,7 +201,9 @@
      file names + download
      ------------------------------------------------------------------ */
   function stamp(d) { var r = riyadh(d || new Date()); return r.getUTCFullYear() + pad(r.getUTCMonth() + 1) + pad(r.getUTCDate()) + '-' + pad(r.getUTCHours()) + pad(r.getUTCMinutes()); }
-  function fileName(report, ext, d) { return 'marsa-' + String(report).replace(/[^a-z0-9_-]/gi, '') + '-' + stamp(d) + '.' + ext; }
+  // prefix = the platform-name slug (MarsaI18n.brandSlug, one source): 'bluesea-<report>-<stamp>.<ext>'
+  function slug() { return (window.MarsaI18n && window.MarsaI18n.brandSlug ? window.MarsaI18n.brandSlug() : 'file'); }
+  function fileName(report, ext, d) { return slug() + '-' + String(report).replace(/[^a-z0-9_-]/gi, '') + '-' + stamp(d) + '.' + ext; }
   function download(blob, name) {
     var U = window.URL || window.webkitURL;
     if (!U || typeof U.createObjectURL !== 'function') throw new Error('download unavailable');

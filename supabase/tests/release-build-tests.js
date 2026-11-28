@@ -129,6 +129,16 @@ function main() {
       && h.includes('RewriteRule ^ https://%1%{REQUEST_URI} [L,R=301]') && !/__[A-Z_]+__/.test(h)
       && (h.match(/'sha256-[A-Za-z0-9+/=]+'/g) || []).length >= 2) || 'htaccess';
   });
+  // owner review 2026-11-26: the custom «page not found» replaces the host default page
+  check('404.html is shipped, .htaccess has ErrorDocument 404 /404.html, 404.html uses absolute paths only', () => {
+    const h = rd(path.join(site, '.htaccess'));
+    if (!/^ErrorDocument 404 \/404\.html$/m.test(h)) return 'no ErrorDocument 404 in .htaccess';
+    if (!fs.existsSync(path.join(site, '404.html'))) return '404.html not in the release';
+    const p = rd(path.join(site, '404.html'));
+    const rel = (p.match(/\s(?:href|src)="(?!\/|https?:|#|mailto:|tel:)[^"]*"/g) || []);
+    return (rel.length === 0 && /href="\/office\.html"/.test(p) && /href="\/index\.html"/.test(p)
+      && /src="\/assets\/js\/site-profile\.js"/.test(p)) || ('relative refs: ' + rel.join(' '));
+  });
   check('every page: <html data-marsa-env="production">; every demo banner hidden', () => {
     const bad = pages.filter(f => { const s = rd(path.join(site, f));
       return !/<html data-marsa-env="production"/.test(s) || /data-demo-banner>/.test(s); });

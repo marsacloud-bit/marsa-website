@@ -283,6 +283,8 @@
       if (n % 100 >= 3 && n % 100 <= 10) return fmtNum(n, 0) + ' ' + few;
       return fmtNum(n, 0) + ' ' + many;
     }
+    // download file-name prefix: the platform-name slug from the one source (MarsaI18n.brandSlug)
+    function fileSlug() { return window.MarsaI18n && window.MarsaI18n.brandSlug ? window.MarsaI18n.brandSlug() : 'file'; }
     function stamp() {
       var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
       return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
@@ -1183,11 +1185,11 @@
     function headerLabels() { return fields().map(function (f) { return f.label; }); }
     $('tpl-xlsx').addEventListener('click', function () {
       var rows = [headerLabels()].concat(TEMPLATES[state.type]);
-      downloadXlsx(rows, state.type === 'items' ? 'بنود الفاتورة' : 'طلبات التخليص', 'marsa-template-' + state.type + '.xlsx');
+      downloadXlsx(rows, state.type === 'items' ? 'بنود الفاتورة' : 'طلبات التخليص', fileSlug() + '-template-' + state.type + '.xlsx');
       toast('تم تنزيل نموذج Excel', 'success');
     });
     $('tpl-csv').addEventListener('click', function () {
-      downloadCsv([headerLabels()].concat(TEMPLATES[state.type]), 'marsa-template-' + state.type + '.csv');
+      downloadCsv([headerLabels()].concat(TEMPLATES[state.type]), fileSlug() + '-template-' + state.type + '.csv');
       toast('تم تنزيل نموذج CSV', 'success');
     });
 
@@ -1199,7 +1201,7 @@
           Object.keys(r.err).map(function (k) { return r.err[k]; }).join(' | '), r.fileName + (r.sheet ? ' / ' + r.sheet : ''), r.rowNum
         ]);
       }));
-      downloadXlsx(rows, 'الأخطاء', 'marsa-errors-' + stamp() + '.xlsx');
+      downloadXlsx(rows, 'الأخطاء', fileSlug() + '-errors-' + stamp() + '.xlsx');
       toast('تم تصدير ' + plural(bad.length, 'صف واحد', 'صفّين', 'صفوف', 'صفًا') + ' بها أخطاء', 'success');
     });
 
@@ -1224,12 +1226,12 @@
     }
     $('btn-items-xlsx').addEventListener('click', function () {
       if (!state.rows.length) return;
-      downloadXlsx(itemsExportRows(), 'تقدير الرسوم', 'marsa-items-' + stamp() + '.xlsx');
+      downloadXlsx(itemsExportRows(), 'تقدير الرسوم', fileSlug() + '-items-' + stamp() + '.xlsx');
       toast('تم تصدير النتائج إلى Excel', 'success');
     });
     $('btn-items-csv').addEventListener('click', function () {
       if (!state.rows.length) return;
-      downloadCsv(itemsExportRows(), 'marsa-items-' + stamp() + '.csv');
+      downloadCsv(itemsExportRows(), fileSlug() + '-items-' + stamp() + '.csv');
       toast('تم تصدير النتائج إلى CSV', 'success');
     });
     $('btn-items-request').addEventListener('click', function () {
@@ -1390,10 +1392,10 @@
       toast('تم الحفظ محليًا على هذا الجهاز (نسخة عرض تجريبية) — لم يُرسل إلى أي جهة. ' + plural(b.records.length, 'طلب واحد', 'طلبان', 'طلبات', 'طلبًا') + ' — رقم الدفعة ' + b.meta.batchId, 'success');
     }
     $('refs-xlsx').addEventListener('click', function () {
-      if (state.lastBatch) downloadXlsx(state.lastBatch.online ? onlineRefsRows() : refsRows(), 'الأرقام المرجعية', 'marsa-refs-' + state.lastBatch.meta.batchId + '.xlsx');
+      if (state.lastBatch) downloadXlsx(state.lastBatch.online ? onlineRefsRows() : refsRows(), 'الأرقام المرجعية', fileSlug() + '-refs-' + state.lastBatch.meta.batchId + '.xlsx');
     });
     $('refs-csv').addEventListener('click', function () {
-      if (state.lastBatch) downloadCsv(state.lastBatch.online ? onlineRefsRows() : refsRows(), 'marsa-refs-' + state.lastBatch.meta.batchId + '.csv');
+      if (state.lastBatch) downloadCsv(state.lastBatch.online ? onlineRefsRows() : refsRows(), fileSlug() + '-refs-' + state.lastBatch.meta.batchId + '.csv');
     });
     /* ---------------------------------------------------------------
        ONLINE (staging): import_batches + import_rows → import_commit

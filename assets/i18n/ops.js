@@ -146,8 +146,8 @@
       stage_under_billing: 'تحت الفوترة', stage_billed: 'تمت الفوترة', stage_closed: 'مغلقة',
       doc_bill_of_lading: 'بوليصة الشحن', doc_commercial_invoice: 'الفاتورة التجارية', doc_packing_list: 'قائمة التعبئة',
       doc_certificate_of_origin: 'شهادة المنشأ', doc_saber_certificate: 'شهادة سابر', doc_customs_declaration: 'البيان الجمركي',
-      doc_delivery_order: 'إذن التسليم', doc_appointment: 'الموعد', doc_container_delivery_eir: 'إيصال تسليم الحاوية (EIR)',
-      doc_empty_return_note: 'إشعار إرجاع الفارغ', doc_empty_return_receipt: 'إيصال إرجاع الفارغ', doc_operator_invoice: 'فاتورة المشغل',
+      doc_delivery_order: 'إذن التسليم', doc_appointment: 'الموعد', doc_container_delivery_eir: 'EIR الخروج من الميناء (ليس إثباتًا للإرجاع)',
+      doc_empty_return_note: 'إشعار إرجاع الفارغ (ليس إثباتًا)', doc_empty_return_receipt: 'إيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع)', doc_operator_invoice: 'فاتورة المشغل',
       doc_government_doc: 'مستند حكومي', doc_import_file: 'ملف استيراد', doc_other: 'أخرى',
       // owner stage 3ج (20261206000100): storage (groundage) invoice per container + the appointment gate (ops/tx-storage.js)
       stg_title: 'الأرضيات', stg_lead: 'في هذا الميناء لا يُحجز موعد الحاوية قبل سداد فاتورة الأرضيات. سجّل حالة كل حاوية.',
@@ -305,8 +305,8 @@
       stage_under_billing: 'Under billing', stage_billed: 'Billed', stage_closed: 'Closed',
       doc_bill_of_lading: 'Bill of lading', doc_commercial_invoice: 'Commercial invoice', doc_packing_list: 'Packing list',
       doc_certificate_of_origin: 'Certificate of origin', doc_saber_certificate: 'SABER certificate', doc_customs_declaration: 'Customs declaration',
-      doc_delivery_order: 'Delivery order', doc_appointment: 'Appointment', doc_container_delivery_eir: 'Container delivery EIR',
-      doc_empty_return_note: 'Empty return note', doc_empty_return_receipt: 'Empty return receipt', doc_operator_invoice: 'Operator invoice',
+      doc_delivery_order: 'Delivery order', doc_appointment: 'Appointment', doc_container_delivery_eir: 'Gate-out EIR from the port (not proof of return)',
+      doc_empty_return_note: 'Empty return note (not proof)', doc_empty_return_receipt: 'Empty-container receipt from the yard (return EIR)', doc_operator_invoice: 'Operator invoice',
       doc_government_doc: 'Government document', doc_import_file: 'Import file', doc_other: 'Other',
       // owner stage 3ج (20261206000100): storage (groundage) invoice per container + the appointment gate (ops/tx-storage.js)
       stg_title: 'Storage', stg_lead: 'At this port no appointment is booked before the storage invoice is paid. Record the state of each container.',
