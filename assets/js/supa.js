@@ -1837,6 +1837,78 @@
   }
 
   /* ------------------------------------------------------------------
+     Optional columns (owner review 26 Nov: 20261216009100_house_bl_fasah_no)
+     A column added by a migration that may not be applied yet. Reads ask for it and, when the database answers
+     42703 / PGRST204 naming it, remember it as missing and read again without it; writes drop it and retry (the
+     result then carries droppedColumns). hasColumn(table, col) → Promise<boolean> lets a screen hide the field.
+     ------------------------------------------------------------------ */
+  var OPT_COLS = { transactions: { house_bl_number: null }, clients: { fasah_importer_no: null } };   // null = unknown
+  function optCols(table) {
+    var m = OPT_COLS[table] || {};
+    return Object.keys(m).filter(function (k) { return m[k] !== false; }).map(function (k) { return ',' + k; }).join('');
+  }
+  // the optional column of `table` an error says is missing (and marks it so), else null
+  function optColMissing(table, res) {
+    var e = res && res.error, raw = e && e.raw, m = OPT_COLS[table];
+    if (!e || !raw || !m || (raw.code !== '42703' && raw.code !== 'PGRST204')) return null;
+    var txt = String(raw.message || '') + ' ' + String(raw.details || '') + ' ' + String(raw.hint || '');
+    var hit = Object.keys(m).filter(function (k) { return m[k] !== false && txt.indexOf(k) !== -1; })[0] || null;
+    if (hit) m[hit] = false;
+    return hit;
+  }
+  function optColSeen(table, res) {
+    var m = OPT_COLS[table], row = res && !res.error && res.data ? (Array.isArray(res.data) ? res.data[0] : res.data) : null;
+    if (!m || !row) return;
+    Object.keys(m).forEach(function (k) { if (m[k] === null && k in row) m[k] = true; });
+  }
+  // run(c, optionalColsText) → a PostgREST builder; read again without a column the database does not have
+  function optRead(table, run) {
+    var go = function (left) {
+      return online(function (c) { return run(c, optCols(table)); }).then(function (res) {
+        if (left > 0 && optColMissing(table, res)) return go(left - 1);
+        optColSeen(table, res);
+        return res;
+      });
+    };
+    return go(Object.keys(OPT_COLS[table] || {}).length);
+  }
+  // run(c, rowOrPatch, optionalColsText); a missing optional column is dropped from the write and the call is retried
+  function optWrite(table, data, run) {
+    var dropped = [];
+    var go = function (d, left) {
+      return online(function (c) { return run(c, d, optCols(table)); }).then(function (res) {
+        var miss = left > 0 ? optColMissing(table, res) : null;
+        if (miss) {
+          var d2 = {}; Object.keys(d).forEach(function (k) { if (k !== miss) d2[k] = d[k]; });
+          if (miss in d) dropped.push(miss);
+          if (!Object.keys(d2).length) return res;
+          return go(d2, left - 1);
+        }
+        optColSeen(table, res);
+        if (dropped.length && res && !res.error) res.droppedColumns = dropped;
+        return res;
+      });
+    };
+    var m = OPT_COLS[table] || {}, d0 = {};
+    // a column already known missing is never sent
+    Object.keys(data || {}).forEach(function (k) { if (m[k] === false) dropped.push(k); else d0[k] = data[k]; });
+    if (!Object.keys(d0).length && dropped.length) return Promise.resolve({ data: null, error: null, droppedColumns: dropped });
+    return go(d0, Object.keys(m).length);
+  }
+  function hasColumn(table, col) {
+    var m = OPT_COLS[table];
+    if (!m || !(col in m)) return Promise.resolve(true);
+    if (m[col] !== null) return Promise.resolve(m[col]);
+    if (!configured) return Promise.resolve(false);
+    return online(function (c) { return c.from(table).select('id,' + col).limit(1); }).then(function (res) {
+      if (optColMissing(table, res)) return false;
+      if (!res || res.error) return false;   // unknown (offline / refused): hide, never break saving
+      m[col] = true;
+      return true;
+    });
+  }
+
+  /* ------------------------------------------------------------------
      Service requests (intake queue)
      ------------------------------------------------------------------ */
   var REQ_COLS = 'id,org_id,branch_id,ref,status,source,client_id,client_type,full_name,company,phone,email,vat_number,cr_number,' +
@@ -1877,17 +1949,18 @@
     'preferred_contact,national_address,national_address_short,is_active,created_at,updated_at';   // notes/classification: withInternal()
   function listClients(o) {
     o = o || {};
-    return online(function (c) {
-      var q = c.from('clients').select(CLIENT_COLS, { count: 'exact' }).order('name_ar');
+    return optRead('clients', function (c, oc) {
+      var q = c.from('clients').select(CLIENT_COLS + oc, { count: 'exact' }).order('name_ar');
       if (o.orgId) q = q.eq('org_id', o.orgId);
       if (o.active !== false) q = q.eq('is_active', true);
-      if (o.search) { var s = likeSafe(o.search); if (s) q = q.or('name_ar.ilike.%' + s + '%,name_en.ilike.%' + s + '%,cr_number.ilike.%' + s + '%,vat_number.ilike.%' + s + '%'); }
+      // + the Fasah importer number (fasah_importer_no, 20261216009100) while the database has it
+      if (o.search) { var s = likeSafe(o.search); if (s) q = q.or('name_ar.ilike.%' + s + '%,name_en.ilike.%' + s + '%,cr_number.ilike.%' + s + '%,vat_number.ilike.%' + s + '%' + (oc.indexOf('fasah_importer_no') !== -1 ? ',fasah_importer_no.ilike.%' + s + '%' : '')); }
       return range(q, o);
     }).then(function (r) { return withInternal('clients', r); });
   }
-  function getClient(id) { return online(function (c) { return c.from('clients').select(CLIENT_COLS).eq('id', id).maybeSingle(); }).then(function (r) { return withInternal('clients', r); }); }
-  function createClient(row) { return online(function (c) { return c.from('clients').insert(row).select(CLIENT_COLS).single(); }).then(function (r) { return withInternal('clients', r); }); }
-  function updateClient(id, patch) { return online(function (c) { return c.from('clients').update(patch).eq('id', id).select(CLIENT_COLS).single(); }).then(function (r) { return withInternal('clients', r); }); }
+  function getClient(id) { return optRead('clients', function (c, oc) { return c.from('clients').select(CLIENT_COLS + oc).eq('id', id).maybeSingle(); }).then(function (r) { return withInternal('clients', r); }); }
+  function createClient(row) { return optWrite('clients', row, function (c, d, oc) { return c.from('clients').insert(d).select(CLIENT_COLS + oc).single(); }).then(function (r) { return withInternal('clients', r); }); }
+  function updateClient(id, patch) { return optWrite('clients', patch, function (c, d, oc) { return c.from('clients').update(d).eq('id', id).select(CLIENT_COLS + oc).single(); }).then(function (r) { return withInternal('clients', r); }); }
   function linkClientUser(o) {
     return online(function (c) {
       return c.from('client_users').insert({ org_id: o.orgId, client_id: o.clientId, user_id: o.userId, role: o.role || 'member' }).select().single();
@@ -1910,9 +1983,10 @@
     var e = res && res.error, raw = e && e.raw;
     return !!(e && raw && (raw.code === '42703' || raw.code === 'PGRST204') && /is_draft|approved_at/.test(String(raw.message || '') + String(raw.details || '')));
   }
+  // + the optional columns (house_bl_number, 20261216009100): dropped and read again while the database lacks them
   function txSelect(run) {
-    return online(function (c) { return run(c, TX_COLS + TX_DRAFT_COLS); }).then(function (res) {
-      return txNoDraftCol(res) ? online(function (c) { return run(c, TX_COLS); }) : res;
+    return optRead('transactions', function (c, oc) { return run(c, TX_COLS + TX_DRAFT_COLS + oc); }).then(function (res) {
+      return txNoDraftCol(res) ? optRead('transactions', function (c, oc) { return run(c, TX_COLS + oc); }) : res;
     });
   }
   function listTransactions(o) {
@@ -1935,7 +2009,8 @@
       if (o.transactionType) q = q.eq('transaction_type', o.transactionType);
       if (o.cargoUnitType) q = q.eq('cargo_unit_type', o.cargoUnitType);
       if (o.portCode) q = q.eq('port_code', o.portCode);
-      if (o.search) { var s = likeSafe(o.search); if (s) q = q.or('ref.ilike.%' + s + '%,bl_number.ilike.%' + s + '%,declaration_no.ilike.%' + s + '%,chassis_no.ilike.%' + s + '%'); }
+      // + the house B/L (house_bl_number) while the database has it
+      if (o.search) { var s = likeSafe(o.search); if (s) q = q.or('ref.ilike.%' + s + '%,bl_number.ilike.%' + s + '%,declaration_no.ilike.%' + s + '%,chassis_no.ilike.%' + s + '%' + (cols.indexOf('house_bl_number') !== -1 ? ',house_bl_number.ilike.%' + s + '%' : '')); }
       return range(q, o);
     }).then(function (r) { return withInternal('transactions', r); }).then(function (r) {
       // financial_status is not API-selectable since G5 (clients must not read it): filtered on the merged staff field
@@ -1949,11 +2024,12 @@
       return c.from('transactions').select(cols + ',clients(id,name_ar,client_type),branches(code,name_ar),containers(*)').eq('id', id).maybeSingle();
     }).then(function (r) { return withInternal('transactions', r); });
   }
+  // an optional column the database lacks (house_bl_number before 20261216009100) is dropped: r.droppedColumns names it
   function createTransaction(row) {   // ref/status are set by the server
-    return online(function (c) { return c.from('transactions').insert(row).select(TX_COLS).single(); }).then(function (r) { return withInternal('transactions', r); });
+    return optWrite('transactions', row, function (c, d, oc) { return c.from('transactions').insert(d).select(TX_COLS + oc).single(); }).then(function (r) { return withInternal('transactions', r); });
   }
   function updateTransaction(id, patch) {
-    return online(function (c) { return c.from('transactions').update(patch).eq('id', id).select(TX_COLS).single(); }).then(function (r) { return withInternal('transactions', r); });
+    return optWrite('transactions', patch, function (c, d, oc) { return c.from('transactions').update(d).eq('id', id).select(TX_COLS + oc).single(); }).then(function (r) { return withInternal('transactions', r); });
   }
   // 20261201000100: the follow-up employee (transactions.responsible_user_id). createTransaction(row) takes
   // row.responsible_user_id too; the server (trg_responsible) accepts only an active staff member of the org
@@ -5124,7 +5200,7 @@
     listRequests: listRequests, getRequest: getRequest, updateRequest: updateRequest,
     setRequestStatus: setRequestStatus, convertRequest: convertRequest,
     // clients
-    listClients: listClients, getClient: getClient, createClient: createClient, updateClient: updateClient,
+    listClients: listClients, getClient: getClient, createClient: createClient, updateClient: updateClient, hasColumn: hasColumn,
     linkClientUser: linkClientUser,
     // transactions
     listTransactions: listTransactions, getTransaction: getTransaction, createTransaction: createTransaction,

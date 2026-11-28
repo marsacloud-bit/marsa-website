@@ -156,6 +156,12 @@ check('legacyPatch keys are only the writable legacy columns (+ container_count)
   return !extra.length && !k.includes('cancelled_at') || J(extra);
 });
 void LP;
+// owner review 26 Nov: the cargo units come from one list (the status_labels dictionary through api.codes), fallback the two codes
+eq('unitCodes: no dictionary → container / roro', P.unitCodes({}), ['container', 'roro']);
+eq('unitCodes: the dictionary order wins; malformed codes dropped', P.unitCodes({ codes: d => d === 'cargo_unit_type' ? ['roro', 'container', 'Bad Code', ''] : null }), ['roro', 'container']);
+eq('legacyPatch: a unit of the given list is kept; one outside it falls back to container',
+  [P.legacyPatch({ cargo_unit_type: 'pallets' }, null, ['container', 'roro', 'pallets']).patch.cargo_unit_type, P.legacyPatch({ cargo_unit_type: 'pallets' }).patch.cargo_unit_type],
+  ['pallets', 'container']);
 
 /* ================================================================ duplicates */
 section('dupMessages (check_tx_duplicates result)');

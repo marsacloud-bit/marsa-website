@@ -1254,6 +1254,23 @@ async function main() {
   }
   await check('clientA still reads its own transaction (non-internal columns)', async () =>
     (await as('clientA', `SELECT ref, operational_status FROM public.transactions WHERE id = $1`, [TX1])).length === 1);
+  // owner review 26 Nov (20261216008300): the house B/L and the Fasah importer number are granted columns (not internal);
+  // staff of the org write them, staff of another org cannot, anon holds nothing
+  await check('20261216008300: transactions.house_bl_number / clients.fasah_importer_no readable (column grant), writable by org staff only, anon none', async () => {
+    const g = (await q(`SELECT has_column_privilege('authenticated', 'public.transactions', 'house_bl_number', 'SELECT') a,
+                               has_column_privilege('authenticated', 'public.clients', 'fasah_importer_no', 'SELECT') b,
+                               has_column_privilege('anon', 'public.transactions', 'house_bl_number', 'SELECT') c,
+                               has_column_privilege('anon', 'public.clients', 'fasah_importer_no', 'SELECT') d`))[0];
+    const w1 = await as('staffA', `UPDATE public.transactions SET house_bl_number = 'hbl 77' WHERE id = $1 RETURNING house_bl_number h`, [TX1]);
+    const w2 = await as('staffB', `UPDATE public.transactions SET house_bl_number = 'X' WHERE id = $1 RETURNING id`, [TX1]);
+    const w3 = await as('staffA', `UPDATE public.clients SET fasah_importer_no = '12 34' WHERE id = $1 RETURNING fasah_importer_no f`, [CL101]);
+    const w4 = await as('staffB', `UPDATE public.clients SET fasah_importer_no = '9' WHERE id = $1 RETURNING id`, [CL101]);
+    const r1 = await as('clientA', `SELECT house_bl_number h FROM public.transactions WHERE id = $1`, [TX1]);
+    await q(`UPDATE public.transactions SET house_bl_number = NULL WHERE id = $1`, [TX1]);
+    await q(`UPDATE public.clients SET fasah_importer_no = NULL WHERE id = $1`, [CL101]);
+    return (g.a && g.b && !g.c && !g.d && w1.length === 1 && w1[0].h === 'HBL77' && w2.length === 0 && w3.length === 1 && w3[0].f === '1234'
+      && w4.length === 0 && r1.length === 1 && r1[0].h === 'HBL77') || JSON.stringify({ g, w1, w2, w3, w4, r1 });
+  });
   await check('staff_internal_fields: staffA gets notes, clientA / staffB get nothing', async () => {
     const s1 = (await as('staffA', `SELECT public.staff_internal_fields('transactions', ARRAY[$1]::uuid[]) r`, [TX1]))[0].r;
     const s2 = (await as('staffA', `SELECT public.staff_internal_fields('clients', ARRAY[$1]::uuid[]) r`, [CL101]))[0].r;

@@ -150,7 +150,7 @@ async function secFile() {
       && /Down-path:/.test(s) && fns === 8 && pinned === 8) || J({ fns, pinned });
   });
   // later phases (each has its own suite) follow it, in order
-  const LATER_PHASES = ['20261202000100_org_logo.sql', '20261203000100_draft_client_hidden.sql', '20261204000100_tx_stage_sets.sql', '20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql'];
+  const LATER_PHASES = ['20261202000100_org_logo.sql', '20261203000100_draft_client_hidden.sql', '20261204000100_tx_stage_sets.sql', '20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql'];
   await check('this file is the latest migration (later phases excepted)', () => {
     const later = migFiles().filter(f => f > MIG);
     return (migFiles().includes(MIG) && J(later) === J(LATER_PHASES)) || 'later ' + J(later);
@@ -477,6 +477,71 @@ async function secTxStatement() {
   });
 }
 
+/* owner review 26 Nov: 20261216008300_house_bl_fasah_no — transactions.house_bl_number + clients.fasah_importer_no */
+const MIG_HF = '20261216008300_house_bl_fasah_no.sql';
+async function secHouseFasah() {
+  section('9b. 20261216008300_house_bl_fasah_no (house B/L + Fasah importer number)');
+  const s = fs.readFileSync(path.join(MIG_DIR, MIG_HF), 'utf8');
+  const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
+  await check('file: preflight on 20261215000100, schema_versions row, no BEGIN/COMMIT, down-path, 2 normalisers pinned, no CHECK list of values', () => {
+    const fns = (s.match(/CREATE OR REPLACE FUNCTION/g) || []).length, pinned = (s.match(/SET search_path = ''/g) || []).length;
+    const code = s.replace(/^\s*--.*$/gm, '');
+    return (/version = '20261215000100'/.test(s) && /VALUES \('20261216008300', 'house_bl_fasah_no'\)/.test(s) && !/^\s*(BEGIN|COMMIT)\s*;/im.test(s)
+      && /Down-path:/.test(s) && fns === 2 && pinned === 2 && !/CHECK \([a-z_]+ IN/.test(code)) || J({ fns, pinned });
+  });
+  await check('all_migrations.sql: appended verbatim under its header; the paste note names it', () => {
+    const h = '-- ===== migrations/' + MIG_HF + ' =====\n', i = all.indexOf(h);
+    return (i > 0 && all.slice(i + h.length, i + h.length + s.length) === s && all.slice(0, 60000).includes(MIG_HF)) || 'not appended verbatim / no note';
+  });
+  await check('columns: nullable text on transactions / clients; length checks only', async () => {
+    const c = await q(`SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema = 'public'
+                        AND ((table_name = 'transactions' AND column_name = 'house_bl_number') OR (table_name = 'clients' AND column_name = 'fasah_importer_no')) ORDER BY 1`);
+    const k = await q(`SELECT conname FROM pg_constraint WHERE conname IN ('transactions_house_bl_len_chk', 'clients_fasah_importer_no_len_chk') ORDER BY 1`);
+    return (c.length === 2 && c.every(x => x.data_type === 'text' && x.is_nullable === 'YES') && k.length === 2) || J({ c, k });
+  });
+  await check('re-run on itself: identical catalog, one schema_versions row', async () => {
+    const c1 = J(await catalog2());
+    await db.exec(s);
+    return (J(await catalog2()) === c1 && (await num(`SELECT count(*) n FROM public.schema_versions WHERE version = '20261216008300'`)) === 1) || 'changed';
+  });
+  await check('privileges: authenticated may SELECT both columns (fail-closed column grants), anon nothing; normalisers not executable', async () => {
+    const r = await one(`SELECT has_column_privilege('authenticated', 'public.transactions', 'house_bl_number', 'SELECT') a,
+                                has_column_privilege('authenticated', 'public.clients', 'fasah_importer_no', 'SELECT') b,
+                                has_column_privilege('anon', 'public.transactions', 'house_bl_number', 'SELECT') c,
+                                has_column_privilege('anon', 'public.clients', 'fasah_importer_no', 'SELECT') d,
+                                has_function_privilege('authenticated', 'app.tg_tx_house_bl_norm()', 'EXECUTE') e,
+                                has_function_privilege('authenticated', 'app.tg_clients_fasah_no_norm()', 'EXECUTE') f`);
+    return (r.a && r.b && !r.c && !r.d && !r.e && !r.f) || J(r);
+  });
+  await check('house B/L: an ops writer of the branch sets it (trimmed, 0-9, upper case, no spaces); \'\' clears; 41 characters refused', async () => {
+    const r1 = await as('jed', `UPDATE public.transactions SET house_bl_number = ' hbl-١٢٣ 45 ' WHERE id = $1 RETURNING house_bl_number h`, [TX_JED]);
+    const r2 = await as('jed', `UPDATE public.transactions SET house_bl_number = '' WHERE id = $1 RETURNING house_bl_number h`, [TX_JED]);
+    const bad = await code(() => as('jed', `UPDATE public.transactions SET house_bl_number = $2 WHERE id = $1`, [TX_JED, 'H'.repeat(41)]));
+    await as('jed', `UPDATE public.transactions SET house_bl_number = 'HBLTEST1' WHERE id = $1`, [TX_JED]);
+    return (r1[0].h === 'HBL-12345' && r2[0].h === null && bad === 'chk:transactions_house_bl_len_chk') || J({ r1, r2, bad });
+  });
+  await check('house B/L: the change leaves an audit_log row (actor jed, changed house_bl_number, value before / after)', async () => {
+    const a = await one(`SELECT actor, changed_fields, old_data ->> 'house_bl_number' o, new_data ->> 'house_bl_number' n FROM public.audit_log
+                          WHERE table_name = 'transactions' AND row_id = $1 AND action = 'UPDATE' ORDER BY id DESC LIMIT 1`, [TX_JED]);
+    return (a && a.actor === U.jed && (a.changed_fields || []).includes('house_bl_number') && a.o === null && a.n === 'HBLTEST1') || J(a);
+  });
+  await check('house B/L: another org cannot change it (RLS: 0 rows); the client of the transaction reads it', async () => {
+    const r = await as('staffB', `UPDATE public.transactions SET house_bl_number = 'X1' WHERE id = $1 RETURNING id`, [TX_JED]);
+    const v = await as('portal', `SELECT house_bl_number h FROM public.transactions WHERE id = $1`, [TX_JED]);
+    const keep = await one(`SELECT house_bl_number h FROM public.transactions WHERE id = $1`, [TX_JED]);
+    return (r.length === 0 && keep.h === 'HBLTEST1' && (v.length === 0 || v[0].h === 'HBLTEST1')) || J({ r, v, keep });
+  });
+  await check('Fasah importer number: an ops writer sets it (0-9, no spaces); audit row; another org cannot; 31 characters refused', async () => {
+    const r1 = await as('jed', `UPDATE public.clients SET fasah_importer_no = ' ٧٠٠ 123 ' WHERE id = $1 RETURNING fasah_importer_no f`, [CLIENT_A]);
+    const a = await one(`SELECT actor, changed_fields FROM public.audit_log WHERE table_name = 'clients' AND row_id = $1 AND action = 'UPDATE' ORDER BY id DESC LIMIT 1`, [CLIENT_A]);
+    const rb = await as('staffB', `UPDATE public.clients SET fasah_importer_no = '1' WHERE id = $1 RETURNING id`, [CLIENT_A]);
+    const bad = await code(() => as('jed', `UPDATE public.clients SET fasah_importer_no = $2 WHERE id = $1`, [CLIENT_A, '9'.repeat(31)]));
+    const insB = await as('staffB', `INSERT INTO public.clients (org_id, client_type, name_ar, fasah_importer_no) VALUES ($1, 'business', 'عميل فسح ب', ' 55 66 ') RETURNING fasah_importer_no f`, [B]);
+    return (r1[0].f === '700123' && a && a.actor === U.jed && (a.changed_fields || []).includes('fasah_importer_no') && rb.length === 0
+      && bad === 'chk:clients_fasah_importer_no_len_chk' && insB[0].f === '5566') || J({ r1, a, rb, bad, insB });
+  });
+}
+
 function secSupa() {
   section('10. assets/js/supa.js wrappers');
   const s = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'supa.js'), 'utf8');
@@ -494,8 +559,14 @@ function secSupa() {
     check('the new error details have Arabic (supa.js map) and English (cdetail_) texts', () =>
       ['MRS_INVALID:daftra_client_code', 'MRS_INVALID:daftra_client_code_taken', 'MRS_INVALID:port_category', 'MRS_INVALID:responsible_user_id',
         'MRS_FORBIDDEN:client_edit', 'MRS_NOT_FOUND:client'].every(k => s.includes("'" + k + "'") && s.includes("'cdetail_" + k.replace(':', '_') + "'")) || 'missing'),
+    // owner review 26 Nov: optional columns (house_bl_number / fasah_importer_no) dropped and retried while the database lacks them
+    check('optional columns: OPT_COLS names both; reads (txSelect, client reads) and writes (create / update) go through optRead / optWrite; hasColumn exported', () =>
+      (/OPT_COLS = \{ transactions: \{ house_bl_number: null \}, clients: \{ fasah_importer_no: null \} \}/.test(s)
+        && /optRead\('transactions'/.test(body('txSelect')) && /optWrite\('transactions'/.test(body('createTransaction')) && /optWrite\('transactions'/.test(body('updateTransaction'))
+        && /optRead\('clients'/.test(body('getClient')) && /optWrite\('clients'/.test(body('createClient')) && /optWrite\('clients'/.test(body('updateClient'))
+        && /fasah_importer_no\.ilike/.test(body('listClients')) && /house_bl_number\.ilike/.test(s) && /hasColumn: hasColumn/.test(s)) || 'missing'),
     check('the new supa.js code is ES5 (no arrow functions / let / const / template strings)', () => {
-      const src = ['setClientLegacyFields', 'listAssignableStaff', 'setTransactionResponsible'].map(body).join('\n');
+      const src = ['setClientLegacyFields', 'listAssignableStaff', 'setTransactionResponsible', 'optCols', 'optColMissing', 'optColSeen', 'optRead', 'optWrite', 'hasColumn'].map(body).join('\n');
       return (src.length > 200 && !/=>|\blet\s|\bconst\s|`/.test(src)) || 'not ES5';
     })
   ]);
@@ -518,6 +589,7 @@ async function main() {
   await secCustody();
   await secTrips();
   await secTxStatement();
+  await secHouseFasah();
   await secSupa();
   await check('no network call was made', () => fetchCalls === 0);
   console.log('\n' + '-'.repeat(70));

@@ -266,7 +266,7 @@
      ------------------------------------------------------------------ */
   var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'closed'];
   var TX_TYPES = ['normal', 're_export'];
-  var UNITS = ['container', 'roro'];
+  var UNITS = ['container', 'roro'];   // fallback only: the offered units come from unitCodes() (the settings dictionary)
   var MODES = ['driver', 'carrier_order'];
   var OPS_WRITER = ['clearance_staff', 'operations_manager', 'branch_manager', 'supervisor', 'admin'];
   var SENIOR = ['operations_manager', 'branch_manager', 'supervisor', 'admin'];
@@ -285,6 +285,15 @@
     return s === key ? k : s;
   }
   function isEn() { return !!(I && typeof I.lang === 'function' && I.lang() === 'en'); }
+  // owner review 26 Nov: the cargo units offered on the forms and filters come from ONE list — the status_labels
+  // dictionary 'cargo_unit_type' (admin.js loadLabels, read through api.codes) — and fall back to UNITS when it is not
+  // loaded. The database (transactions_cargo_unit_chk of 20261117000100) still accepts only 'container' / 'roro': a new
+  // unit needs a migration that widens it and the server rules that treat a non-Ro-Ro unit as containers.
+  function unitCodes(api) {
+    var list = api && typeof api.codes === 'function' ? api.codes('cargo_unit_type') : null;
+    list = (Array.isArray(list) ? list : []).filter(function (c) { return /^[a-z][a-z0-9_]{1,29}$/.test(String(c == null ? '' : c)); });
+    return list.length ? list : UNITS.slice();
+  }
   // status_labels (through admin.js' label) first, then this dictionary
   function lab(api, domain, code) {
     if (code == null || code === '') return T('none');
@@ -346,9 +355,11 @@
   //   vals: { transaction_type, cargo_unit_type, chassis_no, vehicle_plate_no, port_code, terminal_party_id,
   //           transport_mode, transport_party_id, transport_order_no, transport_order_date, declaration_notes }
   //   tx:   the current row on an edit (containers decide whether Ro-Ro is possible), null on a new transaction
-  function legacyPatch(vals, tx) {
+  //   units: the allowed cargo unit codes (unitCodes(api)); UNITS when absent
+  function legacyPatch(vals, tx, units) {
     vals = vals || {};
-    var unit = UNITS.indexOf(vals.cargo_unit_type) !== -1 ? vals.cargo_unit_type : 'container';
+    var allowed = Array.isArray(units) && units.length ? units : UNITS;
+    var unit = allowed.indexOf(vals.cargo_unit_type) !== -1 ? vals.cargo_unit_type : 'container';
     var mode = MODES.indexOf(vals.transport_mode) !== -1 ? vals.transport_mode : 'driver';
     var p = {
       transaction_type: TX_TYPES.indexOf(vals.transaction_type) !== -1 ? vals.transaction_type : 'normal',
@@ -591,7 +602,10 @@
   function txFields(api, tx) {
     var el = api.el, cur = tx || {};
     var hasCtr = !!(tx && (tx.containers || []).length);
-    var unitOpts = codeOpts(api, 'cargo_unit_type', UNITS);
+    var units = unitCodes(api);
+    // a stored unit that left the list stays selectable on its own transaction
+    if (cur.cargo_unit_type && units.indexOf(cur.cargo_unit_type) === -1) units.push(cur.cargo_unit_type);
+    var unitOpts = codeOpts(api, 'cargo_unit_type', units);
     var nodes = [
       el('h4', { class: 'adm-full adm-form-sep', text: T('sec_tx') }),
       fieldNode(el, { name: 'transaction_type', label: T('f_transaction_type'), type: 'select', value: cur.transaction_type || 'normal', options: codeOpts(api, 'transaction_type', TX_TYPES) }),
@@ -658,7 +672,23 @@
         });
       }
       port.addEventListener('change', function () { fillTerminals(term.value || null); });
+      // owner review 26 Nov: ONE port field. The free-text port (transactions.port_of_discharge, «المنفذ» / «ميناء الوصول»)
+      // is hidden and follows the customs port picked here (port_code, «المنفذ الجمركي»), so both columns keep a value.
+      // An older transaction holding only the free text (no port_code) still shows it until a port is picked.
+      var portText = q('port_of_discharge'), portList = [];
+      var portTextGroup = portText && portText.closest ? portText.closest('.form-group') : null;
+      function syncPortText(fromPick) {
+        if (!portText) return;
+        if (fromPick) {
+          var code = port.value, p0 = portList.filter(function (x) { return x.code === code; })[0];
+          portText.value = code ? ((p0 && (p0.name_ar || p0.name_en)) || portName(code, portList) || code) : '';
+        }
+        if (portTextGroup) show(portTextGroup, !port.value && !!String(portText.value || '').trim());
+      }
+      port.addEventListener('change', function () { syncPortText(true); });
+      syncPortText(false);
       ports(api).then(function (list) {
+        portList = list || [];
         port.textContent = '';
         port.appendChild(el('option', { value: '', text: T('f_port_choose') }));
         list.forEach(function (p) { port.appendChild(el('option', { value: p.code, text: (isEn() && p.name_en) || p.name_ar || p.code })); });
@@ -676,7 +706,7 @@
       });
     }
     function collect(form) {
-      var r = legacyPatch(formVals(form, TX_NAMES), tx || null);
+      var r = legacyPatch(formVals(form, TX_NAMES), tx || null, units);
       return { patch: r.patch, error: r.error ? T(r.error) : null };
     }
     return { nodes: nodes, bind: bind, collect: collect };
@@ -1145,7 +1175,8 @@
     txFields: txFields, dupCheck: dupCheck, dupPanel: dupPanel, stepper: stepper, withDraftStep: withDraftStep, cancelDialog: cancelDialog,
     ownerStepOf: ownerStepOf, ownerSteps: OWNER_STEPS,
     detailRows: detailRows, hijriInfo: hijriInfo, gregorianToHijri: gregorianToHijri, portName: portName,
-    pure: { legacyPatch: legacyPatch, dupMessages: dupMessages, cancelBlock: cancelBlock, cancelErrText: cancelErrText,
+    unitCodes: unitCodes,
+    pure: { legacyPatch: legacyPatch, unitCodes: unitCodes, dupMessages: dupMessages, cancelBlock: cancelBlock, cancelErrText: cancelErrText,
       movementPayload: movementPayload, hijriInfo: hijriInfo, normPhone: normPhone, normChassis: normChassis, normOrderNo: normOrderNo,
       nextManual: nextManual, withDraftStep: withDraftStep, groupStages: groupStages, ownerStepOf: ownerStepOf }
   };

@@ -781,6 +781,21 @@
     return o ? ((isEn() && o.name_en) || o.name_ar || o.name_en || null) : null;
   }
   // what the modules get (one object per render; S may change on an org switch)
+  // owner review 26 Nov (20261216008300): a column a migration may not have added yet → Promise<boolean>
+  // (an API without hasColumn — older supa.js, tests — counts as having it; the write path drops it anyway)
+  function colReady(table, col) {
+    return typeof api.hasColumn === 'function' ? Promise.resolve(api.hasColumn(table, col)).then(function (x) { return !!x; }, function () { return false; })
+      : Promise.resolve(true);
+  }
+  // the carrier / house B/L field labels by the mode (sea / air / land): not every transaction is sea freight
+  function blLabels(mode) {
+    return { master: t(mode === 'air' ? 'txnew_bl_master_air' : mode === 'land' ? 'txnew_bl_master_land' : 'txnew_bl_master'),
+      house: t(mode === 'air' ? 'txnew_bl_house_air' : 'txnew_bl_house') };
+  }
+  function normHouseBl(v) {
+    var s0 = v == null ? '' : westernDigits(String(v)).toUpperCase().replace(/\s+/g, '');
+    return s0 || null;
+  }
   function opsApi() {
     var I = window.MarsaI18n;
     return {
@@ -797,7 +812,9 @@
       },
       t: function (key, vars) { return I && typeof I.t === 'function' ? I.t(key, vars) : key; },
       el: el, toast: toast, confirm: askConfirm, modal: opsModal, go: go, refresh: rerender,
-      MarsaApi: api, label: opsLabel, fmtDate: fmtWhen, fmtMoney: fmtMoney, fmtNumber: fmtCount,
+      MarsaApi: api, label: opsLabel, fmtDate: fmtWhen,
+      // the codes of a status_labels domain in their sort order (loadLabels), or null when not loaded
+      codes: function (domain) { return ORDER[domain] ? ORDER[domain].slice() : null; }, fmtMoney: fmtMoney, fmtNumber: fmtCount,
       who: who, isEn: isEn, errText: apiErr, newIdemKey: newKey,
       // G6a: the raw ?query of the current hash (module views keep it, see route()) and its parsed form
       query: parseHash().query, hashQuery: hashQuery,
@@ -2342,11 +2359,20 @@
         }
         grpCtr.querySelector('textarea').addEventListener('input', function () { if (ctrTimer) clearTimeout(ctrTimer); ctrTimer = setTimeout(ctrRows, 300); });
         grpCtr.querySelector('textarea').addEventListener('change', function () { if (ctrTimer) clearTimeout(ctrTimer); ctrRows(); });
+        // owner review 26 Nov: two B/L numbers — the carrier's (bl_number, the reference) and the forwarder's house B/L
+        // (house_bl_number, 20261216008300; hidden while the database lacks the column)
+        var grpBl = dField({ name: 'bl_number', label: blLabels('sea').master, ltr: true, max: 40 });
+        var grpHouse = dField({ name: 'house_bl_number', label: blLabels('sea').house, ltr: true, max: 40, hint: t('txnew_bl_house_hint') });
+        grpHouse.setAttribute('data-house-bl', '');
+        grpHouse.hidden = true;
+        colReady('transactions', 'house_bl_number').then(function (ok) { grpHouse.hidden = !ok; });
         lxf = LX ? LX.txFields(opsApi(), null) : null;
         var dup = LX ? LX.dupPanel(opsApi(), function () {
           var u = b.querySelector('[name=cargo_unit_type]'), roro = !!(u && u.value === 'roro'), ch = b.querySelector('[name=chassis_no]');
-          return { blNumber: nn(b.querySelector('[name=bl_number]').value), cargoUnitType: roro ? 'roro' : 'container',
-            chassisNo: roro && ch ? LX.pure.normChassis(ch.value) : null, containers: roro ? [] : parseContainers(b.querySelector('[name=containers]').value).good };
+          // a check due after the dialog closed reads empty fields (no B/L → skipped)
+          var blIn = b.querySelector('[name=bl_number]'), ctrIn = b.querySelector('[name=containers]');
+          return { blNumber: nn(blIn ? blIn.value : ''), cargoUnitType: roro ? 'roro' : 'container',
+            chassisNo: roro && ch ? LX.pure.normChassis(ch.value) : null, containers: roro || !ctrIn ? [] : parseContainers(ctrIn.value).good };
         }) : null;
         append(b, [
           dAlert('info', t('txnew_intro')),
@@ -2365,7 +2391,7 @@
             dField({ name: 'new_client', label: t('txnew_new_client'), type: 'checkbox', full: true, hint: t('txnew_new_client_hint') }),
             dField({ name: 'save_alias', label: t('txnew_save_alias'), type: 'checkbox', value: true, full: true, hint: t('txnew_save_alias_hint') }),
             el('h4', { class: 'adm-full adm-form-sep', text: t('txnew_bl_sec') }),
-            dField({ name: 'bl_number', label: t('col_bl'), ltr: true, max: 40 }),
+            grpBl, grpHouse,
             dField({ name: 'bl_type', label: t('txnew_bl_type'), type: 'select', value: 'master', options: BL_TYPES.map(function (k) { return [k, opsLabel('bl_type', k)]; }), hint: t('txnew_bl_type_hint') }),
             dField({ name: 'shipping_line', label: t('txnew_shipping_line'), max: 80 }),
             dField({ name: 'vessel', label: t('txnew_vessel'), max: 80 }),
@@ -2406,6 +2432,16 @@
         if (modeSel && typeSel) {
           typeSel.addEventListener('change', function () { typeTouched = true; });
           modeSel.addEventListener('change', function () { if (!typeTouched) typeSel.value = modeSel.value === 'air' ? 'awb' : 'master'; });
+        }
+        // the two B/L labels follow the mode
+        if (modeSel) {
+          var relabel = function () {
+            var L = blLabels(modeSel.value), l1 = grpBl.querySelector('label'), l2 = grpHouse.querySelector('label');
+            if (l1) l1.textContent = L.master;
+            if (l2) l2.textContent = L.house;
+          };
+          modeSel.addEventListener('change', relabel);
+          relabel();
         }
         clientSel.addEventListener('focus', function onFirst() {
           clientSel.removeEventListener('focus', onFirst);
@@ -2483,6 +2519,9 @@
         var resp = v('responsible_user_id'), pcat = v('port_category');
         var catSend = cat.touched && (cat.orig === undefined ? pcat != null : pcat !== cat.orig);
         var bl = v('bl_number') ? v('bl_number').toUpperCase() : null;
+        var houseIn = form.querySelector('[name=house_bl_number]'), houseGrp = form.querySelector('[data-house-bl]');
+        var houseBl = houseIn && !(houseGrp && houseGrp.hidden) ? normHouseBl(houseIn.value) : null;
+        if (houseBl && !/^[A-Z0-9][A-Z0-9_./-]{0,39}$/.test(houseBl)) return t('tx_bad_house_bl');
         // legacy validateTransaction_: B/L, port from the approved list, ≥ 1 container (or the Ro-Ro chassis, checked above).
         // Sea and air only: a land shipment may travel without a B/L / AWB, a port of the list or containers.
         var mode = fval(form, 'mode');
@@ -2514,9 +2553,11 @@
             goods_description: v('goods_description'), shipping_line: v('shipping_line'), eta: v('eta'), container_count: ctr.good.length };
           Object.keys(lx.patch).forEach(function (k) { if (lx.patch[k] != null) row[k] = lx.patch[k]; });
           if (resp && UUID_RE.test(resp)) row.responsible_user_id = resp;
+          if (houseBl) row.house_bl_number = houseBl;
           return api.createTransaction(row).then(function (tr) {
             if (tr.error) return apiErr(tr.error);
             var tx = tr.data;
+            if ((tr.droppedColumns || []).indexOf('house_bl_number') !== -1) warn.push(t('txnew_warn_house_bl'));
             var chain = Promise.resolve(null), dupHit = null;
             var isDup = function (e) { return !!(e && (e.code === 'MRS_DUPLICATE_TX' || (e.raw && e.raw.code === 'MRS_DUPLICATE_TX'))); };
             if (bl) {
@@ -2625,7 +2666,8 @@
         // 20261127000100: draft (made from the readings, not approved yet) / approved (not a draft)
         tools.push(filterSelect('transactions', 'draft', LX.t('f_draft_label'), [['', LX.t('f_draft_all')], ['only', LX.t('f_draft_only')], ['approved', LX.t('f_draft_approved')]]));
         tools.push(filterSelect('transactions', 'ttype', LX.t('k_type'), [['', LX.t('f_type_all')], ['normal', opsLabel('transaction_type', 'normal')], ['re_export', opsLabel('transaction_type', 're_export')]]));
-        tools.push(filterSelect('transactions', 'unit', LX.t('k_unit'), [['', LX.t('f_unit_all')], ['container', opsLabel('cargo_unit_type', 'container')], ['roro', opsLabel('cargo_unit_type', 'roro')]]));
+        tools.push(filterSelect('transactions', 'unit', LX.t('k_unit'), [['', LX.t('f_unit_all')]].concat((typeof LX.unitCodes === 'function' ? LX.unitCodes(opsApi()) : ['container', 'roro'])
+          .map(function (u) { return [u, opsLabel('cargo_unit_type', u)]; }))));
       }
       var cols = [
         { id: 'ref', label: t('col_ref'), value: function (x) { return x.ref; }, cell: function (x) {
@@ -2650,7 +2692,7 @@
         key: 'transactions', rows: r.data || [], total: r.count, error: r.error, serverSearch: true,
         placeholder: t('ph_transactions'), empty: t('empty_transactions'), tools: tools, columns: cols,
         href: function (x) { return '#tx/' + x.id; },
-        text: function (x) { return [x.ref, x.bl_number, x.declaration_no, x.chassis_no, x.clients && x.clients.name_ar, x.branches && x.branches.name_ar, x.port_of_discharge, lbl('operational_status', x.operational_status), x.cancelled_at ? cancelledText() : '', x.is_draft ? draftText() : ''].join(' '); }
+        text: function (x) { return [x.ref, x.bl_number, x.house_bl_number, x.declaration_no, x.chassis_no, x.clients && x.clients.name_ar, x.branches && x.branches.name_ar, x.port_of_discharge, lbl('operational_status', x.operational_status), x.cancelled_at ? cancelledText() : '', x.is_draft ? draftText() : ''].join(' '); }
       }));
       return out;
     });
@@ -2698,12 +2740,13 @@
           ['نوع العملية', lbl('direction', t.operation) + ' · ' + lbl('mode', t.mode)], ['الخدمة', lbl('service', t.service)],
           ['ميناء الشحن', t.port_of_loading], ['ميناء الوصول', t.port_of_discharge], ['البلد', t.country],
           ['وصف البضاعة', t.goods_description], ['رمز HS', ltr(t.hs_code), true], ['الخط الملاحي', t.shipping_line],
-          ['رقم البوليصة', ltr(t.bl_number), true], ['رقم البيان الجمركي', ltr(t.declaration_no), true],
+          ['رقم البوليصة', ltr(t.bl_number), true]].concat('house_bl_number' in t ? [[tl('tx_house_bl'), ltr(t.house_bl_number), true]] : []).concat([
+          ['رقم البيان الجمركي', ltr(t.declaration_no), true],
           ['تاريخ البيان', fmtDate(t.declaration_date), true], ['نوع البيان', t.declaration_type],
           ['عدد الحاويات', num(t.container_count), true], ['عدد الطرود', t.package_count != null ? num(t.package_count) : T.common.none, true],
           ['تاريخ الوصول المتوقع', fmtDate(t.eta), true], [tl('tx_responsible'), t.responsible_user_id ? esc(who(t.responsible_user_id)) : T.common.none, true],
           ['ملاحظات', t.notes]
-        ]);
+        ]));
         var status = '<div class="adm-status-now"><div><span class="text-xs text-muted">الحالة التشغيلية</span>' + (cancelled ? pillHtml('danger', cancelledText()) : badge('operational_status', t.operational_status)) +
           '</div><div><span class="text-xs text-muted">الحالة المالية (مرجعية فقط حتى إطلاق الفوترة)</span>' + badge('financial_status', t.financial_status) + '</div></div>' +
           '<p class="text-xs text-muted">آخر تغيير: ' + fmtDateTime(t.status_changed_at) + '</p>';
@@ -2876,6 +2919,13 @@
         // the follow-up employee: org-wide members + the transaction branch's members (list_assignable_staff)
         var rs = b.querySelector('[name=responsible_user_id]');
         if (rs) fillStaffSelect(rs, t.branch_id, t.responsible_user_id || '', rs.parentNode.querySelector('.form-hint'));
+        // owner review 26 Nov: the house B/L (house_bl_number) — shown only while the database has the column
+        var hb = b.querySelector('[name=house_bl_number]'), hbg = hb && hb.closest ? hb.closest('.form-group') : null;
+        if (hbg) {
+          hbg.setAttribute('data-house-bl', '');
+          hbg.hidden = !('house_bl_number' in t);
+          colReady('transactions', 'house_bl_number').then(function (ok) { hbg.hidden = !ok; });
+        }
         if (!LX) return;
         lxf = LX.txFields(opsApi(), t);
         var g = b.querySelector('.adm-form-grid'), cc = b.querySelector('[name=container_count]');
@@ -2891,7 +2941,8 @@
         field({ name: 'goods_description', label: 'وصف البضاعة', type: 'textarea', rows: 2, value: t.goods_description, attrs: ' maxlength="1000"', full: true }) +
         field({ name: 'hs_code', label: 'رمز HS', value: t.hs_code, ltr: true, attrs: ' inputmode="numeric" maxlength="12"', hint: '4 إلى 12 رقمًا' }) +
         field({ name: 'shipping_line', label: 'الخط الملاحي', value: t.shipping_line, attrs: ' maxlength="80"' }) +
-        field({ name: 'bl_number', label: 'رقم البوليصة الرئيسية', value: t.bl_number, ltr: true, attrs: ' maxlength="40"', hint: 'تغييره يجعل البوليصة الجديدة رئيسية وتبقى السابقة مرتبطة.' }) +
+        field({ name: 'bl_number', label: blLabels(t.mode).master, value: t.bl_number, ltr: true, attrs: ' maxlength="40"', hint: 'تغييره يجعل البوليصة الجديدة رئيسية وتبقى السابقة مرتبطة.' }) +
+        field({ name: 'house_bl_number', label: blLabels(t.mode).house, value: t.house_bl_number, ltr: true, attrs: ' maxlength="40" autocomplete="off"', hint: tl('txnew_bl_house_hint') }) +
         field({ name: 'container_count', label: 'عدد الحاويات', type: 'number', value: t.container_count, attrs: ' min="0" step="1"' }) +
         field({ name: 'package_count', label: 'عدد الطرود', type: 'number', value: t.package_count, attrs: ' min="0" step="1"' }) +
         field({ name: 'eta', label: 'تاريخ الوصول المتوقع', type: 'date', value: t.eta }) +
@@ -2908,6 +2959,11 @@
           'eta', 'notes', 'responsible_user_id'].forEach(function (k) { patch[k] = nn(fval(form, k)); });
         if (patch.hs_code && !/^[0-9]{4,12}$/.test(patch.hs_code)) return 'رمز HS يجب أن يكون من 4 إلى 12 رقمًا.';
         if (patch.bl_number) patch.bl_number = patch.bl_number.toUpperCase();
+        var hbIn = form.querySelector('[name=house_bl_number]'), hbGrp = form.querySelector('[data-house-bl]');
+        if (hbIn && !(hbGrp && hbGrp.hidden)) {
+          patch.house_bl_number = normHouseBl(hbIn.value);
+          if (patch.house_bl_number && !/^[A-Z0-9][A-Z0-9_./-]{0,39}$/.test(patch.house_bl_number)) return tl('tx_bad_house_bl');
+        }
         var cc = nn(fval(form, 'container_count')), pc = nn(fval(form, 'package_count'));
         patch.container_count = cc == null ? 0 : parseInt(cc, 10);
         patch.package_count = pc == null ? null : parseInt(pc, 10);
@@ -2936,7 +2992,9 @@
           if (g.block && g.block.length) return g.block.join(' ');
           return api.updateTransaction(id, patch).then(function (r) {
             if (r.error) return errText(r.error);
-            toast(T.common.saved, 'success'); rerender(); return true;
+            if ((r.droppedColumns || []).indexOf('house_bl_number') !== -1) toast(tl('txnew_warn_house_bl'), 'warning');
+            else toast(T.common.saved, 'success');
+            rerender(); return true;
           });
         });
       }
@@ -3134,6 +3192,8 @@
     var f = S.filters.clients;
     var canW = canAny(R.opsWriter);
     return api.listClients({ orgId: S.orgId, search: f.search, active: f.inactive ? false : true, limit: WINDOW, offset: f.offset }).then(function (r) {
+      // the Fasah number column: shown when a row carries the key (the database has the column)
+      var fasahCol = (r.data || []).some(function (c) { return c && 'fasah_importer_no' in c; });
       var out = frag(dHead(viewLabel('clients'), t('clients_sub'),
         canW ? [dBtn([svgIcon('plus'), t('client_new')], 'btn-primary', function () { clientDialog(null); })] : null));
       var inactive = el('label', { class: 'check adm-tool-check' }, [el('input', { type: 'checkbox', checked: !!f.inactive,
@@ -3143,12 +3203,16 @@
         placeholder: t('ph_clients'), empty: t('empty_clients'), tools: [inactive],
         href: function (c) { return '#client/' + c.id; },
         rowClass: function (c) { return c.is_active ? null : 'adm-voided'; },
-        text: function (c) { return [c.name_ar, c.name_en, c.daftra_client_code, c.cr_number, c.vat_number, c.phone, c.email, c.national_address_short].join(' '); },
+        text: function (c) { return [c.name_ar, c.name_en, c.daftra_client_code, c.fasah_importer_no, c.cr_number, c.vat_number, c.phone, c.email, c.national_address_short].join(' '); },
         columns: [
           { id: 'name', label: t('col_name'), value: function (c) { return c.name_ar; }, cell: function (c) {
             return [el('a', { class: 'cell-main', href: '#client/' + c.id, text: c.name_ar }), c.name_en ? el('span', { class: 'cell-sub', dir: 'ltr', text: c.name_en }) : null]; } },
           { id: 'type', label: t('col_type'), value: function (c) { return lbl('client_type', c.client_type); }, cell: function (c) { return lbl('client_type', c.client_type); } },
-          { id: 'daftra_code', label: t('col_daftra_code'), value: function (c) { return c.daftra_client_code; }, cell: function (c) { return dLtr(c.daftra_client_code); } },
+          { id: 'daftra_code', label: t('col_daftra_code'), value: function (c) { return c.daftra_client_code; }, cell: function (c) { return dLtr(c.daftra_client_code); } }
+        ].concat(fasahCol ? [
+          // owner review 26 Nov (20261216008300): the Fasah importer number, only while the database has the column
+          { id: 'fasah_no', label: t('col_fasah_no'), value: function (c) { return c.fasah_importer_no; }, cell: function (c) { return dLtr(c.fasah_importer_no); } }
+        ] : []).concat([
           { id: 'port_category', label: t('col_port_category'), value: function (c) { return c.port_category ? lbl('client_port_category', c.port_category) : ''; },
             cell: function (c) { return c.port_category ? lbl('client_port_category', c.port_category) : T.common.none; } },
           { id: 'cr', label: t('col_cr'), value: function (c) { return c.cr_number; }, cell: function (c) { return dLtr(c.cr_number); } },
@@ -3156,7 +3220,7 @@
           { id: 'phone', label: t('col_phone'), value: function (c) { return c.phone; }, cell: function (c) { return dLtr(c.phone); } },
           { id: 'addr', label: t('col_short_addr'), value: function (c) { return c.national_address_short; }, cell: function (c) { return dLtr(c.national_address_short); } },
           { id: 'status', label: t('col_status'), value: function (c) { return c.is_active ? 0 : 1; }, cell: function (c) { return c.is_active ? pillNode('success', t('active')) : pillNode('danger', t('inactive')); } }
-        ]
+        ])
       }));
       return out;
     });
@@ -3174,11 +3238,11 @@
       html += '<div class="adm-cols">' + card('البيانات الأساسية', kv([
         ['الاسم بالعربية', c.name_ar], ['الاسم بالإنجليزية', c.name_en ? '<bdi dir="ltr">' + esc(c.name_en) + '</bdi>' : T.common.none, true],
         ['جهة الاتصال', c.contact_person], [t('client_classification_internal'), c.classification],
-        [t('client_daftra_code'), ltr(c.daftra_client_code), true],
+        [t('client_daftra_code'), ltr(c.daftra_client_code), true]].concat('fasah_importer_no' in c ? [[t('client_fasah_no'), ltr(c.fasah_importer_no), true]] : []).concat([
         [t('client_port_category'), c.port_category ? lbl('client_port_category', c.port_category) : T.common.none],
         ['السجل التجاري', ltr(c.cr_number), true], ['الرقم الضريبي', ltr(c.vat_number), true],
         ['الجوال', ltr(c.phone), true], ['البريد الإلكتروني', ltr(c.email), true], ['طريقة التواصل', lbl('contact_pref', c.preferred_contact)]
-      ])) + card('العنوان الوطني', kv([
+      ]))) + card('العنوان الوطني', kv([
         ['العنوان المختصر', ltr(c.national_address_short), true], ['رقم المبنى', a.building_no], ['الشارع', a.street], ['الحي', a.district],
         ['المدينة', a.city], ['الرمز البريدي', a.postal_code], ['الرقم الإضافي', a.additional_no], ['رقم الوحدة', a.unit_no]
       ])) + '</div>';
@@ -3257,6 +3321,13 @@
     var legacyOk = canAny(R.opsWriter);
     openDialog({
       title: id ? 'تعديل بيانات العميل' : 'عميل جديد', wide: true,
+      onOpen: function (b) {
+        var fx = b.querySelector('[name=fasah_importer_no]'), fg = fx && fx.closest ? fx.closest('.form-group') : null;
+        if (!fg) return;
+        fg.setAttribute('data-fasah-no', '');
+        fg.hidden = true;
+        colReady('clients', 'fasah_importer_no').then(function (ok) { fg.hidden = !ok; });
+      },
       body: grid(
         field({ name: 'client_type', label: 'نوع العميل', type: 'select', options: opts('client_type', c.client_type), req: true }) +
         field({ name: 'name_ar', label: 'الاسم بالعربية', value: c.name_ar, req: true, attrs: ' maxlength="160" minlength="2"' }) +
@@ -3272,6 +3343,8 @@
         (legacyOk ? field({ name: 'port_category', label: t('client_port_category'), type: 'select',
           options: portCatOptions().map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === (c.port_category || '') ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') }) +
           field({ name: 'daftra_client_code', label: t('client_daftra_code'), value: c.daftra_client_code, ltr: true, attrs: ' maxlength="40" autocomplete="off"', hint: t('client_daftra_code_hint') }) : '') +
+        // owner review 26 Nov (20261216008300): «رقم العميل في فسح»; hidden while the database lacks the column (onOpen)
+        field({ name: 'fasah_importer_no', label: t('client_fasah_no'), value: c.fasah_importer_no, ltr: true, attrs: ' maxlength="30" autocomplete="off"', hint: t('client_fasah_no_hint') }) +
         field({ name: 'national_address_short', label: 'العنوان الوطني المختصر', value: c.national_address_short, ltr: true, attrs: ' maxlength="8"', hint: '4 أحرف ثم 4 أرقام، مثل RRRD2929' }) +
         field({ name: 'a_building_no', label: 'رقم المبنى', value: a.building_no, attrs: ' maxlength="10"' }) +
         field({ name: 'a_street', label: 'الشارع', value: a.street, attrs: ' maxlength="120"' }) +
@@ -3303,6 +3376,13 @@
         if (row.phone && !/^0[0-9]{9}$/.test(row.phone)) return 'رقم الجوال يجب أن يبدأ بـ 0 ويتكون من 10 أرقام.';
         if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(row.email)) return 'البريد الإلكتروني غير صحيح.';
         if (row.national_address_short && !/^[A-Z]{4}[0-9]{4}$/.test(row.national_address_short)) return 'العنوان المختصر يجب أن يكون 4 أحرف إنجليزية ثم 4 أرقام.';
+        // the Fasah importer number: sent only when its field is shown and the value changed
+        var fxIn = form.querySelector('[name=fasah_importer_no]'), fxGrp = form.querySelector('[data-fasah-no]');
+        if (fxIn && !(fxGrp && fxGrp.hidden)) {
+          var fx = westernDigits(String(fxIn.value || '')).toUpperCase().replace(/\s+/g, '') || null;
+          if (fx && !/^[A-Z0-9][A-Z0-9_./-]{0,29}$/.test(fx)) return t('client_bad_fasah_no');
+          if (fx !== (c.fasah_importer_no || null)) row.fasah_importer_no = fx;
+        }
         // category / Daftra code: only the changed keys, through set_client_legacy_fields ('' clears)
         var legacy = {};
         if (legacyOk) {
@@ -3324,6 +3404,7 @@
             var postP = !id && hasLegacy && r.data ? call('setClientLegacyFields', r.data.id, legacy) : Promise.resolve({ error: null });
             return postP.then(function (pr) {
               if (pr.error) toast(t('client_legacy_failed', { e: apiErr(pr.error) }), 'warning');
+              else if ((r.droppedColumns || []).indexOf('fasah_importer_no') !== -1) toast(t('client_fasah_no_not_saved'), 'warning');
               else toast(T.common.saved, 'success');
               if (!id && r.data) go('#client/' + r.data.id); else rerender();
               return true;

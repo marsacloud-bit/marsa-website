@@ -86,8 +86,14 @@ function page(opts) {
     updateTransaction: (id, patch) => { rec('updateTransaction', { id, patch }); return ok(Object.assign({}, tx, patch)); },
     listTransactions: () => ok([]),
     listClientAliases: () => ok([]),
-    errorMessage: e => (e && e.message) || 'error'
+    errorMessage: e => (e && e.message) || 'error',
+    // 20261216008300: opts.noCols = a database without house_bl_number / fasah_importer_no
+    hasColumn: (tb, col) => { rec('hasColumn', { tb, col }); return Promise.resolve(!opts.noCols); }
   };
+  if (opts.dropCols) {
+    // the write path dropped the optional column (supa.js optWrite): the result names it
+    known.createTransaction = row => { rec('createTransaction', row); return Promise.resolve({ data: Object.assign({}, tx, row, { id: TX, ref: 'TX-0002' }), error: null, droppedColumns: ['house_bl_number'] }); };
+  }
   // anything else the page asks for answers "nothing" ({ data: [], error: null })
   w.MarsaApi = new Proxy(known, { get: (o, k) => (k in o ? o[k] : (typeof k === 'string' && !/^(then|toJSON)$/.test(k) ? () => ok([]) : undefined)) });
   w.Marsa = { toast: (m, t) => toasts.push({ m, t }) };
@@ -131,7 +137,10 @@ function submit(P) { P.d.getElementById('adm-dialog-form').dispatchEvent(new P.w
     'client_port_category', 'client_cat_none', 'client_daftra_code', 'client_daftra_code_hint', 'client_bad_daftra_code', 'client_legacy_failed',
     'client_classification_internal', 'col_daftra_code', 'col_port_category', 'txnew_code_none', 'txnew_cat_hint', 'txnew_warn_cat', 'tx_responsible',
     'tx_responsible_hint', 'txnew_responsible_none', 'txnew_responsible_hint', 'staff_load_failed', 'txnew_ctr_details', 'txnew_ctr_no', 'txnew_ctr_seal',
-    'txnew_ctr_size', 'txnew_ctr_details_hint', 'txnew_bad_seal', 'txnew_bad_size', 'txnew_clear', 'txnew_clear_title', 'txnew_clear_confirm', 'txnew_cleared'];
+    'txnew_ctr_size', 'txnew_ctr_details_hint', 'txnew_bad_seal', 'txnew_bad_size', 'txnew_clear', 'txnew_clear_title', 'txnew_clear_confirm', 'txnew_cleared',
+    // owner review 26 Nov (20261216008300)
+    'txnew_bl_master', 'txnew_bl_master_air', 'txnew_bl_master_land', 'txnew_bl_house', 'txnew_bl_house_air', 'txnew_bl_house_hint', 'txnew_warn_house_bl',
+    'tx_house_bl', 'tx_bad_house_bl', 'client_fasah_no', 'client_fasah_no_hint', 'client_bad_fasah_no', 'col_fasah_no', 'client_fasah_no_not_saved'];
   await check('i18n/admin.js: every new key has Arabic + English; English category labels', () => {
     let d = null;
     const win = { MarsaI18n: { register: (ns, x) => { d = x; } } };
@@ -291,6 +300,75 @@ function submit(P) { P.d.getElementById('adm-dialog-form').dispatchEvent(new P.w
     });
   }
 
+  if (!QUIET) console.log('\n== owner review 26 Nov: two B/L fields, one port field, cargo units from one list');
+  {
+    const P = page({ lx: true });
+    await settle(60);
+    const b = await openTxNew(P);
+    const q = s => b.querySelector(s);
+    const lab = n => { const x = q('[name=' + n + ']'); const g = x && x.closest('.form-group'); return g ? g.querySelector('label').textContent : null; };
+    await check('two B/L fields: «بوليصة الخط الملاحي» + «البوليصة الفرعية (وسيط الشحن)» (shown: the database has the column)', () => {
+      const g = q('[data-house-bl]');
+      return (lab('bl_number') === 'بوليصة الخط الملاحي' && lab('house_bl_number') === 'البوليصة الفرعية (وسيط الشحن)' && g && !g.hidden) || J({ a: lab('bl_number'), b: lab('house_bl_number'), hidden: g && g.hidden });
+    });
+    await check('the B/L labels follow the mode (air → MAWB / HAWB), not only sea', () => {
+      const m = q('[name=mode]'); m.value = 'air'; fire(P.w, m, 'change');
+      const air = [lab('bl_number'), lab('house_bl_number')];
+      m.value = 'sea'; fire(P.w, m, 'change');
+      return (/MAWB/.test(air[0]) && /HAWB/.test(air[1]) && lab('bl_number') === 'بوليصة الخط الملاحي') || J(air);
+    });
+    await check('ONE port field: the free-text port is hidden and follows the customs port picked', async () => {
+      await settle(40);
+      const txt = q('[name=port_of_discharge]'), port = q('[name=port_code]');
+      const hidden0 = txt.closest('.form-group').hidden;
+      port.value = 'SAJED'; fire(P.w, port, 'change'); await settle();
+      return (hidden0 === true && txt.closest('.form-group').hidden === true && txt.value === 'ميناء جدة الإسلامي') || J({ hidden0, v: txt.value, opts: port.options.length });
+    });
+    await check('cargo unit options come from one list (status_labels dictionary through codes(); fallback container / Ro-Ro)', () => {
+      const u = q('[name=cargo_unit_type]');
+      return J(Array.prototype.map.call(u.options, o => o.value)) === J(['container', 'roro']) || J(Array.prototype.map.call(u.options, o => o.value));
+    });
+    await check('save: house_bl_number (upper case, no spaces) + port_of_discharge from the port go into createTransaction', async () => {
+      setVal(P.w, q('[name=client_name]'), 'C-100'); await sleep(550);
+      Array.prototype.find.call(q('.adm-match-list').querySelectorAll('button'), x => /اختيار/.test(x.textContent)).click(); await settle();
+      q('[name=bl_number]').value = 'medu1234567';
+      q('[name=house_bl_number]').value = ' hbl ١٢ 3 ';
+      setVal(P.w, q('[name=containers]'), 'MSCU1234567'); await settle();
+      submit(P); await settle(150);
+      const ct = P.of('createTransaction');
+      return (ct.length === 1 && ct[0].a.house_bl_number === 'HBL123' && ct[0].a.port_of_discharge === 'ميناء جدة الإسلامي' && ct[0].a.port_code === 'SAJED')
+        || J({ ct: ct.map(c => c.a), e: P.d.getElementById('adm-dialog-error').textContent });
+    });
+  }
+  {
+    const P = page({ noCols: true });
+    await settle(60);
+    const b = await openTxNew(P);
+    await settle(20);
+    await check('a database without house_bl_number: the field is hidden and nothing is sent for it', async () => {
+      const g = b.querySelector('[data-house-bl]');
+      b.querySelector('[name=house_bl_number]').value = 'HBL9';
+      setVal(P.w, b.querySelector('[name=client_name]'), 'C-100'); await sleep(550);
+      Array.prototype.find.call(b.querySelector('.adm-match-list').querySelectorAll('button'), x => /اختيار/.test(x.textContent)).click(); await settle();
+      submit(P); await settle(120);
+      const ct = P.of('createTransaction');
+      return (g.hidden && ct.length === 1 && !('house_bl_number' in ct[0].a)) || J({ hidden: g.hidden, ct: ct.map(c => c.a) });
+    });
+  }
+  {
+    const P = page({ dropCols: true });
+    await settle(60);
+    const b = await openTxNew(P);
+    await check('the column dropped on the write (migration not applied): transaction saved, a warning names the house B/L', async () => {
+      setVal(P.w, b.querySelector('[name=client_name]'), 'C-100'); await sleep(550);
+      Array.prototype.find.call(b.querySelector('.adm-match-list').querySelectorAll('button'), x => /اختيار/.test(x.textContent)).click(); await settle();
+      b.querySelector('[name=house_bl_number]').value = 'HBL9';
+      submit(P); await settle(120);
+      const last = P.toasts[P.toasts.length - 1] || {};
+      return (P.of('createTransaction').length === 1 && last.t === 'warning' && /البوليصة الفرعية/.test(last.m)) || J({ last, n: P.of('createTransaction').length });
+    });
+  }
+
   if (!QUIET) console.log('\n== transaction edit: follow-up employee');
   {
     const P = page({ hash: '#tx/' + TX });
@@ -364,6 +442,59 @@ function submit(P) { P.d.getElementById('adm-dialog-form').dispatchEvent(new P.w
       const err = P.d.getElementById('adm-dialog-error'), lg = P.of('setClientLegacyFields');
       return (!err.hidden && /مستخدم/.test(err.textContent) && lg.length === 1 && J(lg[0].a.p) === J({ port_category: null }) && P.of('updateClient').length === 0)
         || J({ e: err.textContent, lg: lg.map(x => x.a), up: P.of('updateClient').length });
+    });
+  }
+
+  if (!QUIET) console.log('\n== owner review 26 Nov: «رقم العميل في فسح»');
+  {
+    const P = page({ hash: '#clients', client: { fasah_importer_no: '700123' } });
+    await settle(120);
+    await check('#clients: the Fasah number column + value; the server search covers it (placeholder)', () => {
+      const v = P.d.getElementById('adm-view').textContent;
+      return (/رقم فسح/.test(v) && /700123/.test(v)) || v.slice(0, 400);
+    });
+  }
+  {
+    const P = page({ hash: '#clients' });
+    await settle(120);
+    await check('#clients without the column (rows lack the key): no Fasah column', () => !/رقم فسح/.test(P.d.getElementById('adm-view').textContent) || 'column shown');
+  }
+  {
+    const P = page({ hash: '#client/' + CL, client: { fasah_importer_no: '700123' } });
+    await settle(120);
+    await check('client page: «رقم العميل في فسح» shown', () => {
+      const v = P.d.getElementById('adm-view').textContent;
+      return (/رقم العميل في فسح/.test(v) && /700123/.test(v)) || v.slice(0, 400);
+    });
+    await check('edit dialog: the Fasah number prefilled; Arabic-Indic digits accepted; only a changed value is sent to updateClient', async () => {
+      P.d.querySelector('[data-act=client-edit]').click(); await settle(40);
+      const b = P.d.getElementById('adm-dialog-body'), f = b.querySelector('[name=fasah_importer_no]');
+      if (!f || f.value !== '700123' || f.closest('.form-group').hidden) return J({ v: f && f.value });
+      f.value = ' ٧٠٠ ٩٩ ';
+      submit(P); await settle(80);
+      const up = P.of('updateClient');
+      return (up.length === 1 && up[0].a.row.fasah_importer_no === '70099') || J(up.map(x => x.a));
+    });
+    await check('edit dialog: a malformed Fasah number is refused before any write', async () => {
+      P.d.querySelector('[data-act=client-edit]').click(); await settle(40);
+      const b = P.d.getElementById('adm-dialog-body');
+      b.querySelector('[name=fasah_importer_no]').value = 'رقم!';
+      const n0 = P.of('updateClient').length;
+      submit(P); await settle(60);
+      const err = P.d.getElementById('adm-dialog-error');
+      return (!err.hidden && /فسح/.test(err.textContent) && P.of('updateClient').length === n0) || J({ e: err.textContent });
+    });
+  }
+  {
+    const P = page({ hash: '#client/' + CL, noCols: true });
+    await settle(120);
+    await check('a database without fasah_importer_no: the field is hidden and never sent', async () => {
+      P.d.querySelector('[data-act=client-edit]').click(); await settle(40);
+      const b = P.d.getElementById('adm-dialog-body'), f = b.querySelector('[name=fasah_importer_no]');
+      f.value = '123';
+      submit(P); await settle(80);
+      const up = P.of('updateClient');
+      return (f.closest('.form-group').hidden && up.length === 1 && !('fasah_importer_no' in up[0].a.row)) || J(up.map(x => x.a));
     });
   }
 
