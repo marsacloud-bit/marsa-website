@@ -81,8 +81,8 @@ function page(cfg) {
     (/<body data-page="notfound" class="site-v2">/.test(nf) && /src="\/assets\/js\/site-profile\.js"/.test(nf) && /src="\/assets\/i18n\/notfound\.js"/.test(nf)
       && /href="\/office\.html" data-i18n="nf\.officeHome"/.test(nf) && /href="\/index\.html" data-i18n="nf\.platformHome"/.test(nf)
       && /<meta name="robots" content="noindex">/.test(nf) && !/assets\/i18n\/index\.js/.test(nf) && /<html [^>]*data-i18n-page/.test(nf) && /data-site-phone/.test(nf)) || 'markup');
-  await check('404.html: script order config → i18n → dictionaries → main → supa → site-profile', () => {
-    const order = ['/assets/js/config.js', '/assets/js/i18n.js', '/assets/i18n/notfound.js', '/assets/js/main.js', '/assets/js/supa.js', '/assets/js/site-profile.js'];
+  await check('404.html: script order config → i18n → main → supa → dictionary → site-profile (CONTRIBUTING §4)', () => {
+    const order = ['/assets/js/config.js', '/assets/js/i18n.js', '/assets/js/main.js', '/assets/js/supa.js', '/assets/i18n/notfound.js', '/assets/js/site-profile.js'];
     const pos = order.map(s => nf.indexOf('src="' + s + '"'));
     return pos.every((p, i) => p > 0 && (i === 0 || p > pos[i - 1])) || J(pos);
   });

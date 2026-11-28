@@ -50,5 +50,11 @@ window.MARSA_CONFIG = {
   // #attention_rules, with a reason) and the Supabase project must send the 6-digit code (Auth → Email OTP expiry 600 s,
   // the «Magic Link» template shows {{ .Token }}). Runbook: docs/online/EMAIL_CODE_LOGIN_AR.md. Production: written by
   // scripts/build-release.sh (PROD_EMAIL_OTP_LOGIN=1 → true; default false).
-  emailOtpLogin: false
+  emailOtpLogin: false,
+
+  // Optional. The platform's own contact (index.html, «اطلب الاشتراك»): shown under «تعذّر الإرسال الآن» when the
+  // subscription request cannot be sent (e.g. migration 20261216009500_platform_signup not applied yet), so a visitor
+  // still has a way to reach the platform. Public values only (an e-mail address / a phone number). Empty = not shown.
+  platformContactEmail: '',
+  platformContactPhone: ''
 };

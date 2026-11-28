@@ -162,12 +162,21 @@
     if (!e.consent) return 'consent';
     return null;
   }
+  // «تعذّر الإرسال الآن» + the platform's own contact when config.js names one (platformContactEmail / platformContactPhone):
+  // while the database is not updated (submit_platform_signup missing) the visitor still has a way to reach the platform
+  function sendFailText() {
+    var C = window.MARSA_CONFIG || {}, ways = [];
+    var mail = String(C.platformContactEmail || '').trim(), tel = String(C.platformContactPhone || '').trim();
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) ways.push(mail);
+    if (/^\+?[0-9 ]{6,20}$/.test(tel)) ways.push(tel);
+    return ways.length ? t('subErrSend') + ' ' + t('subErrSendAlt', { contact: ways.join(' / ') }) : t('subErrSend');
+  }
   // the server answer → one message; anything that is not a field / limit answer is «تعذّر الإرسال الآن»
   function errMessage(err) {
     var code = err && err.code, field = err && err.field;
     if (code === 'MRS_RATE_LIMITED') return t('subErrBusy');
     if ((code === 'MRS_INVALID' || code === 'MRS_REQUIRED' || code === 'MRS_TOO_LONG') && FIELD_ERR[field]) return t(FIELD_ERR[field]);
-    return t('subErrSend');
+    return sendFailText();
   }
   function focusField(name) {
     var n = form && form.elements[name];
@@ -181,7 +190,7 @@
       var entry = readEntry();
       var bad = localCheck(entry);
       if (bad) { showSubMsg(t(FIELD_ERR[bad])); focusField(bad); return; }
-      if (!API || typeof API.submitPlatformSignup !== 'function') { showSubMsg(t('subErrSend')); return; }
+      if (!API || typeof API.submitPlatformSignup !== 'function') { showSubMsg(sendFailText()); return; }
       var send = form.querySelector('[data-h-sub-send]');
       subBusy = true;
       if (send) { send.disabled = true; send.textContent = t('subSending'); }
@@ -198,7 +207,7 @@
       }, function () {
         subBusy = false;
         if (send) { send.disabled = false; send.textContent = t('subSend'); }
-        showSubMsg(t('subErrSend'));
+        showSubMsg(sendFailText());
       });
     });
     Array.prototype.forEach.call(form.querySelectorAll('[data-h-sub-close]'), function (b) { b.addEventListener('click', closeSubscribe); });

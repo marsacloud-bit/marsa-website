@@ -1,11 +1,11 @@
 /* =====================================================================
    Platform home page (index.html, owner 2026-11-24): the page that presents the platform to
-   customs-clearance offices, with its plans. Calm neutrals + ONE accent (the platform violet),
+   customs-clearance offices, with its plans. Calm neutrals + ONE accent (the platform teal #2F6F6A),
    no navy / blue (owner rule). Logical properties only, so RTL (Arabic) and LTR mirror.
    ===================================================================== */
 :root {
   --h-accent: #2F6F6A; --h-accent-strong: #275B57; --h-accent-soft: #EAF1F0; --h-accent-line: #CBDBDA;
-  --h-hero: #F1EEFA; --h-bg: #FFFFFF; --h-alt: #F8F7F4; --h-surface: #FFFFFF;
+  --h-hero: #EAF1F0; --h-bg: #FFFFFF; --h-alt: #F8F7F4; --h-surface: #FFFFFF;
   --h-text: #1F1C24; --h-muted: #67626E; --h-border: #E7E3DD;
   --h-ok: #1F7A4D; --h-ok-bg: #E6F4EC; --h-warn: #8A6100; --h-warn-bg: #FDF3D7; --h-bad: #B42318; --h-bad-bg: #FCE8E6;
   --h-dark: #26212F; --h-radius: 16px; --h-shadow: 0 18px 48px rgba(38, 33, 47, .12);
@@ -440,7 +440,7 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 .h-story-stamp circle { fill: rgba(47, 111, 106, .75); }
 .h-story-check { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .h-port-txt { font-family: Cairo, sans-serif; font-weight: 800; font-size: 12px; fill: rgba(38, 33, 47, .38); }
-.h-story-stamp-txt { fill: rgba(74, 60, 145, .85); font-size: 13px; }
+.h-story-stamp-txt { fill: rgba(39, 91, 87, .85); font-size: 13px; }
 [dir="rtl"] .h-port-txt { transform-box: fill-box; transform-origin: center; transform: scaleX(-1); }
 .h-port-flag { transform-box: fill-box; transform-origin: left center; animation: h-flag 2.4s ease-in-out infinite; fill: rgba(47, 111, 106, .35) !important; }
 @keyframes h-flag { 0%, 100% { transform: skewY(0); } 50% { transform: skewY(8deg); } }

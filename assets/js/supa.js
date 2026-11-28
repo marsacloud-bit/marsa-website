@@ -1858,7 +1858,7 @@
   }
 
   /* ------------------------------------------------------------------
-     Optional columns (owner review 26 Nov: 20261216009100_house_bl_fasah_no)
+     Optional columns (owner review 26 Nov: 20261216008300_house_bl_fasah_no)
      A column added by a migration that may not be applied yet. Reads ask for it and, when the database answers
      42703 / PGRST204 naming it, remember it as missing and read again without it; writes drop it and retry (the
      result then carries droppedColumns). hasColumn(table, col) → Promise<boolean> lets a screen hide the field.
@@ -1974,7 +1974,7 @@
       var q = c.from('clients').select(CLIENT_COLS + oc, { count: 'exact' }).order('name_ar');
       if (o.orgId) q = q.eq('org_id', o.orgId);
       if (o.active !== false) q = q.eq('is_active', true);
-      // + the Fasah importer number (fasah_importer_no, 20261216009100) while the database has it
+      // + the Fasah importer number (fasah_importer_no, 20261216008300) while the database has it
       if (o.search) { var s = likeSafe(o.search); if (s) q = q.or('name_ar.ilike.%' + s + '%,name_en.ilike.%' + s + '%,cr_number.ilike.%' + s + '%,vat_number.ilike.%' + s + '%' + (oc.indexOf('fasah_importer_no') !== -1 ? ',fasah_importer_no.ilike.%' + s + '%' : '')); }
       return range(q, o);
     }).then(function (r) { return withInternal('clients', r); });
@@ -2004,7 +2004,7 @@
     var e = res && res.error, raw = e && e.raw;
     return !!(e && raw && (raw.code === '42703' || raw.code === 'PGRST204') && /is_draft|approved_at/.test(String(raw.message || '') + String(raw.details || '')));
   }
-  // + the optional columns (house_bl_number, 20261216009100): dropped and read again while the database lacks them
+  // + the optional columns (house_bl_number, 20261216008300): dropped and read again while the database lacks them
   function txSelect(run) {
     return optRead('transactions', function (c, oc) { return run(c, TX_COLS + TX_DRAFT_COLS + oc); }).then(function (res) {
       return txNoDraftCol(res) ? optRead('transactions', function (c, oc) { return run(c, TX_COLS + oc); }) : res;
@@ -2016,7 +2016,11 @@
       var q = c.from('transactions').select(cols + ',clients(name_ar),branches(code,name_ar)', { count: 'exact' })
         .order('created_at', { ascending: false });
       if (o.orgId) q = q.eq('org_id', o.orgId);
-      if (o.status) q = q.eq('operational_status', o.status);
+      // o.status: one internal stage, or several (an array / a comma list: the internal stages of one owner step)
+      if (o.status) {
+        var stl = (Array.isArray(o.status) ? o.status : String(o.status).split(',')).map(function (x) { return String(x).trim(); }).filter(Boolean);
+        q = stl.length > 1 ? q.in('operational_status', stl) : q.eq('operational_status', stl[0] || String(o.status));
+      }
       if (o.branchId) q = q.eq('branch_id', o.branchId);
       if (o.clientId) q = q.eq('client_id', o.clientId);
       // legacy tx (20261118000100): o.cancelled = 'only' (ملغاة) | 'exclude' (live only) | absent (all);
@@ -2045,7 +2049,7 @@
       return c.from('transactions').select(cols + ',clients(id,name_ar,client_type),branches(code,name_ar),containers(*)').eq('id', id).maybeSingle();
     }).then(function (r) { return withInternal('transactions', r); });
   }
-  // an optional column the database lacks (house_bl_number before 20261216009100) is dropped: r.droppedColumns names it
+  // an optional column the database lacks (house_bl_number before 20261216008300) is dropped: r.droppedColumns names it
   function createTransaction(row) {   // ref/status are set by the server
     return optWrite('transactions', row, function (c, d, oc) { return c.from('transactions').insert(d).select(TX_COLS + oc).single(); }).then(function (r) { return withInternal('transactions', r); });
   }

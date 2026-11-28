@@ -1300,13 +1300,16 @@
   function applyQuery(name, q) {
     var keys = ROUTE_FILTERS[name];
     if (!q || !keys) return;
-    var f = S.filters[name];
+    var f = S.filters[name], seenStatus = false;
     q.split('&').forEach(function (pair) {
       var i = pair.indexOf('='), k, v;
       try { k = decodeURIComponent(i === -1 ? pair : pair.slice(0, i)); v = decodeURIComponent(i === -1 ? '' : pair.slice(i + 1)); } catch (e) { return; }
       if (keys.indexOf(k) === -1) return;
       if (k === 'branchId' && v && !UUID_RE.test(v)) return;
-      if (k === 'status' && v && !/^[a-z_]{1,40}$/.test(v)) return;
+      // a status may be one internal stage or several (an owner step: ?status=a&status=b or ?status=a,b)
+      if (k === 'status' && v && !/^[a-z_]{1,40}(,[a-z_]{1,40}){0,11}$/.test(v)) return;
+      if (k === 'status' && v && seenStatus && f.status) { f.status = f.status + ',' + v; return; }
+      if (k === 'status') seenStatus = true;
       f[k] = v;
     });
     f.search = ''; f.offset = 0;
@@ -1927,13 +1930,19 @@
         out.appendChild(el('div', { class: 'adm-tiles' }, kpis.map(kpiNode)));
 
         // stage chart + needs attention
+        // one stage list (owner review 2026-11-26): one bar per owner step (the default steps: the counts are org-wide),
+        // the internal stages it holds in the tooltip; without MarsaApi.stages one bar per internal stage, as before
+        var STB = stagesApi() && typeof api.stages.norm === 'function' ? api.stages : null;
+        var barGroups = STB ? STB.norm(null).map(function (s) { return { codes: s.stages, label: STB.label(s) }; })
+          : ORDER.operational_status.map(function (c) { return { codes: [c], label: lbl('operational_status', c) }; });
         var max = 0;
-        ORDER.operational_status.forEach(function (c) { max = Math.max(max, tx[c] || 0); });
-        var bars = st.tx ? el('div', { class: 'chart-bars adm-bars', role: 'list', 'aria-label': t('chart_stages') }, ORDER.operational_status.map(function (c) {
-          var n = tx[c] || 0;
-          var bar = el('a', { class: 'chart-bar' + (n ? '' : ' is-zero'), role: 'listitem', href: '#transactions?status=' + encodeURIComponent(c), 'data-tone': toneOf('operational_status', c),
-            'aria-label': lbl('operational_status', c) + ': ' + fmtCount(n) }, [
-            el('span', { class: 'chart-bar-label', text: lbl('operational_status', c) }),
+        barGroups.forEach(function (g) { g.n = g.codes.reduce(function (a, c) { return a + (tx[c] || 0); }, 0); max = Math.max(max, g.n); });
+        var bars = st.tx ? el('div', { class: 'chart-bars adm-bars', role: 'list', 'aria-label': t('chart_stages') }, barGroups.map(function (g) {
+          var n = g.n, c = g.codes[0];
+          var bar = el('a', { class: 'chart-bar' + (n ? '' : ' is-zero'), role: 'listitem', href: '#transactions?' + g.codes.map(function (x) { return 'status=' + encodeURIComponent(x); }).join('&'),
+            'data-tone': toneOf('operational_status', c), title: g.codes.map(function (x) { return lbl('operational_status', x); }).join('، '),
+            'aria-label': g.label + ': ' + fmtCount(n) }, [
+            el('span', { class: 'chart-bar-label', text: g.label }),
             el('span', { class: 'chart-bar-track', 'aria-hidden': 'true' }, el('span', { class: 'chart-bar-fill' })),
             el('span', { class: 'chart-bar-value', text: fmtCount(n) })
           ]);
@@ -2647,19 +2656,56 @@
   function cancelledText() { var s = opsLabel('transaction_state', 'cancelled'); return s && s !== 'cancelled' ? s : (legacyTx() ? legacyTx().t('cancelled') : 'ملغاة'); }
   function draftText() { return legacyTx() ? legacyTx().t('lc_draft') : (isEn() ? 'Draft' : 'مسودة'); }
   // a cancelled transaction (cancelled_at) shows «ملغاة» instead of its operational stage ('closed')
-  function txStateNode(x) { return x && x.cancelled_at ? pillNode('danger', cancelledText()) : badgeNode('operational_status', x.operational_status); }
+  // one stage list (owner review 2026-11-26): a user sees the OWNER step (MarsaApi.stages) of the transaction's stage set
+  // (MarsaApi.txStageSteps → steps; the default steps when they are not known), the internal stage stays in the tooltip
+  function stagesApi() { var ST = api && api.stages; return ST && typeof ST.stepOf === 'function' && typeof ST.label === 'function' ? ST : null; }
+  function ownerStage(code, steps) {
+    var ST = stagesApi(), s = ST && code ? ST.stepOf(steps || null, code) : null;
+    return s ? ST.label(s) : lbl('operational_status', code);
+  }
+  // the owner step + the internal stage as a detail when that step groups several (as the checklist: MarsaApi.stages.ruleLabel)
+  function ownerStageDetail(code, steps) {
+    var ST = stagesApi(), internal = lbl('operational_status', code);
+    if (!ST || typeof ST.ruleLabel !== 'function') return internal;
+    var x = ST.ruleLabel(steps || null, code, internal);
+    return x.detail ? x.label + ' — ' + x.detail : x.label;
+  }
+  function stageNode(code, steps) {
+    var n = pillNode(toneOf('operational_status', code), ownerStage(code, steps));
+    n.title = lbl('operational_status', code);
+    return n;
+  }
+  function stageHtml(code, steps) {
+    return '<span class="' + badgeCls(toneOf('operational_status', code)) + '" title="' + esc(lbl('operational_status', code)) + '">' + esc(ownerStage(code, steps)) + '</span>';
+  }
+  // the «الحالة» filter: one option per default owner step (value = its internal stages, comma-separated); a filter set from
+  // an older link (one internal stage) keeps its own option so the select shows what is applied
+  function ownerStatusOptions(current) {
+    var ST = stagesApi();
+    if (!ST || typeof ST.norm !== 'function') return statusOptions('operational_status');
+    var opts = [['', t('all_statuses')]].concat(ST.norm(null).map(function (s) { return [s.stages.join(','), ST.label(s)]; }));
+    if (current && !opts.some(function (o) { return o[0] === current; })) {
+      opts.push([current, String(current).split(',').map(function (c) { return ownerStageDetail(c, null); }).join('، ')]);
+    }
+    return opts;
+  }
+  function txStateNode(x, steps) { return x && x.cancelled_at ? pillNode('danger', cancelledText()) : stageNode(x.operational_status, steps); }
   function renderTransactions() {
     var f = S.filters.transactions;
     var LX = legacyTx();
     return api.listTransactions({ orgId: S.orgId, status: f.status || null, branchId: f.branchId || null, search: f.search, limit: WINDOW, offset: f.offset,
       cancelled: f.cancelled || null, draft: f.draft || null, transactionType: f.ttype || null, cargoUnitType: f.unit || null }).then(function (r) {
+      var rows0 = (r && r.data) || [];
+      var stepsP = rows0.length && typeof api.txStageSteps === 'function' ? api.txStageSteps(rows0) : Promise.resolve({ data: {} });
+      return stepsP.then(null, function () { return { data: {} }; }).then(function (sr) {
+      var SM = (sr && sr.data) || {};
       var canNew = branchesFor(R.opsWriter).length > 0;
       // legacy step 8: the full register (advanced + column filters, attention, follow-up export) when its module is loaded
       var regLink = opsView('register') ? el('a', { class: 'btn btn-sm btn-ghost', href: '#register', 'data-act': 'open-register', text: opsT('lrpt.open_register', null, 'كشف المعاملات') }) : null;
       var acts = [regLink, canNew ? dBtn([svgIcon('plus'), t('txnew_btn')], 'btn-primary', function () { txNew(); }) : null].filter(Boolean);
       var out = frag(dHead(viewLabel('transactions'), t('transactions_sub'), acts.length ? acts : null));
       var multi = S.branches.length > 1;
-      var tools = [filterSelect('transactions', 'status', t('col_op_status'), statusOptions('operational_status'))];
+      var tools = [filterSelect('transactions', 'status', t('col_op_status'), ownerStatusOptions(f.status))];
       if (multi) tools.push(filterSelect('transactions', 'branchId', t('col_branch'), [['', t('all_branches')]].concat(S.branches.map(function (b) { return [b.id, (isEn() && b.name_en) || b.name_ar]; }))));
       if (LX) {
         // legacy step 2: cancelled (cancelled_at) / transaction type / cargo unit
@@ -2685,7 +2731,7 @@
         { id: 'op', label: t('col_operation'), value: function (x) { return lbl('direction', x.operation) + lbl('mode', x.mode); }, cell: function (x) { return lbl('direction', x.operation) + ' · ' + lbl('mode', x.mode); } },
         { id: 'bl', label: t('col_bl'), value: function (x) { return x.bl_number; }, cell: function (x) { return x.cargo_unit_type === 'roro' && x.chassis_no ? twoLine(x.bl_number, x.chassis_no, true) : dLtr(x.bl_number); } },
         { id: 'ctr', label: t('col_containers'), num: true, value: function (x) { return x.container_count; }, cell: function (x) { return el('span', { class: 'num', text: fmtCount(x.container_count) }); } },
-        { id: 'ops', label: t('col_op_status'), value: function (x) { return x.cancelled_at ? 99 : ORDER.operational_status.indexOf(x.operational_status); }, cell: function (x) { return txStateNode(x); } },
+        { id: 'ops', label: t('col_op_status'), value: function (x) { return x.cancelled_at ? 99 : ORDER.operational_status.indexOf(x.operational_status); }, cell: function (x) { return txStateNode(x, SM[x.id]); } },
         { id: 'fin', label: t('col_fin_status'), value: function (x) { return (ORDER.financial_status || Object.keys(LABELS.financial_status)).indexOf(x.financial_status); }, cell: function (x) { return badgeNode('financial_status', x.financial_status); } },
         { id: 'changed', label: t('col_changed_at'), desc: true, value: function (x) { return ts(x.status_changed_at); }, cell: function (x) { return fmtWhen(x.status_changed_at); } }
       );
@@ -2693,9 +2739,10 @@
         key: 'transactions', rows: r.data || [], total: r.count, error: r.error, serverSearch: true,
         placeholder: t('ph_transactions'), empty: t('empty_transactions'), tools: tools, columns: cols,
         href: function (x) { return '#tx/' + x.id; },
-        text: function (x) { return [x.ref, x.bl_number, x.house_bl_number, x.declaration_no, x.chassis_no, x.clients && x.clients.name_ar, x.branches && x.branches.name_ar, x.port_of_discharge, lbl('operational_status', x.operational_status), x.cancelled_at ? cancelledText() : '', x.is_draft ? draftText() : ''].join(' '); }
+        text: function (x) { return [x.ref, x.bl_number, x.house_bl_number, x.declaration_no, x.chassis_no, x.clients && x.clients.name_ar, x.branches && x.branches.name_ar, x.port_of_discharge, ownerStage(x.operational_status, SM[x.id]), lbl('operational_status', x.operational_status), x.cancelled_at ? cancelledText() : '', x.is_draft ? draftText() : ''].join(' '); }
       }));
       return out;
+      });
     });
   }
 
@@ -2713,8 +2760,11 @@
       TX_CACHE[id] = { tx: t, docs: docs };
       var actorIds = events.map(function (e) { return e.actor; }).concat(docs.map(function (d) { return d.uploaded_by; }), docs.map(function (d) { return d.classified_by; }), [t.responsible_user_id]);
       var reqP = t.request_id ? L.requestRef(t.request_id) : Promise.resolve({ data: null });
-      return Promise.all([L.profiles(actorIds), reqP]).then(function (more) {
-        var req = more[1].data;
+      // one stage list: the owner steps of this transaction's stage set (the defaults when they cannot be read)
+      var stepsP = typeof api.txStageSteps === 'function' ? api.txStageSteps([t]).then(null, function () { return { data: {} }; }) : Promise.resolve({ data: {} });
+      return Promise.all([L.profiles(actorIds), reqP, stepsP]).then(function (more) {
+        var req = more[1].data, TS = ((more[2] && more[2].data) || {})[t.id] || null;
+        TX_CACHE[id].steps = TS;   // the status toasts name the same owner step
         var LX = legacyTx(), cancelled = !!t.cancelled_at, roro = t.cargo_unit_type === 'roro';
         // a cancelled transaction is read-only (every write RPC answers MRS_BAD_TRANSITION cancelled)
         var canOps = canAt(t.branch_id, R.opsWriter) && !cancelled, canTr = canAt(t.branch_id, R.transportWriter) && !cancelled;
@@ -2741,14 +2791,15 @@
           ['نوع العملية', lbl('direction', t.operation) + ' · ' + lbl('mode', t.mode)], ['الخدمة', lbl('service', t.service)],
           ['ميناء الشحن', t.port_of_loading], ['ميناء الوصول', t.port_of_discharge], ['البلد', t.country],
           ['وصف البضاعة', t.goods_description], ['رمز HS', ltr(t.hs_code), true], ['الخط الملاحي', t.shipping_line],
-          ['رقم البوليصة', ltr(t.bl_number), true]].concat('house_bl_number' in t ? [[tl('tx_house_bl'), ltr(t.house_bl_number), true]] : []).concat([
+          // the two B/L numbers named as on the form, by mode (B/L · MAWB / HAWB · consignment note)
+          [blLabels(t.mode).master, ltr(t.bl_number), true]].concat('house_bl_number' in t ? [[blLabels(t.mode).house, ltr(t.house_bl_number), true]] : []).concat([
           ['رقم البيان الجمركي', ltr(t.declaration_no), true],
           ['تاريخ البيان', fmtDate(t.declaration_date), true], ['نوع البيان', t.declaration_type],
           ['عدد الحاويات', num(t.container_count), true], ['عدد الطرود', t.package_count != null ? num(t.package_count) : T.common.none, true],
           ['تاريخ الوصول المتوقع', fmtDate(t.eta), true], [tl('tx_responsible'), t.responsible_user_id ? esc(who(t.responsible_user_id)) : T.common.none, true],
           ['ملاحظات', t.notes]
         ]));
-        var status = '<div class="adm-status-now"><div><span class="text-xs text-muted">الحالة التشغيلية</span>' + (cancelled ? pillHtml('danger', cancelledText()) : badge('operational_status', t.operational_status)) +
+        var status = '<div class="adm-status-now"><div><span class="text-xs text-muted">الحالة التشغيلية</span>' + (cancelled ? pillHtml('danger', cancelledText()) : stageHtml(t.operational_status, TS)) +
           '</div><div><span class="text-xs text-muted">الحالة المالية (مرجعية فقط حتى إطلاق الفوترة)</span>' + badge('financial_status', t.financial_status) + '</div></div>' +
           '<p class="text-xs text-muted">آخر تغيير: ' + fmtDateTime(t.status_changed_at) + '</p>';
         var choices = cancelled ? [] : statusChoices(t);
@@ -2757,12 +2808,12 @@
         } else if (choices.length) {
           status += '<form class="adm-status-form" data-form="tx-status" data-id="' + esc(t.id) + '">' +
             field({ name: 'status', label: 'الحالة الجديدة', type: 'select', req: true, options: '<option value="">اختر الحالة</option>' + choices.map(function (c) {
-              return '<option value="' + esc(c.code) + '" data-back="' + (c.back ? '1' : '') + '">' + esc(lbl('operational_status', c.code)) + (c.back ? ' — تصحيح للخلف (يلزم سبب)' : '') + '</option>';
+              return '<option value="' + esc(c.code) + '" data-back="' + (c.back ? '1' : '') + '">' + esc(ownerStageDetail(c.code, TS)) + (c.back ? ' — تصحيح للخلف (يلزم سبب)' : '') + '</option>';
             }).join('') }) +
             field({ name: 'note', label: 'ملاحظة / سبب', type: 'textarea', rows: 2, attrs: ' maxlength="2000"', hint: 'الملاحظة داخلية ولا تظهر للعميل. السبب إلزامي عند الرجوع لمرحلة سابقة.' }) +
             '<button class="btn btn-primary btn-sm" type="submit">تغيير الحالة</button></form>';
           if (cur < order.indexOf('operationally_complete')) {
-            status += '<p class="form-hint">لا يمكن الوصول إلى «' + esc(lbl('operational_status', 'operationally_complete')) + '» قبل توثيق إرجاع كل حاوية بإيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع) مؤكّد أو استثناء موثّق.</p>';
+            status += '<p class="form-hint">لا يمكن الوصول إلى «' + esc(ownerStageDetail('operationally_complete', TS)) + '» قبل توثيق إرجاع كل حاوية بإيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع) مؤكّد أو استثناء موثّق.</p>';
           }
         } else {
           status += '<p class="text-sm text-muted">' + T.common.notAllowed + '</p>';
@@ -3228,7 +3279,13 @@
   }
   var CLIENT_CACHE = {};
   function renderClient(id) {
-    return Promise.all([api.getClient(id), api.listTransactions({ orgId: S.orgId, clientId: id, limit: 50 }), call('listClientAliases', id)]).then(function (res) {
+    // one stage list: the client's transactions show their owner step (txStageSteps), the internal stage in the tooltip
+    var txP = api.listTransactions({ orgId: S.orgId, clientId: id, limit: 50 }).then(function (r) {
+      var rows = (r && r.data) || [];
+      if (!rows.length || typeof api.txStageSteps !== 'function') return r;
+      return api.txStageSteps(rows).then(function (sr) { r.stageSteps = (sr && sr.data) || {}; return r; }, function () { return r; });
+    });
+    return Promise.all([api.getClient(id), txP, call('listClientAliases', id)]).then(function (res) {
       var r = res[0], c = r.data;
       if (r.error) return head('عميل', '', '', '#clients') + alertBox('danger', errText(r.error));
       if (!c) return head('عميل', '', '', '#clients') + alertBox('warning', 'العميل غير موجود أو لا تملك صلاحية عرضه.');
@@ -3251,7 +3308,7 @@
       var tr = res[1];
       html += card('معاملات العميل', tr.error ? alertBox('danger', errText(tr.error)) : table(['المرجع', 'الفرع', 'العملية', 'الحالة التشغيلية', 'التاريخ', ''], (tr.data || []).map(function (t) {
         return '<tr><td>' + ltr(t.ref) + '</td><td>' + esc(t.branches && t.branches.name_ar) + '</td><td>' + esc(lbl('direction', t.operation)) + ' · ' + esc(lbl('mode', t.mode)) + '</td><td>' +
-          (t.cancelled_at ? pillHtml('danger', cancelledText()) : badge('operational_status', t.operational_status)) + '</td><td>' + fmtDate(t.created_at) + '</td><td><a class="btn btn-sm btn-ghost" href="#tx/' + esc(t.id) + '">' + T.common.view + '</a></td></tr>';
+          (t.cancelled_at ? pillHtml('danger', cancelledText()) : stageHtml(t.operational_status, (tr.stageSteps || {})[t.id])) + '</td><td>' + fmtDate(t.created_at) + '</td><td><a class="btn btn-sm btn-ghost" href="#tx/' + esc(t.id) + '">' + T.common.view + '</a></td></tr>';
       })) + '<p class="form-hint">تظهر فقط معاملات الفروع المسموح لك بها.</p>');
       var tpl = document.createElement('template');
       tpl.innerHTML = html;
@@ -5031,7 +5088,7 @@
         if (!why) return t('docs_override_reason_req');
         return api.setTransactionStatus(txId, st, why, undefined, { docsOverride: true }).then(function (r) {
           if (r.error) return errText(r.error);
-          toast(t('docs_override_done', { s: lbl('operational_status', st) }), 'warning'); rerender();
+          toast(t('docs_override_done', { s: ownerStageDetail(st, (TX_CACHE[txId] || {}).steps) }), 'warning'); rerender();
           return true;
         });
       }
@@ -5068,8 +5125,8 @@
         if (r.replayedEarlier) { toast('هذا التغيير طُبّق في محاولة سابقة لم يصل ردّها. حدّثنا العرض — تحقّق من الحالة الحالية.', 'warning'); rerender(); return; }
         // defensive: an override the server applied is never reported as a plain success
         var ov = r.data && Array.isArray(r.data.docs_override) ? r.data.docs_override : [];
-        if (ov.length) toast(t('docs_override_done', { s: lbl('operational_status', st) }) + ' (' + ov.map(function (k) { return lbl('document_kind', k); }).join(isEn() ? ', ' : '، ') + ')', 'warning');
-        else toast('تم تغيير الحالة إلى «' + lbl('operational_status', st) + '».', 'success');
+        if (ov.length) toast(t('docs_override_done', { s: ownerStageDetail(st, (TX_CACHE[id] || {}).steps) }) + ' (' + ov.map(function (k) { return lbl('document_kind', k); }).join(isEn() ? ', ' : '، ') + ')', 'warning');
+        else toast('تم تغيير الحالة إلى «' + ownerStageDetail(st, (TX_CACHE[id] || {}).steps) + '».', 'success');
         rerender();
       });
     } else if (kind === 'tx-note') {

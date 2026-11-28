@@ -189,7 +189,7 @@ async function secFile() {
   await check('no value list for transaction kinds: operation / mode / transaction_type / cargo_unit_type are format checks only', () =>
     (/operation\s+text CHECK \(operation ~ '\^\[a-z\]/.test(s) && /cargo_unit_type\s+text CHECK \(cargo_unit_type ~ /.test(s)
       && !/operation IN \(/.test(s.replace(/^--.*$/gm, ''))) || 'value list found');
-  const LATER_PHASES = ['20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql'];
+  const LATER_PHASES = ['20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql'];
   await check('this file is the latest migration (later phases excepted)', () => J(migFiles().filter(f => f > MIG)) === J(LATER_PHASES) || 'later ' + J(migFiles().filter(f => f > MIG)));
   const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
   await check('all_migrations.sql: appended verbatim under its header (followed only by the later phases); the paste note names it', () => {
@@ -465,7 +465,9 @@ async function secStepsRpc() {
   });
   await check('client user: its own non-draft transactions only (draft and other org left out, no error)', async () => {
     const r = await steps('portal', [sea, air, draft, tB]);
-    return (J(Object.keys(r).sort()) === J([sea, air].sort()) && r[air].steps.length === 4) || J(Object.keys(r));
+    // 20261216009700: the office's stage set row (tx_stage_sets, staff-only RLS) is not given to a client user
+    return (J(Object.keys(r).sort()) === J([sea, air].sort()) && r[air].steps.length === 4 && r[air].stage_set === null && r[sea].stage_set === null)
+      || J(r);
   });
   await check('isolation: org B staff see nothing of org A; clearance staff of JED see their branch only', async () => {
     const r = await steps('staffB', [sea, air, tB]);
@@ -484,8 +486,20 @@ async function secStepsRpc() {
     await q(`UPDATE public.transactions SET operational_status = 'in_progress' WHERE id = ANY ($1::uuid[])`, [[sea, air]]);
     const rows = await q(`SELECT transaction_id, dedupe_key, title_ar, title_en FROM app.alert_causes($1, now()) WHERE kind = 'docs_missing' AND transaction_id = ANY ($2::uuid[])`, [A, [sea, air]]);
     const s1 = rows.find(r => r.transaction_id === sea), a1 = rows.find(r => r.transaction_id === air);
-    return (s1 && a1 && /قبل مرحلة «نشطة»/.test(s1.title_ar) && /before "Active"/.test(s1.title_en) && /قبل مرحلة «الفسح»/.test(a1.title_ar)
+    // sea: «نشطة» holds one internal stage → no detail; air: «الفسح» groups three → the internal name as a detail (20261216009700)
+    return (s1 && a1 && /قبل مرحلة «نشطة»/.test(s1.title_ar) && /before "Active"/.test(s1.title_en) && /قبل مرحلة «الفسح — [^»]+»/.test(a1.title_ar)
+      && /before "Clearance — [^"]+"/.test(a1.title_en) && /:customs_declaration$/.test(a1.dedupe_key)
       && /:customs_declaration$/.test(s1.dedupe_key) && !/البيان الجمركي/.test(s1.title_ar)) || J(rows);
+  });
+  await check('alert title: a requirement for the next stage inside the current owner step names the internal stage too («جديدة — …»)', async () => {
+    await as('admin', `INSERT INTO public.document_requirements (org_id, operation, mode, document_kind, required_for_stage) VALUES
+      ($1, 'import', NULL, 'packing_list', 'in_progress')`, [A]);
+    const t = await mkTx('jed', { bl_number: 'RPC-NEW' });
+    const rows = await q(`SELECT dedupe_key, title_ar, title_en FROM app.alert_causes($1, now()) WHERE kind = 'docs_missing' AND transaction_id = $2`, [A, t]);
+    const lbl = (await one(`SELECT label_ar, label_en FROM public.status_labels WHERE domain = 'operational_status' AND code = 'in_progress'`));
+    const r = rows[0];
+    return (rows.length === 1 && r.title_ar.includes('قبل مرحلة «جديدة — ' + lbl.label_ar + '»') && r.title_en.includes('before "New — ' + lbl.label_en + '"')
+      && /:in_progress$/.test(r.dedupe_key)) || J({ rows, lbl });
   });
 }
 

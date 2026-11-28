@@ -192,15 +192,16 @@
     return api.el('tr', null, cells.map(function (c, i) { return api.el('td', { class: i ? 'num' : null }, c == null ? t(api, 'none') : c); }));
   }
   // {code: n} as a bar list (original .chart-bars .adm-bars), each bar a link
-  function bars(api, map, order, domain, hrefOf, label) {
+  function bars(api, map, order, domain, hrefOf, label, labelOf, titleOf) {
     var m = obj(map), keys = (order || []).filter(function (k) { return k in m; });
     Object.keys(m).forEach(function (k) { if (keys.indexOf(k) === -1 && num(m[k]) != null) keys.push(k); });
     if (!keys.length) return api.el('p', { class: 'text-sm text-muted dash-empty', text: t(api, 'empty_list') });
     var max = 0;
     keys.forEach(function (k) { max = Math.max(max, num(m[k]) || 0); });
     return api.el('div', { class: 'chart-bars adm-bars', role: 'list', 'aria-label': label || null }, keys.map(function (k) {
-      var n = num(m[k]) || 0, lab = api.label(domain, k);
-      var b = api.el(hrefOf ? 'a' : 'div', { class: 'chart-bar' + (n ? '' : ' is-zero'), role: 'listitem', href: hrefOf ? hrefOf(k) : null, 'aria-label': lab + ': ' + api.fmtNumber(n) }, [
+      var n = num(m[k]) || 0, lab = labelOf ? labelOf(k) : api.label(domain, k);
+      var b = api.el(hrefOf ? 'a' : 'div', { class: 'chart-bar' + (n ? '' : ' is-zero'), role: 'listitem', href: hrefOf ? hrefOf(k) : null,
+        title: titleOf ? titleOf(k) : null, 'aria-label': lab + ': ' + api.fmtNumber(n) }, [
         api.el('span', { class: 'chart-bar-label', text: lab }),
         api.el('span', { class: 'chart-bar-track', 'aria-hidden': 'true' }, api.el('span', { class: 'chart-bar-fill' })),
         api.el('span', { class: 'chart-bar-value', text: api.fmtNumber(n) })
@@ -314,6 +315,22 @@
   /* ------------------------------------------------------------------
      Operations — dash_ops (no money anywhere)
      ------------------------------------------------------------------ */
+  // one stage list (owner review 2026-11-26): the counts by stage are shown per OWNER step (the default steps of
+  // MarsaApi.stages: the counts are org-wide, not per stage set); each group holds its internal stages (tooltip, link).
+  // null without MarsaApi.stages → one entry per internal stage, as before
+  function ownerGroups(api) {
+    var M = api && api.MarsaApi, ST = M && M.stages;
+    if (!ST || typeof ST.norm !== 'function' || typeof ST.label !== 'function') return null;
+    return ST.norm(null).map(function (s) { return { code: s.code, codes: s.stages.slice(), label: ST.label(s) }; });
+  }
+  // a by-status map regrouped per owner step → { map: {step code: n}, order: [step codes], label(code), codes(code) }
+  function byOwnerStep(api, map) {
+    var G = ownerGroups(api), m = obj(map);
+    if (!G) return null;
+    var out = {}, idx = {};
+    G.forEach(function (g) { idx[g.code] = g; out[g.code] = g.codes.reduce(function (a, c) { return a + (num(m[c]) || 0); }, 0); });
+    return { map: out, order: G.map(function (g) { return g.code; }), group: function (c) { return idx[c] || null; } };
+  }
   var OPS_ORDER = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'closed'];
   function paintOps(api, box, d) {
     var tx = obj(d.transactions), ap = obj(d.appointments), today = obj(ap.today), tr0 = obj(d.transport), trs = obj(tr0.by_status);
@@ -342,7 +359,13 @@
     box.appendChild(tiles(api, list));
 
     box.appendChild(api.el('div', { class: 'adm-cols adm-cols-wide' }, [
-      card(api, t(api, 'sec_by_status'), bars(api, tx.by_status, OPS_ORDER, 'operational_status', function (c) { return '#transactions' + q({ status: c, branchId: F.ops.branch_id }); }, t(api, 'sec_by_status'))),
+      card(api, t(api, 'sec_by_status'), (function () {
+        var OW = byOwnerStep(api, tx.by_status);
+        if (!OW) return bars(api, tx.by_status, OPS_ORDER, 'operational_status', function (c) { return '#transactions' + q({ status: c, branchId: F.ops.branch_id }); }, t(api, 'sec_by_status'));
+        return bars(api, OW.map, OW.order, 'operational_status', function (c) { return '#transactions' + q({ status: OW.group(c).codes, branchId: F.ops.branch_id }); },
+          t(api, 'sec_by_status'), function (c) { return OW.group(c).label; },
+          function (c) { return OW.group(c).codes.map(function (x) { return api.label('operational_status', x); }).join('، '); });
+      })()),
       card(api, t(api, 'sec_ctr_state'), [codeMap(api, ct.by_operational_state, 'container_state'),
         api.el('h4', { class: 'dash-sub-title', text: t(api, 'sec_transport') }), codeMap(api, trs, 'trip_status')])
     ]));
@@ -512,7 +535,11 @@
     function grid(title, list) {
       return api.el('section', { class: 'dash-txc-group', 'aria-label': title }, [api.el('h4', { class: 'dash-txc-title', text: title }), tiles(api, list)]);
     }
-    var status = OPS_ORDER.map(function (c) {
+    var OWs = byOwnerStep(api, bs);
+    var status = OWs ? OWs.order.map(function (c) {
+      var g = OWs.group(c);
+      return { id: 'st_' + c, label: g.label, value: OWs.map[c] || 0, href: '#transactions' + q(Object.assign({ status: g.codes }, br)) };
+    }) : OPS_ORDER.map(function (c) {
       return { id: 'st_' + c, label: lbl(api, 'operational_status', c), value: num(bs[c]) || 0, href: '#transactions' + q(Object.assign({ status: c }, br)) };
     });
     // «إجمالي المعاملات» opens «كشف المعاملات» with no filters (reset=1 drops the statement's remembered filters; only the

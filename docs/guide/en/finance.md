@@ -1,6 +1,6 @@
 # Finance and billing
 
-For accountants and accounts managers (and branch managers in their branch, and the organization admin). Screens are in the "Staff console", group "Operating finance". Back to the [guide index](index.md).
+For accountants and accounts managers (and branch managers in their branch, and the organization admin). Screens are in the "Staff console", group "Finance". Back to the [guide index](index.md).
 
 > Two fixed rules: **an invoice does not prove payment**, and **the margin is analytical, not accounting profit**. Every amount stays in its own currency; there is no FX conversion.
 
@@ -46,9 +46,9 @@ For accountants and accounts managers (and branch managers in their branch, and 
 
 > Charges after issue go to a supplementary invoice; an issued invoice is never changed from Blue Sea. Daftra is the source of the official figures.
 
-## How do I set up Daftra?
+## How do I set up the accounting link?
 
-Accounts manager and organization admin, from "Daftra settings" with tabs "Connection", "Clients" and "Items":
+Accounts manager and organization admin, from "Accounting link" (the program connected today: Daftra) with tabs "Connection", "Clients" and "Items":
 
 1. "Connection": mode (mock), subdomain, sync on / off, tax settings. Then "Probe capabilities".
 2. "Clients": link a Blue Sea client to a Daftra client (optional; the push searches by reference, then creates). Differences are shown for review and never overwritten automatically on either side.

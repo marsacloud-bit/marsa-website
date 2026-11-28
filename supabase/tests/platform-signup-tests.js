@@ -199,10 +199,16 @@ async function secSubmit() {
     const n = (await q(`SELECT count(*)::int n FROM public.platform_signup_requests WHERE phone = '0559990004'`))[0].n;
     return (r1.ref === r2.ref && r2.replayed === true && n === 1) || J({ r1, r2, n });
   });
-  await check('per phone: the 4th request of the same phone within an hour is refused (MRS_RATE_LIMITED phone)', async () => {
+  // 20261216009700: every limit refuses with the same 'try_later' (no hint which phone / e-mail was used)
+  await check('per phone: the 4th request of the same phone within an hour is refused (MRS_RATE_LIMITED try_later, uniform)', async () => {
     for (let i = 0; i < 3; i++) await submit('anon', Object.assign({}, OK_ENTRY, { phone: '0558880001', email: 'p' + i + '@example.com' }));
     try { await submit('anon', Object.assign({}, OK_ENTRY, { phone: '0558880001', email: 'p9@example.com' })); return 'not refused'; }
-    catch (e) { return /MRS_RATE_LIMITED.*phone/.test(errText(e)) || errText(e); }
+    catch (e) { return (/MRS_RATE_LIMITED.*try_later/.test(errText(e)) && !/phone/.test(errText(e))) || errText(e); }
+  });
+  await check('per e-mail: the 4th request of the same e-mail within an hour is refused (MRS_RATE_LIMITED try_later, uniform)', async () => {
+    for (let i = 0; i < 3; i++) await submit('anon', Object.assign({}, OK_ENTRY, { phone: '05588801' + (10 + i), email: 'same-mail@example.com' }));
+    try { await submit('anon', Object.assign({}, OK_ENTRY, { phone: '0558880199', email: 'same-mail@example.com' })); return 'not refused'; }
+    catch (e) { return (/MRS_RATE_LIMITED.*try_later/.test(errText(e)) && !/email/.test(errText(e))) || errText(e); }
   });
   await check('per IP (the contact form limit, 5 per 10 minutes): the 6th API request of one address is refused', async () => {
     let refusedAt = 0;

@@ -93,6 +93,7 @@
     subErrCity: 'اكتب المدينة.', subErrPlan: 'الباقة المختارة غير متاحة الآن. اختر باقة أخرى.', subErrConsent: 'ضع علامة الموافقة أولًا.',
     subErrBusy: 'وصلنا عدد كبير من الطلبات خلال وقت قصير. حاول مرة أخرى بعد قليل.',
     subErrSend: 'تعذّر الإرسال الآن. حاول مرة أخرى لاحقًا.',
+    subErrSendAlt: 'أو تواصل مع المنصة مباشرة: {contact}',
     footRights: 'جميع الحقوق محفوظة.'
   },
   en: {
@@ -178,6 +179,7 @@
     subErrCity: 'Enter the city.', subErrPlan: 'The selected plan is not available now. Choose another plan.', subErrConsent: 'Tick the consent box first.',
     subErrBusy: 'We received many requests in a short time. Please try again shortly.',
     subErrSend: 'Could not send now. Please try again later.',
+    subErrSendAlt: 'Or contact the platform directly: {contact}',
     footRights: 'All rights reserved.'
   }
   });

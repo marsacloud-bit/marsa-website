@@ -34,6 +34,17 @@
   }
   document.documentElement.classList.remove('no-js');
 
+  // Site root, taken from this script's own URL (…/assets/js/main.js). Pages such as 404.html are served at any
+  // depth (Apache ErrorDocument), so links that main.js builds are resolved against the root, not the current path.
+  var SITE_ROOT = (function () {
+    try {
+      var src = (document.currentScript && document.currentScript.src) || '';
+      if (src && /\/assets\/js\/main\.js(\?|#|$)/.test(src)) return new URL('../../', src).href;
+    } catch (e) { /* no URL support: fall back to relative links */ }
+    return '';
+  })();
+  function siteHref(file) { return SITE_ROOT ? SITE_ROOT + file : file; }
+
   var qs = function (sel, ctx) { return (ctx || document).querySelector(sel); };
   var qsa = function (sel, ctx) { return Array.prototype.slice.call((ctx || document).querySelectorAll(sel)); };
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -357,7 +368,7 @@
           return;
         }
         if (input) input.removeAttribute('aria-invalid');
-        window.location.href = 'tracking.html?id=' + encodeURIComponent(val);
+        window.location.href = siteHref('tracking.html?id=') + encodeURIComponent(val);
       });
     });
   }
@@ -444,7 +455,7 @@
       if (list && !qs('[data-platform-only]', list)) {
         var li = document.createElement('li');
         li.setAttribute('data-platform-only', ''); li.hidden = true;
-        li.innerHTML = '<a href="platform.html" data-platform-only hidden data-i18n="nav.platform">لوحة المنصة</a>';
+        li.innerHTML = '<a href="' + siteHref('platform.html') + '" data-platform-only hidden data-i18n="nav.platform">لوحة المنصة</a>';
         var acct = qs('[data-account-item]', list);
         list.insertBefore(li, acct ? acct.nextSibling : null);
       }
@@ -531,9 +542,9 @@
       api.getSession().then(function (r) {
         var signedIn = !!(r && !r.error && r.data);
         if (!signedIn) { setAccountLink(false); return; }
-        setAccountLink(true, 'portal.html', STR.portal);
+        setAccountLink(true, siteHref('portal.html'), STR.portal);
         api.isStaff().then(function (s) {
-          if (s && !s.error && s.data === true) setAccountLink(true, 'admin.html', STR.portal);
+          if (s && !s.error && s.data === true) setAccountLink(true, siteHref('admin.html'), STR.portal);
         }, function () {});
       }, function () { setAccountLink(false); });
     }
