@@ -108,13 +108,16 @@
           <p class="hm-lead" data-i18n="index.v2_lead">ارفع مستنداتك مرة واحدة، ونتولى الباقي في الموانئ والمطارات والمنافذ البرية، مع إشعار عند كل مرحلة.</p>
           <a class="btn btn-primary btn-lg hm-cta" href="request.html"><span data-i18n="index.v2_cta">اطلب تخليص</span><svg class="icon hm-flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></a>
 
+          <!-- review 26 Nov: tracking.html looks up a reference + its tracking code (never a public B/L / container search:
+               that would show one client's shipment to another); a client with an account follows everything in the portal -->
           <form class="hm-track" id="track" data-track-form action="tracking.html" novalidate>
             <label for="hm-track-q" data-i18n="index.v2_track_label">تتبع شحنتك</label>
             <div class="hm-track-row">
-              <input id="hm-track-q" name="id" type="text" autocomplete="off" spellcheck="false" dir="ltr" placeholder="TSTU 1234568" aria-describedby="hm-track-hint">
+              <input id="hm-track-q" name="id" type="text" autocomplete="off" spellcheck="false" dir="ltr" placeholder="REQ-2026-000123" aria-describedby="hm-track-hint">
               <button class="btn btn-primary" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span data-i18n="index.v2_track_btn">تتبع</span></button>
             </div>
-            <small id="hm-track-hint" data-i18n="index.v2_track_hint">اكتب رقم المعاملة أو رقم البوليصة أو رقم الحاوية.</small>
+            <small id="hm-track-hint" data-i18n="index.v2_track_hint">اكتب رقم المرجع الذي وصلك من المكتب، ثم رمز التتبع في الصفحة التالية.</small>
+            <a class="hm-track-login" href="login.html#client"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span data-i18n="index.v2_track_login">لك حساب عميل؟ ادخل لمتابعة كل معاملاتك</span></a>
           </form>
         </div>
 

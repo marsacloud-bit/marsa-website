@@ -32,7 +32,7 @@
   var dicts = { ar: {}, en: {} };
   var ORIG = '__marsaI18nOrig';   // per-element cache of the markup's Arabic
   // shared chrome namespaces; any other namespace means "this page has its own dictionary"
-  var SHARED_NS = { common: 1, nav: 1, banner: 1, footer: 1, err: 1, field: 1, label: 1, stage: 1 };
+  var SHARED_NS = { common: 1, nav: 1, banner: 1, footer: 1, err: 1, field: 1, label: 1, site: 1, stage: 1 };
   var pageDict = false;
   // Platform display name: the ONE source for every page (dictionaries write '{brand}').
   var BRAND = (window.MARSA_CONFIG && window.MARSA_CONFIG.platformName) || 'Blue Sea';
@@ -282,6 +282,30 @@
       blog: 'Blog', consult: 'Customs advice',
       request: 'Request clearance', requestNow: 'Request clearance now',
       clientLogin: 'Client sign-in', staffLogin: 'Staff sign-in', portal: 'My portal', platform: 'Platform console'
+    }
+  });
+
+  // office website pages without a dictionary of their own (services / tracking, review 26 Nov)
+  register('site', {
+    ar: {
+      portsTitle: 'المنافذ التي نعمل فيها', portsSub: 'نتابع شحناتك بأنفسنا في المنافذ التي نخدمها.',
+      port1: 'ميناء جدة الإسلامي', port2: 'ميناء الملك عبدالعزيز بالدمام', port3: 'مطار الملك عبدالعزيز الدولي',
+      port4: 'مطار الملك خالد الدولي', port5: 'جمرك سلوى',
+      trackHintOnline: 'أدخل رقم المرجع (مثل REQ-2026-000123) ورمز التتبع كما وصلاك من المكتب عند تسجيل طلبك.',
+      trackTokenError: 'أدخل رمز التتبع كما وصلك من المكتب، دون مسافات.',
+      trackHowTitle: 'من أين أحصل على رمز التتبع؟',
+      trackHowText: 'يصلك رقم المرجع ورمز التتبع من المكتب عند تسجيل طلبك. لا يمكن البحث هنا برقم البوليصة أو رقم الحاوية، حفاظًا على خصوصية بيانات كل عميل. إن كان لك حساب عميل فادخل إلى صفحة العميل لترى كل معاملاتك ومستنداتها دون رمز.',
+      trackLogin: 'دخول العملاء', trackContact: 'لم يصلك الرمز؟ تواصل معنا'
+    },
+    en: {
+      portsTitle: 'Ports we work in', portsSub: 'We follow your shipments ourselves at the ports we serve.',
+      port1: 'Jeddah Islamic Port', port2: 'King Abdulaziz Port, Dammam', port3: 'King Abdulaziz International Airport',
+      port4: 'King Khalid International Airport', port5: 'Salwa customs',
+      trackHintOnline: 'Enter the reference number (e.g. REQ-2026-000123) and the tracking code the office gave you when your request was registered.',
+      trackTokenError: 'Enter the tracking code as the office gave it to you, without spaces.',
+      trackHowTitle: 'Where do I get my tracking code?',
+      trackHowText: 'The office gives you the reference number and the tracking code when your request is registered. You cannot search here by bill of lading or container number, to keep every client\'s data private. If you have a client account, sign in to the client page to see all your transactions and their documents without a code.',
+      trackLogin: 'Client sign-in', trackContact: 'No code? Contact us'
     }
   });
 

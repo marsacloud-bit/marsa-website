@@ -102,6 +102,15 @@
 .hm-track input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .hm-track input[aria-invalid="true"] { border-color: var(--danger); }
 .hm-track small { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 8px; }
+/* review 26 Nov: the client sign-in under the tracking box (office.html) */
+.hm-track-login { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-weight: 700; font-size: var(--fs-sm); color: var(--accent); }
+.hm-track-login .icon { width: 16px; height: 16px; }
+.hm-track-login:hover { color: var(--accent-strong); text-decoration: underline; }
+/* tracking.html: how the tracking code reaches the client, with the client sign-in */
+.track-howto { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-top: 16px; padding: 14px 18px; border: 1px solid var(--accent-line, var(--border)); background: var(--accent-soft, var(--bg)); border-radius: 16px; }
+.track-howto h3 { font-size: var(--fs-base, 1rem); margin: 0 0 4px; }
+.track-howto p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.track-howto > div:first-child { flex: 1 1 320px; }
 
 /* sample transaction card (illustration only) */
 .hm-tx { background: var(--surface); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); padding: 24px; }
