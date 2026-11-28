@@ -24,6 +24,11 @@
      returned field is shown (unknown keys under «حقول أخرى»), line items with their
      extra columns and the per-container rows; only the keys of
      app.extraction_field_keys() (MarsaOcrParse.DB_FIELD_KEYS) are saved.
+   - One reading screen (owner review 26 Nov 2026): all the shipment's files in one drop; the type «تلقائي» (default,
+     AI reading only) classifies each file, a file that is none of the known documents becomes «other» (kept with the
+     files, not compared); type / language / method are optional overrides under «خيارات متقدمة» (without the AI reading
+     the type picker opens there — the fallback). A file that could not be read stays in the list and opens manual entry
+     (engine 'manual'). The slot matching and the shipment batch upload are hidden by body.ocr-one (syncOneScreen).
    - Compare (2026-11-12): after a run, 2+ AI readings for different documents (invoice / B/L / declaration /
      packing list), or one file holding several documents (by_document), open the matching report of ocr-match.js
      (MarsaOcrMatch.compareReadings: no new AI call); «قارن هذه المستندات» re-opens it.
@@ -72,6 +77,37 @@
     qsa('[data-show-mode]').forEach(function (n) {
       n.hidden = n.getAttribute('data-show-mode') !== (ONLINE ? 'online' : 'demo');
     });
+
+    /* ---------------------------------------------------------------
+       One reading screen (owner review 26 Nov 2026): the employee drops all the shipment's files here once; each is
+       classified by the AI reading (doc type 'auto'), the main documents are read with their template, an «other
+       attachment» is kept with the files, and the comparison opens by itself (autoCompare). The earlier tools of this
+       page — the four matching slots (ocr-match.js) and the shipment batch upload (doc-batch.js) — are hidden, not
+       deleted: body.ocr-one hides them (assets/css/pages/ocr.css) unless the switch in «خيارات متقدمة» shows them again
+       (body.ocr-legacy, a per-browser choice) or a link opens one of them (body.ocr-deeplink: #new-tx, #match=,
+       #match-tx=, #batch=, #tx=). A comparison opened from here (compareReadings) still shows its report.
+       --------------------------------------------------------------- */
+    var LEGACY_PREF = 'marsa.ocr.legacyTools';
+    var DEEP_LINK_RE = /^#(new-tx$|match=|match-tx=|batch=|tx=)/i;
+    function syncOneScreen() {
+      var b = document.body, box = $('ocr-legacy-tools');
+      if (!b || !b.classList) return;
+      b.classList.add('ocr-one');
+      b.classList.toggle('ocr-legacy', !!(box && box.checked));
+      b.classList.toggle('ocr-deeplink', DEEP_LINK_RE.test(window.location.hash || ''));
+    }
+    (function () {
+      var box = $('ocr-legacy-tools');
+      if (box) {
+        try { box.checked = window.localStorage.getItem(LEGACY_PREF) === '1'; } catch (e) { box.checked = false; }
+        box.addEventListener('change', function () {
+          try { window.localStorage.setItem(LEGACY_PREF, box.checked ? '1' : '0'); } catch (e) { /* storage blocked */ }
+          syncOneScreen();
+        });
+      }
+      window.addEventListener('hashchange', syncOneScreen);
+      syncOneScreen();
+    })();
 
     /* ---------------------------------------------------------------
        Constants
@@ -396,6 +432,8 @@
           j.status === 'error' ? j.error : j.status === 'done' ? doneLabel(j) : j.statusText);
         meta.appendChild(st);
         body.appendChild(meta);
+        // one reading screen: the class each file was given (automatic with the AI reading, or the picked type)
+        if (j.status === 'done') meta.appendChild(el('span', 'badge ' + (j.docType === 'other' ? 'badge-warning' : 'badge-teal') + ' ocr-q-kind', clsLabel(j)));
         // a file being read: three dots fading in and out one after another (the one bar is the total, below the list)
         if (j.status === 'running') meta.appendChild(readingDots());
         li.appendChild(body);
@@ -411,6 +449,12 @@
             var re = iconBtn(ICON.play, 'إعادة قراءة ' + j.name); re.setAttribute('data-act', 'rerun'); re.disabled = busy;
             tools.appendChild(re);
           }
+        }
+        // a file that could not be read stays here: its data can be typed in by hand (and saved with the file)
+        if (j.status === 'error' && j.file) {
+          var mn = el('button', 'btn btn-ghost btn-sm ocr-q-manual', T('one_manual_btn')); mn.type = 'button';
+          mn.setAttribute('data-act', 'manual'); mn.disabled = busy;
+          tools.appendChild(mn);
         }
         if (j.status === 'done') {
           var vw = iconBtn(ICON.eye, 'عرض نتيجة ' + j.name); vw.setAttribute('data-act', 'view');
@@ -430,8 +474,29 @@
       $('ocr-start-count').textContent = pending ? '(' + pending + ')' : '';
       $('ocr-cancel').hidden = !running;
       $('ocr-clear').disabled = running;
+      renderClsSummary();
+    }
+    // the classes of the files read so far, in one line (e.g. «B/L 1 · invoice 2 · other attachment 1»)
+    var CLS_ORDER = ['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'operator_invoice', 'appointment',
+      'certificate_of_origin', 'other'];
+    function clsLabel(j) {
+      var t = j && j.docType ? j.docType : 'other';
+      var k = 'cls_' + t;
+      return I18N && (!I18N.has || I18N.has('ocr.' + k)) ? T(k) : docTypeLabel(t);
+    }
+    function renderClsSummary() {
+      var box = $('ocr-cls-summary');
+      if (!box) return;
+      var n = {}, total = 0;
+      jobs.forEach(function (j) { if (j.status === 'done' && !j.manual) { var t = j.docType || 'other'; n[t] = (n[t] || 0) + 1; total++; } });
+      box.hidden = total < 2;
+      if (total < 2) { box.textContent = ''; return; }
+      var parts = CLS_ORDER.concat(Object.keys(n).filter(function (t) { return CLS_ORDER.indexOf(t) === -1; }))
+        .filter(function (t) { return n[t]; }).map(function (t) { return clsLabel({ docType: t }) + ' ' + n[t]; });
+      box.textContent = T('one_cls_summary', { list: parts.join(' · ') });
     }
     function doneLabel(j) {
+      if (j.manual) return T('one_manual_label');
       var s = 'تمت القراءة';
       if (j.confidence != null) s += ' — الدقة ' + Math.round(j.confidence) + '%';
       if (j.qr) s += ' — رمز QR ✓';
@@ -455,6 +520,8 @@
         renderQueue(); runQueue();
       } else if (act === 'view') {
         showResult(j.id, true);
+      } else if (act === 'manual') {
+        openManual(j, false);
       } else if (act === 'remove') {
         if (j.status === 'running') return;
         if (j.thumbUrl && /^blob:/.test(j.thumbUrl)) { try { URL.revokeObjectURL(j.thumbUrl); } catch (er) { /* noop */ } }
@@ -922,6 +989,9 @@
       var docs = Array.isArray(res.detected_documents) ? res.detected_documents : [];
       // a reused stored reading keeps the saved row's type (kind = row.doc_type, maybe corrected by the reviewer)
       if (!res.reused && known(det) && det !== j.docType && docs.indexOf(res.doc_type) === -1) j.docType = det;
+      // one reading screen (owner review 26 Nov 2026): a file sent as «تلقائي» that is none of the known documents is an
+      // «other attachment» (kept with the files, not compared)
+      if (j.docType === 'auto') j.docType = 'other';
       // a reused stored reading opens with its reviewed values (the same as reopening it from the history), so a save
       // never puts the machine values back over the reviewer's corrections
       var sr = res.savedRow;
@@ -940,7 +1010,7 @@
       j.ai = { usageId: res.usage_id, model: res.model || ENGINE_AI, quick: quick,
         warnings: (res.warnings || []).filter(function (w) { return !(w && w.source === 'server' && w.code === 'quick_reading'); }).slice(0, 60),
         costUsd: res.usage && res.usage.cost_usd != null ? Number(res.usage.cost_usd) : null,
-        typeFrom: j.docType !== before ? before : null, reused: !!res.reused,
+        typeFrom: j.docType !== before && before !== 'auto' ? before : null, reused: !!res.reused,
         detail: res.ai_detail && typeof res.ai_detail === 'object' && !res.reused ? res.ai_detail : null };
       if (res.savedRow) j.saved = { id: res.savedRow.id, where: 'server', row: res.savedRow };
       // ai-doc-v3: a file holding several documents also answers each document's own values (by_document; never on a
@@ -971,8 +1041,35 @@
       if (note) note.hidden = !(show && $('ocr-engine-ai') && $('ocr-engine-ai').checked);
       var qw = $('ocr-quick-wrap');
       if (qw) qw.hidden = !(show && $('ocr-engine-ai') && $('ocr-engine-ai').checked);
+      var aiOn = !!(show && $('ocr-engine-ai') && $('ocr-engine-ai').checked);
+      var brief = $('ocr-ai-brief');
+      if (brief) brief.hidden = !aiOn;
+      syncAutoType(aiOn);
       showAiRemaining();
     }
+    // one reading screen (owner review 26 Nov 2026): the type «تلقائي» (doc type 'auto') needs the AI reading, which
+    // classifies each file by its content. Without it (the browser reading only) the option is disabled, the last specific
+    // type the user picked (else the commercial invoice) is used, and «خيارات متقدمة» opens on the type picker (the
+    // fallback; the type can still be changed per file on its result). With the AI back, the type returns to «تلقائي»
+    // unless the user picked one, and the box closes again if it was opened here.
+    var userType = '', advOpenedHere = false;
+    function syncAutoType(aiOn) {
+      var sel = $('ocr-doc-type'), adv = $('ocr-advanced'), off = $('ocr-auto-off');
+      var autoOpt = sel && sel.querySelector ? sel.querySelector('option[value="auto"]') : null;
+      if (!autoOpt) return;
+      autoOpt.disabled = !aiOn;
+      if (!aiOn && sel.value === 'auto') sel.value = userType && userType !== 'auto' ? userType : 'commercial_invoice';
+      else if (aiOn && (!userType || userType === 'auto')) sel.value = 'auto';
+      if (off) off.hidden = aiOn;
+      if (adv) {
+        if (!aiOn && !adv.open) { adv.open = true; advOpenedHere = true; }
+        else if (aiOn && advOpenedHere) { adv.open = false; advOpenedHere = false; }
+      }
+    }
+    (function () {
+      var sel = $('ocr-doc-type');
+      if (sel && sel.addEventListener) sel.addEventListener('change', function () { userType = sel.value; });
+    })();
     (function () {
       var c = $('ocr-quick');
       if (!c) return;
@@ -1034,7 +1131,7 @@
         j.status = 'running'; j.error = ''; j.qr = null; j.qrOther = false; j.processedThumb = false;
         j.saved = null;     // a re-read is a new extraction (new machine output)
         j.docType = $('ocr-doc-type').value; j.langs = $('ocr-langs').value;
-        j.mode = mode; j.ai = null;
+        j.mode = mode; j.ai = null; j.manual = false;
         // quick reading: the switch (default ON), unless «اقرأ المستند كاملًا» asked for this file in full
         j.readingMode = mode === 'ai' && !j.forceFull && quickOn() ? 'quick' : 'full';
         active.push(j);
@@ -1066,6 +1163,12 @@
         cancelRequested = false; cancelGate = null;
         renderQueue();
         if (firstDone) showResult(firstDone.id, true);
+        // nothing of this run could be read (every engine / provider failed): the files stay in the list and manual entry
+        // opens for the first failed one (CLAUDE.md: files are never lost; manual entry with a clear message)
+        else if (!stopped && typeof openManual === 'function') {
+          var failed = todo.filter(function (x) { return x.status === 'error' && x.file; })[0];
+          if (failed) openManual(failed, true);
+        }
         // 2+ AI readings of this run for different documents (or one combined file): the matching report, no new AI call
         if (!stopped && typeof autoCompare === 'function') autoCompare(todo);
       }
@@ -1088,6 +1191,25 @@
     var typeSel = $('ocr-result-type');
     DOC_TYPES.forEach(function (t) { var o = el('option', null, t[1]); o.value = t[0]; typeSel.appendChild(o); });
 
+    // manual entry for a file that could not be read (owner review 26 Nov 2026; CLAUDE.md «لا تُفقد الملفات أبدًا»): the
+    // file stays in the list, the result form opens empty for its type (the picked one, else «other» — changeable on the
+    // result), and it is saved like any reading with engine 'manual' (no AI usage) and the original file attachable.
+    function openManual(j, auto) {
+      if (!j || !j.file || running || j.status === 'running') return;
+      var go = function () {
+        var t = $('ocr-doc-type') ? $('ocr-doc-type').value : '';
+        j.status = 'done'; j.progress = 100; j.manual = true; j.mode = 'manual'; j.ai = null; j.aiRes = null; j.byDocument = null;
+        j.readError = j.error || ''; j.error = '';
+        j.fields = {}; j.items = []; j.machineItems = []; j.containers = []; j.extracted = {}; j.text = ''; j.confidence = null;
+        j.engine = 'manual'; j.langs = j.langs || 'ara+eng'; j.pages = null; j.saved = null;
+        j.docType = t && t !== 'auto' ? t : 'other';
+        renderQueue();
+        showResult(j.id, true);
+        toast(T(auto ? 'one_manual_auto' : 'one_manual_opened'), auto ? 'warning' : 'info');
+      };
+      if (j.sha256) { go(); return; }
+      sha256(j.file).then(function (h) { j.sha256 = h; go(); }, function () { go(); });
+    }
     function showResult(id, focus) {
       var j = job(id);
       if (!j || j.status !== 'done') return;
@@ -1258,10 +1380,11 @@
         box.appendChild(badge('badge-teal', T('ai_badge')));
         if (j.confidence != null) box.appendChild(badge(j.confidence < LOW_CONF ? 'badge-warning' : 'badge-success', T('ai_conf', { n: Math.round(j.confidence) })));
         if (j.ai && j.ai.costUsd != null && !j.ai.reused) box.appendChild(badge('badge-blue', T('ai_cost', { usd: j.ai.costUsd.toFixed(4) })));
-      } else if (j.confidence != null) box.appendChild(badge(j.confidence < LOW_CONF ? 'badge-warning' : 'badge-success', 'متوسط دقة القراءة: ' + Math.round(j.confidence) + '%'));
+      } else if (j.manual) box.appendChild(badge('badge-warning', T('one_manual_badge')));
+      else if (j.confidence != null) box.appendChild(badge(j.confidence < LOW_CONF ? 'badge-warning' : 'badge-success', 'متوسط دقة القراءة: ' + Math.round(j.confidence) + '%'));
       else box.appendChild(badge('badge-success', 'نص PDF أصلي (دون تعرّف ضوئي)'));
       if (j.pages) box.appendChild(badge('badge-blue', 'الصفحات: ' + j.pages + (j.truncated ? ' (أول ' + MAX_PAGES + ' من ' + j.pageCount + ')' : '')));
-      if (j.langs && !isAiJob(j)) box.appendChild(badge('badge-blue', 'اللغة: ' + (LANG_LABEL[j.langs] || j.langs)));
+      if (j.langs && !isAiJob(j) && !j.manual) box.appendChild(badge('badge-blue', 'اللغة: ' + (LANG_LABEL[j.langs] || j.langs)));
       if (j.qr) box.appendChild(badge('badge-teal', 'رمز QR للفاتورة الإلكترونية ✓'));
       else if (j.qrOther) box.appendChild(badge('badge-warning', 'رمز QR غير مطابق لصيغة الفاتورة الإلكترونية'));
       if (j.saved) box.appendChild(badge('badge-success', j.saved.where === 'server' ? 'محفوظ على الخادم' : 'محفوظ على هذا الجهاز'));
@@ -1279,6 +1402,9 @@
       }
       // the AI found another kind of document than the one picked: the type (and the sections) follow it
       if (j.ai && j.ai.typeFrom && j.ai.typeFrom !== j.docType) box.appendChild(badge('badge-warning', T('ai_type_set', { from: docTypeLabel(j.ai.typeFrom), to: docTypeLabel(j.docType) })));
+      // one reading screen: a file classified «other attachment» is kept with the files, not compared
+      var an = $('ocr-attach-note');
+      if (an) an.hidden = !(j.docType === 'other' && !j.manual);
       // the weak-reading alert (fields v2) says more and replaces this one
       $('ocr-low-conf').hidden = !(j.confidence != null && j.confidence < LOW_CONF) || !!(fxWeak && !fxWeak.hidden && !isAiJob(j));
     }

@@ -709,12 +709,15 @@
       render(patch);
       $('ocr-match-result').hidden = false;
       section.hidden = false;
+      // one reading screen (ocr.js / ocr.css): with a report on screen the section shows it even while its slots are hidden
+      if (section.classList) section.classList.add('has-result');
       if (focus) revealReport();   // the errors summary (or the report) is scrolled to and focused
       scheduleAutoSave();
     }
     function clearResult() {
       S.result = null; S.reviewed = {}; S.approved = false; S.saved.match = null; S.idem = null;
       $('ocr-match-result').hidden = true;
+      if (section.classList) section.classList.remove('has-result');
       setSaveMsg('', '');
     }
     function cols() { return SLOTS.filter(function (k) { return S.result && S.result.documents.indexOf(k) !== -1; }); }

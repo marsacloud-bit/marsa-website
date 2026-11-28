@@ -146,7 +146,7 @@
           <ol class="ocr-how" aria-label="كيف تعمل">
             <li>
               <span class="icon-box icon-box-sm icon-box-soft"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></span>
-              <div><strong>1. صوّر أو ارفع المستند</strong><span>صورة JPG أو PNG أو WEBP، أو ملف PDF ممسوح ضوئيًا (حتى 20 صفحة).</span></div>
+              <div><strong data-i18n="ocr.one_how1">1. أفلت كل ملفات الشحنة</strong><span data-i18n="ocr.one_how1_sub">صور JPG أو PNG أو WEBP، أو ملفات PDF (حتى 20 صفحة). يُصنَّف كل ملف تلقائيًا.</span></div>
             </li>
             <li>
               <span class="icon-box icon-box-sm icon-box-soft"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m15 17 2 2 4-4"/></svg></span>
@@ -158,20 +158,50 @@
             </li>
           </ol>
 
-          <!-- ===== Step 1: settings ===== -->
+          <!-- ===== Step 1: the shipment files (one drop for all of them) ===== -->
           <div class="ocr-block">
             <div class="ocr-block-head">
               <span class="ocr-num" aria-hidden="true">1</span>
               <div>
-                <h2>نوع المستند وإعدادات القراءة</h2>
-                <p>نوع المستند يساعدنا على فهم الحقول (مثل الشاحن والمرسل إليه في البوليصة).</p>
+                <h2 data-i18n="ocr.one_files_title">ملفات الشحنة</h2>
+                <p data-i18n="ocr.one_files_lead">أفلت كل ملفات الشحنة مرة واحدة. يُصنَّف كل ملف تلقائيًا (بوليصة، فاتورة، بيان تعبئة، بيان جمركي، فاتورة سداد، تذكرة موعد، مرفق آخر)، وتُقرأ المستندات الأساسية بقالب نوعها، وتُحفظ المرفقات الأخرى مع الملفات، ثم تُقارن المستندات تلقائيًا.</p>
               </div>
             </div>
+            <div class="dropzone ocr-dropzone" id="ocr-dropzone">
+              <input type="file" id="ocr-file" multiple accept=".jpg,.jpeg,.png,.webp,.bmp,.gif,.heic,.heif,.pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" aria-describedby="ocr-drop-sub">
+              <span class="icon-box icon-box-lg icon-box-soft"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
+              <label class="dropzone-title" for="ocr-file" data-i18n="ocr.one_drop">اسحب كل ملفات الشحنة وأفلتها هنا، أو اضغط لاختيارها</label>
+              <p class="dropzone-sub" id="ocr-drop-sub">الصيغ: <span dir="ltr">.jpg</span> و <span dir="ltr">.png</span> و <span dir="ltr">.webp</span> و <span dir="ltr">.pdf</span> (و <span dir="ltr">.heic</span> إن كان متصفحك يدعمها) — حتى 25 ميغابايت للملف.</p>
+            </div>
+            <div class="ocr-camera-row">
+              <button type="button" class="btn btn-secondary" id="ocr-camera-btn">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
+                التقاط صورة بالكاميرا
+              </button>
+              <input type="file" id="ocr-camera" accept="image/*" capture="environment" class="ocr-hidden-input" tabindex="-1" aria-hidden="true">
+              <span class="text-xs text-muted">على الجوال تُفتح الكاميرا الخلفية مباشرة. صوّر المستند كاملًا في إضاءة جيدة ومن الأعلى.</span>
+            </div>
+            <!-- AI reading on (the default when available): the short notice stays visible; the full one is under «خيارات متقدمة» -->
+            <p class="alert alert-warning mt-2 ocr-ai-brief" id="ocr-ai-brief" role="note" hidden><span data-i18n="ocr.one_ai_brief">تُقرأ الملفات بالذكاء الاصطناعي: تُرسل إلى خادم <span data-brand>Blue Sea</span> ثم إلى مزوّد القراءة. التفاصيل وطريقة القراءة الأخرى في «خيارات متقدمة».</span></p>
+            <p class="demo-note mt-2">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <span>الملفات تُعالج داخل متصفحك ولا تُرسل لأي خادم أثناء القراءة (إلا إذا اخترت «القراءة بالذكاء الاصطناعي»)؛ يتم تنزيل ملفات اللغة فقط (من jsDelivr وcdnjs عند أول استخدام). <span data-show-mode="online" hidden>لا يُرفع شيء إلى خادم <span data-brand>Blue Sea</span> إلا عند ضغطك «حفظ» بحساب موظف.</span></span>
+            </p>
+
+          <!-- ===== Advanced options (owner review 26 Nov 2026: one reading screen) =====
+               type / language / method are optional overrides, not required choices. The default type «تلقائي» lets the
+               AI reading classify each file (doc type 'auto'); without the AI reading (browser reading only) ocr.js opens
+               this box and asks for the type (the fallback picker), which can also be changed per file after the reading. -->
+          <details class="ocr-advanced" id="ocr-advanced">
+            <summary class="ocr-advanced-sum"><span data-i18n="ocr.one_adv">خيارات متقدمة</span> <span class="text-xs text-muted" data-i18n="ocr.one_adv_hint">نوع المستند واللغة وطريقة القراءة — اختيارية</span></summary>
+            <div class="ocr-advanced-body">
+            <p class="form-hint ocr-auto-off" id="ocr-auto-off" role="note" data-i18n="ocr.one_auto_off" hidden>التصنيف الآلي يعمل مع القراءة بالذكاء الاصطناعي فقط. اختر نوع المستند هنا، ويمكنك تغييره لكل ملف بعد القراءة.</p>
             <div class="form">
               <div class="form-row">
                 <div class="form-group">
                   <label class="form-label" for="ocr-doc-type">نوع المستند</label>
-                  <select class="form-control" id="ocr-doc-type">
+                  <select class="form-control" id="ocr-doc-type" aria-describedby="ocr-doc-type-hint">
+                    <option value="auto" selected data-i18n="ocr.one_type_auto">تلقائي — يُصنَّف كل ملف حسب محتواه</option>
                     <option value="commercial_invoice">فاتورة تجارية</option>
                     <option value="operator_invoice">فاتورة مشغل / مورد</option>
                     <option value="bill_of_lading">بوليصة شحن</option>
@@ -180,6 +210,7 @@
                     <option value="certificate_of_origin">شهادة منشأ</option>
                     <option value="other">أخرى</option>
                   </select>
+                  <span class="form-hint" id="ocr-doc-type-hint" data-i18n="ocr.one_type_hint">اختر نوعًا محددًا فقط إن أردت فرضه على كل الملفات.</span>
                 </div>
                 <div class="form-group">
                   <label class="form-label" for="ocr-langs">لغة المستند</label>
@@ -213,37 +244,13 @@
                 <label class="check"><input type="checkbox" id="ocr-qr" checked> البحث عن رمز QR للفاتورة الإلكترونية (هيئة الزكاة والضريبة والجمارك)</label>
               </fieldset>
             </div>
-          </div>
-
-          <!-- ===== Step 2: files ===== -->
-          <div class="ocr-block">
-            <div class="ocr-block-head">
-              <span class="ocr-num" aria-hidden="true">2</span>
-              <div>
-                <h2>المستندات</h2>
-                <p>يمكنك إضافة عدة ملفات وقراءتها بالترتيب. استخدم أزرار التدوير إن كانت الصورة مائلة أو مقلوبة.</p>
-              </div>
+              <!-- the earlier tools (slot matching, shipment batch) are hidden, not deleted: this switch shows them again -->
+              <label class="check ocr-legacy-toggle"><input type="checkbox" id="ocr-legacy-tools"> <span data-i18n="ocr.one_legacy">إظهار الأدوات السابقة: المطابقة بالخانات وحزمة مستندات الشحنة</span></label>
             </div>
-            <div class="dropzone ocr-dropzone" id="ocr-dropzone">
-              <input type="file" id="ocr-file" multiple accept=".jpg,.jpeg,.png,.webp,.bmp,.gif,.heic,.heif,.pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" aria-describedby="ocr-drop-sub">
-              <span class="icon-box icon-box-lg icon-box-soft"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
-              <label class="dropzone-title" for="ocr-file">اسحب المستندات وأفلتها هنا، أو اضغط لاختيارها</label>
-              <p class="dropzone-sub" id="ocr-drop-sub">الصيغ: <span dir="ltr">.jpg</span> و <span dir="ltr">.png</span> و <span dir="ltr">.webp</span> و <span dir="ltr">.pdf</span> (و <span dir="ltr">.heic</span> إن كان متصفحك يدعمها) — حتى 25 ميغابايت للملف.</p>
-            </div>
-            <div class="ocr-camera-row">
-              <button type="button" class="btn btn-secondary" id="ocr-camera-btn">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
-                التقاط صورة بالكاميرا
-              </button>
-              <input type="file" id="ocr-camera" accept="image/*" capture="environment" class="ocr-hidden-input" tabindex="-1" aria-hidden="true">
-              <span class="text-xs text-muted">على الجوال تُفتح الكاميرا الخلفية مباشرة. صوّر المستند كاملًا في إضاءة جيدة ومن الأعلى.</span>
-            </div>
-            <p class="demo-note mt-2">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-              <span>الملفات تُعالج داخل متصفحك ولا تُرسل لأي خادم أثناء القراءة (إلا إذا اخترت «القراءة بالذكاء الاصطناعي»)؛ يتم تنزيل ملفات اللغة فقط (من jsDelivr وcdnjs عند أول استخدام). <span data-show-mode="online" hidden>لا يُرفع شيء إلى خادم <span data-brand>Blue Sea</span> إلا عند ضغطك «حفظ» بحساب موظف.</span></span>
-            </p>
+          </details>
 
             <ul class="file-list ocr-queue" id="ocr-queue" aria-label="المستندات المضافة"></ul>
+            <p class="ocr-cls-summary" id="ocr-cls-summary" role="status" aria-live="polite" hidden></p>
 
             <div class="ocr-progress" id="ocr-progress" hidden>
               <div class="progress-meta"><span id="ocr-progress-label">جارٍ التحضير…</span><span class="num" id="ocr-progress-pct">0%</span></div>
@@ -267,7 +274,7 @@
           <!-- ===== Step 3: result ===== -->
           <div class="ocr-block" id="ocr-result-block" hidden>
             <div class="ocr-block-head">
-              <span class="ocr-num" aria-hidden="true">3</span>
+              <span class="ocr-num" aria-hidden="true">2</span>
               <div>
                 <h2 id="ocr-result-title" tabindex="-1">النتيجة</h2>
                 <p>عدّل أي قيمة غير صحيحة؛ الحقول المعلّمة «من رمز QR» مأخوذة من رمز الفاتورة الإلكترونية وهي الأدق.</p>
@@ -286,6 +293,9 @@
               </div>
             </div>
 
+            <div class="alert alert-info mb-2" id="ocr-attach-note" role="note" hidden>
+              <span data-i18n="ocr.one_attach_note">صُنِّف هذا الملف «مرفقًا آخر»: يُحفظ مع ملفات الشحنة ولا تُعتمد بياناته ولا يدخل في المقارنة. إن كان التصنيف خطأً فاختر نوعه الصحيح من «نوع المستند» ثم أعد قراءته.</span>
+            </div>
             <div class="alert alert-warning mb-2" id="ocr-low-conf" role="note" hidden>
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/></svg>
               <span>دقة القراءة منخفضة لهذا المستند. راجع النص والحقول بعناية، أو أعد التصوير بإضاءة أفضل ودقة أعلى، أو جرّب خيار «أبيض وأسود».</span>

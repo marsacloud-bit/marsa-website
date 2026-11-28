@@ -845,3 +845,31 @@ button.ocr-mx-recent-open { background: none; border: 0; padding: 0; font: inher
 @keyframes marsa-remind-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(232, 185, 0, 0); background: #FEF6D8; } 50% { box-shadow: 0 0 0 5px rgba(232, 185, 0, .28); background: #FDEDB0; } }
 @keyframes marsa-remind-blink { 0% { opacity: 1; } 100% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .ocr-nt-remind, .ocr-nt-remind .ocr-nt-mark { animation: none; } }
+
+/* ==========================================================================
+   One reading screen (owner review 26 Nov 2026)
+   body.ocr-one (set by ocr.js) hides the earlier tools of this page — the four matching slots and the shipment batch
+   upload — unless the «خيارات متقدمة» switch shows them again (body.ocr-legacy) or a link opens one of them
+   (body.ocr-deeplink: #new-tx, #match=, #match-tx=, #batch=, #tx=). Hidden, not deleted: the code and markup stay.
+   A comparison opened from the single reader (#ocr-match-section.has-result) still shows its report.
+   ========================================================================== */
+.ocr-advanced { margin-block: 16px; border: 1px solid var(--border); border-radius: 12px; padding: 0 16px; background: var(--surface, transparent); }
+.ocr-advanced-sum { padding: 12px 0; font-weight: 600; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.ocr-advanced[open] .ocr-advanced-sum { border-block-end: 1px solid var(--border); margin-block-end: 12px; }
+.ocr-advanced-body { padding-block-end: 12px; }
+.ocr-auto-off { margin: 0 0 12px; }
+.ocr-legacy-toggle { margin-block-start: 12px; }
+.ocr-ai-brief { font-size: var(--fs-sm); }
+.ocr-q-kind { font-size: var(--fs-xs); }
+.ocr-q-manual { white-space: nowrap; }
+.ocr-cls-summary { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--muted); }
+
+body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #docb-root,
+body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) .docb-card > .ocr-block-head p,
+body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section:not(.has-result) #ocr-match-card > :not(.ocr-match-recent-block),
+body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section #ocr-match-card > .ocr-block-head p,
+body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section #ocr-match-note,
+body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section .ocr-match-quick,
+body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section #ocr-match-slots,
+body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section #ocr-match-slots ~ p.text-sm,
+body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section #ocr-match-card > .ocr-actions { display: none !important; }
