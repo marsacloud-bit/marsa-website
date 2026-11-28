@@ -75,7 +75,7 @@
       col_after: 'بعد', col_page: 'الصفحة', col_code: 'الرمز', col_message: 'الرسالة', col_ua: 'المتصفح',
       f_status: 'الحالة', f_slug: 'المعرّف المختصر', f_ref_prefix: 'بادئة المراجع', f_environment: 'البيئة',
       f_name_ar: 'الاسم بالعربية', f_name_en: 'الاسم بالإنجليزية', f_default_locale: 'اللغة الافتراضية',
-      f_brand_color: 'لون الهوية', f_brand_color_hint: 'بصيغة ‎#rrggbb‎ مثل ‎#0B3A6E‎.',
+      f_brand_color: 'لون الهوية', f_brand_color_hint: 'بصيغة ‎#rrggbb‎ مثل ‎#2F6F6A‎.',
       f_contact_phone: 'هاتف التواصل', f_contact_email: 'بريد التواصل', f_address_ar: 'العنوان بالعربية', f_address_en: 'العنوان بالإنجليزية',
       okey_not_ready: 'هذه الميزة تحتاج تحديث قاعدة البيانات أولًا (يطبّقه المطوّر).',
       okey_title: 'مفتاح الذكاء الاصطناعي الخاص بالمكتب', okey_sub: 'اختياري: إن كان للمكتب مفتاح خاص به لمزوّد قراءة، تُقرأ مستنداته بمفتاحه أولًا، وإلا بمفاتيح المنصة. يُحفظ المفتاح مشفّرًا ولا يُعرض بعد الحفظ لأحد، حتى لمدير المكتب.',
@@ -169,6 +169,7 @@
       // audit
       audit_sub: 'سجل لكل إضافة وتعديل وحذف على بيانات المؤسسة، مع القيم قبل وبعد. للقراءة فقط.',
       audit_count: 'عدد السجلات المعروضة: {n}', audit_detail_title: 'تفاصيل سجل التدقيق', audit_no_fields: 'لا توجد حقول.',
+      col_area: 'القسم', audit_show_system: 'إظهار حركات النظام', audit_system_hidden: 'أُخفيت {n} من حركات النظام الآلية.', audit_other_fields: 'تفاصيل أخرى ({n})', who_staff: 'موظف',
       act_insert: 'إضافة', act_update: 'تعديل', act_delete: 'حذف',
       err_actor: 'المنفّذ يجب أن يكون معرّف مستخدم (UUID).',
       // client errors
@@ -376,7 +377,7 @@
       col_after: 'After', col_page: 'Page', col_code: 'Code', col_message: 'Message', col_ua: 'Browser',
       f_status: 'Status', f_slug: 'Slug', f_ref_prefix: 'Reference prefix', f_environment: 'Environment',
       f_name_ar: 'Arabic name', f_name_en: 'English name', f_default_locale: 'Default language',
-      f_brand_color: 'Brand color', f_brand_color_hint: 'Format #rrggbb, e.g. #0B3A6E.',
+      f_brand_color: 'Brand color', f_brand_color_hint: 'Format #rrggbb, e.g. #2F6F6A.',
       f_contact_phone: 'Contact phone', f_contact_email: 'Contact e-mail', f_address_ar: 'Arabic address', f_address_en: 'English address',
       okey_not_ready: 'This feature needs a database update first (applied by the developer).',
       okey_title: 'The office\'s own AI key', okey_sub: 'Optional: when the office has its own key for a reading provider, its documents are read with that key first, otherwise with the platform keys. The key is stored encrypted and never shown again after saving, not even to the office admin.',
@@ -465,6 +466,7 @@
       member_forbidden: 'Not allowed: you cannot deactivate yourself or the last active organization admin, or the membership is outside your scope.',
       audit_sub: 'Every insert, update and delete on organization data, with before and after values. Read only.',
       audit_count: 'Rows shown: {n}', audit_detail_title: 'Audit entry details', audit_no_fields: 'No fields.',
+      col_area: 'Area', audit_show_system: 'Show system movements', audit_system_hidden: '{n} automatic system movements hidden.', audit_other_fields: 'Other details ({n})', who_staff: 'Staff member',
       act_insert: 'Insert', act_update: 'Update', act_delete: 'Delete',
       err_actor: 'Actor must be a user id (UUID).',
       errors_sub: 'Latest front-end errors reported by users\' browsers (personal data scrubbed). Helps spot breakages early.',

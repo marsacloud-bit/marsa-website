@@ -325,14 +325,14 @@
   // simple illustrated people (fake): skin, clothes and a head style each
   var PEOPLE = {
     client: { name: 'pClient', role: 'pClientR', skin: '#D9A77E', body: '#F4F1EA', head: 'ghutra' },
-    noura:  { name: 'pNoura', role: 'pNouraR', skin: '#E8B48F', body: '#5B4BA8', head: 'hijab', hijab: '#3A3344' },
+    noura:  { name: 'pNoura', role: 'pNouraR', skin: '#E8B48F', body: '#2F6F6A', head: 'hijab', hijab: '#3A3344' },
     ahmed:  { name: 'pAhmed', role: 'pAhmedR', skin: '#C98E66', body: '#2F6B5E', head: 'short', hair: '#2B2420' },
     khaled: { name: 'pKhaled', role: 'pKhaledR', skin: '#B97D57', body: '#D9822B', head: 'cap', cap: '#26212F' },
     reem:   { name: 'pReem', role: 'pReemR', skin: '#F0C3A0', body: '#8F7EDB', head: 'hijab', hijab: '#B4436C' }
   };
   function personSvg(key) {
     var p = PEOPLE[key], h = '';
-    h += '<rect width="64" height="64" fill="#EFECF8"/>';
+    h += '<rect width="64" height="64" fill="#EAF1F0"/>';
     h += '<path d="M10 64c2-13 11-20 22-20s20 7 22 20z" fill="' + p.body + '"/>';
     if (p.head === 'hijab') h += '<path d="M15 50c-1-16 6-30 17-30s18 14 17 30c-6 4-28 4-34 0z" fill="' + p.hijab + '"/>';
     if (p.head === 'ghutra') h += '<path d="M14 52c0-18 7-31 18-31s18 13 18 31l-6-2c0-10-5-18-12-18s-12 8-12 18z" fill="#fff" stroke="#E2DED6" stroke-width="1"/>';
@@ -367,8 +367,8 @@
     tr.textContent = '';
     tr.appendChild(el('span', { class: 'h-track-fill', 'data-h-fill': '' }));
     var truck = el('span', { class: 'h-truck', 'data-h-truck': '' });
-    truck.appendChild(svg('<rect x="2" y="6" width="24" height="15" rx="2" fill="#5B4BA8"/><path d="M26 10h7l5 5v6H26z" fill="#4A3C91"/><rect x="29" y="12" width="5" height="4" rx="1" fill="#EFECF8"/>'
-      + '<circle cx="10" cy="23" r="3.5" fill="#26212F"/><circle cx="32" cy="23" r="3.5" fill="#26212F"/><path d="M6 10h16M6 14h16" stroke="#EFECF8" stroke-width="1.2"/>', '0 0 44 28'));
+    truck.appendChild(svg('<rect x="2" y="6" width="24" height="15" rx="2" fill="#2F6F6A"/><path d="M26 10h7l5 5v6H26z" fill="#275B57"/><rect x="29" y="12" width="5" height="4" rx="1" fill="#EAF1F0"/>'
+      + '<circle cx="10" cy="23" r="3.5" fill="#26212F"/><circle cx="32" cy="23" r="3.5" fill="#26212F"/><path d="M6 10h16M6 14h16" stroke="#EAF1F0" stroke-width="1.2"/>', '0 0 44 28'));
     tr.appendChild(truck);
     STAGES.forEach(function (s, i) {
       var dot = el('span', { class: 'h-node-dot' });

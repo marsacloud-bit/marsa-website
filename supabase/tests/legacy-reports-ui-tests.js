@@ -1225,6 +1225,37 @@ function rtApi(calls, rows) {
     if (visible) { byText(h2, /عرض السجل/).click(); await settle(10); }
     check('the tx section: hidden for a clerk; for a supervisor a button loads auditTrail({transaction_id}) and shows the entries', () =>
       (visible && calls[calls.length - 1].transaction_id === TX1 && h2.querySelectorAll('.lrpt-audit-item').length === 1) || J([visible, calls]));
+
+    // owner review 26 Nov: staff changes only by default; system movements behind «إظهار حركات النظام» (off)
+    const SYS = { id: 8, at: '2026-11-10T22:00:00Z', table_name: 'billing_intents', action: 'UPDATE', actor: null, actor_role: 'service_role', label: 'billing.update',
+      changes: [{ field: 'sync_state', from: 'pending', to: 'synced' }] };
+    const STAFF = Object.assign({}, AITEM, { id: 9, actor: '1a000000-0000-4000-8000-0000000000aa', actor_role: 'authenticated',
+      changes: AITEM.changes.concat([{ field: 'some_internal_column', from: 'a', to: 'b' }]) });
+    const A2 = { auditTrail: () => ok({ items: [STAFF, SYS], next_before_id: null }) };
+    const root3 = ctx.document.createElement('div'); ctx.document.body.appendChild(root3);
+    ctx.w.MarsaOps.views.changes._reset();
+    await ctx.w.MarsaOps.views.changes.render(root3, mkApi(ctx, A2, ['admin'])); await settle(10);
+    const tg = root3.querySelector('.lrpt-sys-toggle');
+    check('#changes: a system movement (service role, no person) is hidden by default; the switch is off; the count says how many are hidden', () =>
+      (tg && tg.checked === false && root3.querySelectorAll('.lrpt-audit-item').length === 1 && /أُخفيت 1 من حركات النظام/.test(root3.textContent)
+        && /إظهار حركات النظام/.test(root3.textContent)) || textOf(root3).slice(0, 400));
+    check('#changes: no technical text for staff — no service_role / authenticated, no raw table or field names, no row ids; an unnamed field is only counted', () => {
+      const s = root3.textContent;
+      return (!/service_role|authenticated|billing_intents|some_internal_column|1a000000-/.test(s) && /سارة/.test(s) && /تفاصيل أخرى تغيّرت \(1\)/.test(s)) || s.slice(0, 400);
+    });
+    if (tg) { tg.checked = true; tg.dispatch('change'); }   // a user tick
+    check('#changes: ticking «إظهار حركات النظام» shows the system movement as «النظام», still without the database role', () =>
+      (root3.querySelectorAll('.lrpt-audit-item').length === 2 && /النظام/.test(root3.textContent) && !/service_role/.test(root3.textContent)) || textOf(root3).slice(0, 400));
+    check('the record-id filter is a developer tool (hidden without ?debug=1); the area filter lists Arabic names', () => {
+      const row = root3.querySelector('input[name="row_id"]'), sel = root3.querySelector('select[name="table_name"]');
+      const opts = sel ? [...sel.querySelectorAll('option')].map(o => o.textContent) : [];
+      return (row && row.hidden === true && opts.indexOf('الفوترة') !== -1 && !opts.some(o => /_/.test(o))) || J({ hidden: row && row.hidden, opts });
+    });
+    check('MarsaAuditDiff.isSystem: service role / no person → system; a signed-in person → staff', () => {
+      const AD2 = ctx.w.MarsaAuditDiff;
+      return (AD2.isSystem(SYS) && AD2.isSystem({ actor: null }) && !AD2.isSystem(STAFF) && !AD2.isSystem({ actor_name: 'سارة' })) || 'isSystem';
+    });
+    ctx.w.MarsaOps.views.changes._reset();
   }
 
   /* ================================================================ app-shell progress / tech errors */

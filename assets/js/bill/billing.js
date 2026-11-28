@@ -89,7 +89,7 @@
       return String(code);
     }
     var TONES = {
-      daftra_mode: { mock: 'warning', live_pending: 'neutral' },
+      daftra_mode: { mock: 'warning', live_pending: 'neutral', live: 'success' },
       daftra_conn_status: { not_connected: 'neutral', connected: 'success', error: 'danger', disabled: 'neutral' },
       daftra_link_status: { pending: 'warning', linked: 'success', drift: 'warning', needs_review: 'danger', error: 'danger', unlinked: 'neutral' },
       daftra_item_status: { pending: 'warning', linked: 'success', needs_review: 'danger', error: 'danger', retired: 'neutral' },
@@ -200,7 +200,7 @@
           el('div', { class: 'bill-attempt-head' }, [
             el('strong', { text: t('attempt_n', { n: a.attempt_no != null ? a.attempt_no : '?' }) }), ' ',
             a.outcome ? pill('bill_attempt_outcome', a.outcome, api) : U.pill('info', t('attempt_open')), ' ',
-            el('span', { class: 'text-xs text-muted', text: [a.adapter_mode ? lab('daftra_mode', a.adapter_mode) : null, a.worker, when(a.started_at) + (a.finished_at ? ' → ' + when(a.finished_at) : '')].filter(Boolean).join(' · ') })
+            el('span', { class: 'text-xs text-muted', text: [a.adapter_mode ? lab('daftra_mode', a.adapter_mode) : null, /(?:^|[?&])debug=1(?:&|$)/.test(String(window.location && window.location.search || '')) ? a.worker : null, when(a.started_at) + (a.finished_at ? ' → ' + when(a.finished_at) : '')].filter(Boolean).join(' · ') })
           ]),
           a.error ? el('p', { class: 'form-error bill-attempt-err' }, [t('attempt_error') + ': ', ref([a.error.kind, a.error.code].filter(Boolean).join(' / ')), errText(a.error) ? ' ' + errText(a.error) : '']) : null,
           calls.length ? el('div', { class: 'bill-calls' }, calls.map(function (c) {

@@ -4,7 +4,7 @@
    no navy / blue (owner rule). Logical properties only, so RTL (Arabic) and LTR mirror.
    ===================================================================== */
 :root {
-  --h-accent: #5B4BA8; --h-accent-strong: #4A3C91; --h-accent-soft: #EFECF8; --h-accent-line: #D9D3EF;
+  --h-accent: #2F6F6A; --h-accent-strong: #275B57; --h-accent-soft: #EAF1F0; --h-accent-line: #CBDBDA;
   --h-hero: #F1EEFA; --h-bg: #FFFFFF; --h-alt: #F8F7F4; --h-surface: #FFFFFF;
   --h-text: #1F1C24; --h-muted: #67626E; --h-border: #E7E3DD;
   --h-ok: #1F7A4D; --h-ok-bg: #E6F4EC; --h-warn: #8A6100; --h-warn-bg: #FDF3D7; --h-bad: #B42318; --h-bad-bg: #FCE8E6;
@@ -55,7 +55,7 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 .h-hero { background: var(--h-hero); padding: 40px 0 88px; overflow: hidden; }
 .h-hero-in { display: grid; grid-template-columns: 1fr 1.05fr; gap: 56px; align-items: center; }
 .h-pill { display: inline-flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid var(--h-accent-line); border-radius: 999px;
-  padding: 7px 16px 7px 10px; font-weight: 700; font-size: 15px; color: var(--h-accent-strong); box-shadow: 0 6px 18px rgba(91, 75, 168, .10); }
+  padding: 7px 16px 7px 10px; font-weight: 700; font-size: 15px; color: var(--h-accent-strong); box-shadow: 0 6px 18px rgba(47, 111, 106, .10); }
 [dir="rtl"] .h-pill { padding: 7px 10px 7px 16px; }
 .h-pill i { width: 24px; height: 24px; border-radius: 50%; background: var(--h-accent); display: grid; place-items: center; flex: none; }
 .h-pill i svg { width: 14px; height: 14px; stroke: #fff; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
@@ -123,7 +123,7 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 
 .h-feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 .h-feat { background: var(--h-surface); border: 1px solid var(--h-border); border-radius: var(--h-radius); padding: 26px; transition: border-color .15s, box-shadow .15s; }
-.h-feat:hover { border-color: var(--h-accent-line); box-shadow: 0 10px 30px rgba(91, 75, 168, .08); }
+.h-feat:hover { border-color: var(--h-accent-line); box-shadow: 0 10px 30px rgba(47, 111, 106, .08); }
 .h-feat i { width: 48px; height: 48px; border-radius: 13px; background: var(--h-accent-soft); display: grid; place-items: center; margin-bottom: 16px; }
 .h-feat i svg { width: 24px; height: 24px; stroke: var(--h-accent); fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .h-feat h3 { margin: 0 0 8px; font-size: 19px; }
@@ -139,7 +139,7 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 /* pricing */
 .h-plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: stretch; }
 .h-plan { position: relative; display: flex; flex-direction: column; background: #fff; border: 1.5px solid var(--h-border); border-radius: 20px; padding: 30px 28px; }
-.h-plan.is-featured { border-color: var(--h-accent); box-shadow: 0 20px 50px rgba(91, 75, 168, .16); }
+.h-plan.is-featured { border-color: var(--h-accent); box-shadow: 0 20px 50px rgba(47, 111, 106, .16); }
 .h-plan-badge { position: absolute; top: -14px; inset-inline-start: 50%; transform: translateX(-50%); background: var(--h-accent); color: #fff; font-weight: 700; font-size: 13px;
   border-radius: 999px; padding: 4px 14px; white-space: nowrap; }
 [dir="rtl"] .h-plan-badge { transform: translateX(50%); }
@@ -229,7 +229,7 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 @keyframes h-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes h-fill { from { width: 0; } }
 @keyframes h-shine { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
-@keyframes h-ping { 0% { box-shadow: 0 0 0 0 rgba(91, 75, 168, .45); } 100% { box-shadow: 0 0 0 14px rgba(91, 75, 168, 0); } }
+@keyframes h-ping { 0% { box-shadow: 0 0 0 0 rgba(47, 111, 106, .45); } 100% { box-shadow: 0 0 0 14px rgba(47, 111, 106, 0); } }
 @keyframes h-marquee-rtl { from { transform: translateX(0); } to { transform: translateX(50%); } }
 @keyframes h-marquee-ltr { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @keyframes h-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
@@ -367,7 +367,7 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 @keyframes h-row-out { to { opacity: 0; transform: translateY(10px); } }
 .h-chip.is-flip { animation: h-bump .6s ease; }
 .h-float { overflow: hidden; }
-.h-scan { position: absolute; inset-inline: 0; top: 0; height: 40px; background: linear-gradient(180deg, transparent, rgba(91, 75, 168, .14), transparent); opacity: 0; pointer-events: none; }
+.h-scan { position: absolute; inset-inline: 0; top: 0; height: 40px; background: linear-gradient(180deg, transparent, rgba(47, 111, 106, .14), transparent); opacity: 0; pointer-events: none; }
 .h-float.is-reading .h-scan { opacity: 1; animation: h-scan 1.4s linear infinite; }
 @keyframes h-scan { from { transform: translateY(-40px); } to { transform: translateY(190px); } }
 .h-doc span::before { transition: background .3s; }
@@ -435,14 +435,14 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 [dir="rtl"] .h-port { transform: scaleX(-1); }
 .h-port-land path, .h-port-land rect, .h-story-ship path, .h-story-ship rect, .h-story-trolley path, .h-story-truck path, .h-story-truck circle { fill: rgba(38, 33, 47, .11); }
 .h-port-door { fill: rgba(38, 33, 47, .2) !important; }
-.h-story-box rect { fill: rgba(91, 75, 168, .32); }
+.h-story-box rect { fill: rgba(47, 111, 106, .32); }
 .h-story-cable { fill: rgba(38, 33, 47, .22); }
-.h-story-stamp circle { fill: rgba(91, 75, 168, .75); }
+.h-story-stamp circle { fill: rgba(47, 111, 106, .75); }
 .h-story-check { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .h-port-txt { font-family: Cairo, sans-serif; font-weight: 800; font-size: 12px; fill: rgba(38, 33, 47, .38); }
 .h-story-stamp-txt { fill: rgba(74, 60, 145, .85); font-size: 13px; }
 [dir="rtl"] .h-port-txt { transform-box: fill-box; transform-origin: center; transform: scaleX(-1); }
-.h-port-flag { transform-box: fill-box; transform-origin: left center; animation: h-flag 2.4s ease-in-out infinite; fill: rgba(91, 75, 168, .35) !important; }
+.h-port-flag { transform-box: fill-box; transform-origin: left center; animation: h-flag 2.4s ease-in-out infinite; fill: rgba(47, 111, 106, .35) !important; }
 @keyframes h-flag { 0%, 100% { transform: skewY(0); } 50% { transform: skewY(8deg); } }
 @keyframes h-st-ship {
   0% { transform: translateX(-1000px); opacity: 0; } 2% { opacity: 1; } 24% { transform: translateX(0); }
@@ -475,8 +475,8 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 html[lang="en"] .h-word small { direction: ltr; }
 
 /* the port story is driven by assets/js/home.js: the crane unloads every container of the ship one after the other */
-.h-sbox rect { fill: rgba(91, 75, 168, .3); }
-.h-sbox:nth-child(odd) rect { fill: rgba(91, 75, 168, .22); }
+.h-sbox rect { fill: rgba(47, 111, 106, .3); }
+.h-sbox:nth-child(odd) rect { fill: rgba(47, 111, 106, .22); }
 .h-story-stamp { opacity: 0; }
 .h-story-cable { fill: rgba(38, 33, 47, .25); }
 /* owner 2026-11-24 (2): the mark on the RIGHT of «Blue Sea», the words tucked against it — same in both languages */

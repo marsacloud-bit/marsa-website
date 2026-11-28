@@ -86,7 +86,7 @@
         lc_ctr_wait: 'حاويات لم يثبت إرجاعها بعد: {n}', lc_docs_missing: 'مستندات مطلوبة قبل هذه المرحلة: {list}',
         lc_last: 'المعاملة في آخر مرحلة.', lc_pending: 'متابعة إرجاع الفارغ: {list}',
         lc_follow: 'يلزم إثبات إرجاع الحاويات الفارغة (إيصال استلام الحاوية الفارغة في الساحة — EIR الإرجاع — مؤكّد، أو إعفاء موثّق) قبل «منتهية تشغيليًا» والفوترة.',
-        lc_hint: 'تتقدم المرحلة للأمام فقط وعند إجراء من المستخدم: إضافة البيان، فسحه، تسجيل موعد، تسجيل نقلة، إثبات إرجاع الفارغ، الفوترة. «تحت الفوترة» و«مغلقة» يدويتان دائمًا (قرار المالك، 20 نوفمبر 2026): الموظف هو من ينقل المعاملة إليهما من بطاقة «الحالة»، ولا تنتقل إليهما وحدها أبدًا. ولا يُعتمد إثبات إرجاع الفارغ آليًا أبدًا، وإرجاع الفارغ غير الموثّق يمنع الفوترة.',
+        lc_hint: 'تتقدم المرحلة للأمام فقط وعند إجراء من المستخدم: إضافة البيان، فسحه، تسجيل موعد، تسجيل نقلة، إثبات إرجاع الفارغ، الفوترة. «تحت الفوترة» و«مغلقة» يدويتان دائمًا: الموظف هو من ينقل المعاملة إليهما من بطاقة «الحالة»، ولا تنتقل إليهما وحدها أبدًا. ولا يُعتمد إثبات إرجاع الفارغ آليًا أبدًا، وإرجاع الفارغ غير الموثّق يمنع الفوترة.',
         cause_declaration: 'بإضافة البيان', cause_declaration_released: 'بفسح البيان', cause_appointment: 'بتسجيل موعد',
         cause_trip: 'بتسجيل نقلة', cause_container_return: 'بإثبات إرجاع الفارغ', cause_invoiced: 'بالفوترة', cause_movement: 'بحفظ حركة نقل',
         // cancel
@@ -197,7 +197,7 @@
         lc_ctr_wait: 'Containers without return proof: {n}', lc_docs_missing: 'Documents required before this stage: {list}',
         lc_last: 'The transaction is at its last stage.', lc_pending: 'Empty-return follow-up: {list}',
         lc_follow: 'Empty-return proof (a confirmed empty-container receipt from the yard — the return EIR — or a documented waiver) is required before "operationally complete" and billing.',
-        lc_hint: 'Stages move forward only, and only on a user action: adding the declaration, its release, an appointment, a trip, empty-return proof, invoicing. "Under billing" and "Closed" are always moved by hand (owner decision, 20 November 2026): a staff member moves the transaction there from the "Status" card; it never moves there by itself. Empty-return proof is never verified automatically, and an unverified empty return blocks billing.',
+        lc_hint: 'Stages move forward only, and only on a user action: adding the declaration, its release, an appointment, a trip, empty-return proof, invoicing. "Under billing" and "Closed" are always moved by hand: a staff member moves the transaction there from the "Status" card; it never moves there by itself. Empty-return proof is never verified automatically, and an unverified empty return blocks billing.',
         cause_declaration: 'declaration added', cause_declaration_released: 'declaration released', cause_appointment: 'appointment registered',
         cause_trip: 'trip registered', cause_container_return: 'empty-return proof', cause_invoiced: 'invoiced', cause_movement: 'movement saved',
         cancelled: 'Cancelled', cancelled_banner: 'This transaction was cancelled on {d}.', cancelled_reason: 'Reason: {r}',

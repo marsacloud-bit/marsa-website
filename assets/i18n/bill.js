@@ -20,7 +20,7 @@
   var DICT = {
     ar: {
       // shell navigation (app-shell.js reads bill.nav_*)
-      nav_billing: 'الفوترة ودفترة', nav_daftra: 'إعداد دفترة', nav_queue: 'طابور المزامنة والمراجعة', nav_intent: 'تفاصيل الفاتورة التشغيلية',
+      nav_billing: 'الفوترة', nav_daftra: 'الربط المحاسبي', nav_queue: 'طابور المزامنة والمراجعة', nav_intent: 'تفاصيل الفاتورة التشغيلية',
 
       // generic
       refresh: 'تحديث', all: 'الكل', actions: 'الإجراءات', open: 'فتح', edit: 'تعديل', save: 'حفظ', close: 'إغلاق', yes: 'نعم', no: 'لا',
@@ -31,15 +31,15 @@
       // banners
       mock_banner_title: 'وضع المحاكاة — لا اتصال بدفترة حقيقية.',
       mock_banner_text: 'كل ما يظهر هنا يأتي من حساب دفترة تجريبي محاكى داخل {brand}؛ لا يُرسل أي شيء إلى دفترة ولا يوجد مفتاح API.',
-      not_connected_banner: 'دفترة غير متصلة ({status}). يجب فحص الإمكانات وتفعيل المزامنة من إعداد دفترة قبل الإرسال.',
+      not_connected_banner: 'دفترة غير متصلة ({status}). يجب فحص الإمكانات وتفعيل المزامنة من صفحة «الربط المحاسبي» قبل الإرسال.',
       sync_disabled_banner: 'المزامنة موقوفة لهذه المنشأة؛ الطلبات تبقى في الانتظار حتى تُفعَّل.',
-      open_settings: 'إعداد دفترة', open_clients: 'ربط العملاء', open_items: 'الأصناف',
-      worker_not_deployed: 'ما لم يُنشر عامل المزامنة (Edge Function) ويُشغَّل، تبقى الطلبات «في الانتظار» حتى ينشره المالك.',
-      queued_no_worker: 'في الانتظار — لم يُشغَّل العامل. يبقى الطلب في الطابور حتى يعمل عامل المزامنة.',
-      queued_no_worker_short: 'لم يُشغَّل العامل',
+      open_settings: 'الربط المحاسبي', open_clients: 'ربط العملاء', open_items: 'الأصناف',
+      worker_not_deployed: 'ما لم تُفعَّل المزامنة على الخادم، تبقى الطلبات «في الانتظار» حتى يفعّلها مدير النظام.',
+      queued_no_worker: 'في الانتظار — لم تبدأ المزامنة بعد. يبقى الطلب في الانتظار حتى تعمل المزامنة.',
+      queued_no_worker_short: 'لم تبدأ المزامنة',
 
       // #billing
-      billing_title: 'الفوترة ودفترة', billing_sub: 'أغراض الفوترة لكل معاملة وعملة، ومسوداتها في دفترة وحالتها وتحصيلها كما تعرضها دفترة.',
+      billing_title: 'الفوترة', billing_sub: 'أغراض الفوترة لكل معاملة وعملة، ومسوداتها في دفترة وحالتها وتحصيلها كما تعرضها دفترة.',
       new_intent: 'غرض فوترة جديد', new_intent_create: 'إنشاء الغرض', intent_created: 'أُنشئ غرض الفوترة.',
       new_intent_intro: 'اختر المعاملة ثم الغرض والعملة. تُضاف المبالغ المعتمدة غير المفوترة بالعملة نفسها. يُنصح بالإنشاء بعد اكتمال التشغيل، ولا يُشترط إرجاع الفارغ.',
       tx_find: 'المعاملة', tx_find_hint: 'اكتب رقم المعاملة ثم اختر من النتائج.', pick_tx: 'اختر معاملة أولًا.',
@@ -123,9 +123,9 @@
       q_client_drift: 'اختلاف بيانات العملاء', q_client_review: 'عملاء يحتاجون مراجعة', q_item_review: 'أصناف تحتاج مراجعة', candidates_n: '{n} مرشح',
 
       // #daftra
-      daftra_title: 'إعداد دفترة', daftra_sub: 'الاتصال وإمكانات الحساب وربط العملاء والأصناف وإعداد الضريبة.',
+      daftra_title: 'الربط المحاسبي', daftra_sub: 'الاتصال وإمكانات الحساب وربط العملاء والأصناف وإعداد الضريبة.',
       tab_connection: 'الاتصال', tab_clients: 'العملاء', tab_items: 'الأصناف',
-      no_key_title: 'لا يُخزَّن أي مفتاح API هنا.', no_key_text: 'المفتاح الحقيقي (عند توفره) يُحفظ في خزنة أسرار الخادم ويقرؤه عامل المزامنة فقط، ولا يظهر لأي مستخدم.',
+      no_key_title: 'لا يُخزَّن أي مفتاح API هنا.', no_key_text: 'المفتاح الحقيقي (عند توفره) يُحفظ في خزنة أسرار الخادم ويقرؤه الخادم فقط، ولا يظهر لأي مستخدم.',
       connection: 'الاتصال', connection_absent: 'لم يُحفظ إعداد بعد؛ القيم المعروضة افتراضية.',
       f_mode: 'الوضع', f_subdomain: 'النطاق الفرعي', subdomain_placeholder: '(قيمة مؤقتة، لا يُتصل بها)', f_sync_enabled: 'المزامنة مفعّلة',
       last_check: 'آخر فحص', never_checked: 'لم يُفحص بعد', push_ready: 'جاهزية الإرسال', push_ready_yes: 'جاهز', push_ready_no: 'غير جاهز', missing_capabilities: 'إمكانات ناقصة',
@@ -166,10 +166,10 @@
       unlinked_clients: 'عملاء لديهم مبالغ وغير مربوطين', unlinked_empty: 'لا يوجد.', unlinked_sub: 'الربط اليدوي اختياري؛ الإرسال يبحث بالمرجع ثم ينشئ.',
       client_link: 'ربط', client_link_queued: 'أُنشئ الربط وطلب القراءة من دفترة.',
       link_intro: 'ربط {name} بعميل في دفترة.', f_external_client: 'معرّف العميل في دفترة (اختياري)',
-      external_client_hint: 'اتركه فارغًا ليبحث العامل بمرجع {brand} ثم ينشئ العميل إن لم يجده.', external_invalid: 'معرّف غير صالح (حروف إنجليزية وأرقام و _ . : - حتى 64).',
+      external_client_hint: 'اتركه فارغًا ليبحث النظام بمرجع {brand} ثم ينشئ العميل إن لم يجده.', external_invalid: 'معرّف غير صالح (حروف إنجليزية وأرقام و _ . : - حتى 64).',
       // items
       items: 'الأصناف والخدمات', items_sub: 'مفتاح صنف واحد ↔ منتج واحد في دفترة؛ لا يُنشأ منتج ثانٍ بالاسم نفسه.',
-      items_rule: '{brand} لا ينشئ أصنافًا في دفترة (قرار المالك): كل صنف يُحل بكوده الموجود في دفترة ويؤكَّد من تبويب «الأصناف بالكود»؛ الصنف غير المؤكد يمنع المسودة.',
+      items_rule: '{brand} لا ينشئ أصنافًا في دفترة: كل صنف يُحل بكوده الموجود في دفترة ويؤكَّد من تبويب «الأصناف بالكود»؛ الصنف غير المؤكد يمنع المسودة.',
       items_empty_title: 'لا أصناف', items_empty_text: 'لم تُرجع قائمة الأصناف أي مفتاح.',
       col_item: 'الصنف', col_product_code: 'رمز المنتج', col_names: 'الاسم', col_tax: 'الضريبة الافتراضية', col_external_product: 'معرّف المنتج في دفترة',
       item_edit: 'تعديل الصنف', item_saved: 'حُفظ الصنف.', f_name_ar: 'الاسم بالعربية', f_name_en: 'الاسم بالإنجليزية', f_tax_code: 'التصنيف الضريبي',
@@ -179,7 +179,7 @@
       item_other_services: 'خدمات أخرى', item_suffix_reimbursable: ' — مبلغ مسترد', item_suffix_internal: ' — خدمة داخلية',
 
       // labels
-      daftra_mode_mock: 'محاكاة تجريبية', daftra_mode_live_pending: 'حساب حقيقي — غير مُعدّ',
+      daftra_mode_mock: 'محاكاة تجريبية', daftra_mode_live_pending: 'حساب حقيقي — غير مُعدّ', daftra_mode_live: 'الحساب الحقيقي — مسودات فقط',
       daftra_conn_status_not_connected: 'غير متصل', daftra_conn_status_connected: 'متصل', daftra_conn_status_error: 'خطأ', daftra_conn_status_disabled: 'موقوف',
       daftra_link_status_pending: 'بانتظار المزامنة', daftra_link_status_linked: 'مربوط', daftra_link_status_drift: 'اختلاف بيانات',
       daftra_link_status_needs_review: 'يحتاج مراجعة', daftra_link_status_error: 'خطأ', daftra_link_status_unlinked: 'مفكوك',
@@ -229,7 +229,7 @@
       financial_status_invoiced: 'صدرت الفاتورة', financial_status_settled: 'مسددة'
     },
     en: {
-      nav_billing: 'Billing & Daftra', nav_daftra: 'Daftra settings', nav_queue: 'Sync queue & review', nav_intent: 'Invoice intent',
+      nav_billing: 'Billing', nav_daftra: 'Accounting link', nav_queue: 'Sync queue & review', nav_intent: 'Invoice intent',
 
       refresh: 'Refresh', all: 'All', actions: 'Actions', open: 'Open', edit: 'Edit', save: 'Save', close: 'Close', yes: 'Yes', no: 'No',
       note: 'Note', reason: 'Reason', required: 'This field is required.', decision: 'Decision', count_n: '{n} records', select_row: 'Select',
@@ -238,14 +238,14 @@
 
       mock_banner_title: 'Mock mode — no connection to a real Daftra account.',
       mock_banner_text: 'Everything here comes from a simulated Daftra test account inside {brand}; nothing is sent to Daftra and there is no API key.',
-      not_connected_banner: 'Daftra is not connected ({status}). Probe the capabilities and enable sync in Daftra settings before pushing.',
+      not_connected_banner: 'Daftra is not connected ({status}). Probe the capabilities and enable sync in the Accounting link page before pushing.',
       sync_disabled_banner: 'Sync is disabled for this organization; requests stay queued until it is enabled.',
-      open_settings: 'Daftra settings', open_clients: 'Client links', open_items: 'Items',
-      worker_not_deployed: 'Until the sync worker (Edge Function) is deployed and running, requests stay "queued" until the owner deploys it.',
-      queued_no_worker: 'Queued — the worker has not run. The request stays in the queue until the sync worker runs.',
-      queued_no_worker_short: 'Worker not run',
+      open_settings: 'Accounting link', open_clients: 'Client links', open_items: 'Items',
+      worker_not_deployed: 'Until syncing is switched on at the server, requests stay "queued" until the administrator switches it on.',
+      queued_no_worker: 'Queued — syncing has not started yet. The request waits until syncing runs.',
+      queued_no_worker_short: 'Syncing not started',
 
-      billing_title: 'Billing & Daftra', billing_sub: 'Billing intents per transaction and currency, their Daftra drafts, status and collection as Daftra reports them.',
+      billing_title: 'Billing', billing_sub: 'Billing intents per transaction and currency, their Daftra drafts, status and collection as Daftra reports them.',
       new_intent: 'New billing intent', new_intent_create: 'Create intent', intent_created: 'Billing intent created.',
       new_intent_intro: 'Pick the transaction, then the purpose and currency. Approved unbilled charges in that currency are added. Recommended once operations are complete; the empty return is not required.',
       tx_find: 'Transaction', tx_find_hint: 'Type the transaction reference, then pick a result.', pick_tx: 'Pick a transaction first.',
@@ -326,9 +326,9 @@
       q_conflicts: 'Conflicts', q_unknown: 'Unknown results (awaiting reconcile by reference)', q_unknown_empty: 'No unknown results.', q_failed_jobs: 'Failed requests',
       q_client_drift: 'Client data drift', q_client_review: 'Clients needing review', q_item_review: 'Items needing review', candidates_n: '{n} candidates',
 
-      daftra_title: 'Daftra settings', daftra_sub: 'Connection, account capabilities, client and item links, and tax settings.',
+      daftra_title: 'Accounting link', daftra_sub: 'Connection, account capabilities, client and item links, and tax settings.',
       tab_connection: 'Connection', tab_clients: 'Clients', tab_items: 'Items',
-      no_key_title: 'No API key is stored here.', no_key_text: 'A real key (once available) is kept in the server\'s secret store and read only by the sync worker; no user ever sees it.',
+      no_key_title: 'No API key is stored here.', no_key_text: 'A real key (once available) is kept in the server\'s secret store and read only by the server; no user ever sees it.',
       connection: 'Connection', connection_absent: 'No settings saved yet; the values shown are defaults.',
       f_mode: 'Mode', f_subdomain: 'Subdomain', subdomain_placeholder: '(placeholder, never called)', f_sync_enabled: 'Sync enabled',
       last_check: 'Last check', never_checked: 'Never checked', push_ready: 'Push readiness', push_ready_yes: 'Ready', push_ready_no: 'Not ready', missing_capabilities: 'Missing capabilities',
@@ -368,9 +368,9 @@
       unlinked_clients: 'Clients with charges and no link', unlinked_empty: 'None.', unlinked_sub: 'Manual linking is optional; a push looks up the reference, then creates.',
       client_link: 'Link', client_link_queued: 'Link created and a Daftra read requested.',
       link_intro: 'Link {name} to a Daftra client.', f_external_client: 'Daftra client id (optional)',
-      external_client_hint: 'Leave empty to let the worker look up {brand}\'s reference and create the client if not found.', external_invalid: 'Invalid id (letters, digits, _ . : - up to 64).',
+      external_client_hint: 'Leave empty to let the system look up {brand}\'s reference and create the client if not found.', external_invalid: 'Invalid id (letters, digits, _ . : - up to 64).',
       items: 'Items & services', items_sub: 'One item key ↔ one Daftra product; no second product with the same name.',
-      items_rule: '{brand} never creates Daftra products (owner decision): each product is resolved by its existing Daftra code and confirmed on the "Products by code" tab; an unconfirmed product blocks the draft.',
+      items_rule: '{brand} never creates Daftra products: each product is resolved by its existing Daftra code and confirmed on the "Products by code" tab; an unconfirmed product blocks the draft.',
       items_empty_title: 'No items', items_empty_text: 'The item list returned no key.',
       col_item: 'Item', col_product_code: 'Product code', col_names: 'Name', col_tax: 'Default tax', col_external_product: 'Daftra product id',
       item_edit: 'Edit item', item_saved: 'Item saved.', f_name_ar: 'Arabic name', f_name_en: 'English name', f_tax_code: 'Tax classification',
@@ -379,7 +379,7 @@
       name_short: 'The name is too short.',
       item_other_services: 'Other services', item_suffix_reimbursable: ' — reimbursable', item_suffix_internal: ' — internal service',
 
-      daftra_mode_mock: 'Mock (test)', daftra_mode_live_pending: 'Real account — not configured',
+      daftra_mode_mock: 'Mock (test)', daftra_mode_live_pending: 'Real account — not configured', daftra_mode_live: 'Real account (drafts only)',
       daftra_conn_status_not_connected: 'Not connected', daftra_conn_status_connected: 'Connected', daftra_conn_status_error: 'Error', daftra_conn_status_disabled: 'Disabled',
       daftra_link_status_pending: 'Waiting to sync', daftra_link_status_linked: 'Linked', daftra_link_status_drift: 'Data drift',
       daftra_link_status_needs_review: 'Needs review', daftra_link_status_error: 'Error', daftra_link_status_unlinked: 'Unlinked',

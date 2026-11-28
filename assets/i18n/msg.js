@@ -29,11 +29,11 @@
       // banners
       mock_banner_title: 'وضع المحاكاة — لا بريد أو واتساب حقيقي.',
       mock_banner_text: 'القنوات هنا تجريبية: الرسائل الواردة مولّدة من بيانات اختبار، ولا يُرسل أي شيء إلى جهة حقيقية.',
-      worker_not_deployed: 'في الانتظار — لم يُشغَّل العامل. ستبقى المهام في الانتظار حتى يشغّل المالك وظيفة المزامنة على الخادم.',
+      worker_not_deployed: 'في الانتظار — لم تبدأ المزامنة بعد. ستبقى المهام في الانتظار حتى يفعّل مدير النظام المزامنة على الخادم.',
       injection_text: 'تحتوي الرسالة على نص يشبه أوامر للنظام (مثل «تجاهل التعليمات» أو «أرسل كل الفواتير إلى…»). عومل كنص فقط ولم يغيّر أي مستلم أو مرفق أو اعتماد.',
       foreign_address_text: 'ورد في النص عنوان أو رقم ليس من أطراف المحادثة ولا من الدليل — لا يُستخدم كمستلم.',
       not_authorization_title: 'العنوان أو الرقم ليس تفويضًا —', not_authorization_text: 'المشاركة تتطلب تفويضًا موثقًا يغطي نوع المستند والمعاملة.',
-      no_secret_title: 'لا كلمات مرور ولا مفاتيح هنا.', no_secret_text: 'لا يُدخل أو يُخزَّن في هذه الصفحة أي كلمة مرور أو رمز أو مفتاح. بيانات الاعتماد الحقيقية — عند تفعيلها لاحقًا — تحفظ في خزنة الخادم ولا يقرؤها إلا العامل.',
+      no_secret_title: 'لا كلمات مرور ولا مفاتيح هنا.', no_secret_text: 'لا يُدخل أو يُخزَّن في هذه الصفحة أي كلمة مرور أو رمز أو مفتاح. بيانات الاعتماد الحقيقية — عند تفعيلها لاحقًا — تحفظ في خزنة الخادم ولا يقرؤها إلا الخادم.',
 
       // inbox list
       inbox_title: 'صندوق المراسلات', inbox_sub: 'البريد الإلكتروني والواتساب الرسمي للمؤسسة في مكان واحد — كل رسالة تُربط بمعاملتها بأساس موثق، والرد لا يُرسل إلا بعد اعتماد.',
@@ -160,7 +160,7 @@
       retention_preview: 'معاينة ما تجاوز مدة الاحتفاظ', older_than: 'أقدم من', ret_messages: 'رسائل', ret_attachments: 'مرفقات', ret_threads: 'محادثات', no_purge: 'معاينة أعداد فقط — لا يُحذف شيء.',
       ai_usage_title: 'استخدام التحليل وتكلفته', ai_runs: 'مرات التشغيل', ai_mtd: 'تكلفة الشهر حتى الآن', ai_input_chars: 'أحرف الإدخال', ai_tokens: 'الرموز التقديرية', ai_cost: 'التكلفة التقديرية (USD)',
       ai_no_runs: 'لا توجد عمليات تحليل بعد.', ai_cost_note: 'القواعد المحلية بتكلفة صفر. التكلفة للنموذج اللغوي مستقبلًا تقديرية وتُرفض إذا تجاوزت الميزانية.',
-      jobs_title: 'مهام المزامنة', no_jobs: 'لا توجد مهام.', queued_no_worker: 'لم يُشغَّل العامل', open_thread: 'فتح المحادثة', target_channel: 'القناة', open_inbox: 'فتح الصندوق',
+      jobs_title: 'مهام المزامنة', no_jobs: 'لا توجد مهام.', queued_no_worker: 'لم تبدأ المزامنة', open_thread: 'فتح المحادثة', target_channel: 'القناة', open_inbox: 'فتح الصندوق',
       send_retry_note: 'مهام الإرسال لا تُعاد من هنا — من لوحة الإرسال في المحادثة فقط، وبرقم الطلب نفسه.',
 
       // contacts
@@ -199,7 +199,7 @@
       param_party_kind: 'نوع الجهة', param_cc_internal: 'نسخة داخلية (معرّفات جهات)', param_never_discuss: 'مواضيع لا تُناقش', param_category: 'التصنيف', param_owner_role: 'الدور المسؤول',
       param_max_response_hours: 'أقصى مدة للرد (ساعات)', param_level: 'المستوى', param_text_ar: 'النص بالعربية', param_text_en: 'النص بالإنجليزية', cc_internal_hint: 'معرّفات جهات داخلية مفصولة بفواصل.',
       levels_title: 'مستويات الاعتماد حسب التصنيف', levels_sub: 'من تعليمة «مستوى الموافقة» المعتمدة، وإلا الافتراضي.', level_roles: 'الأدوار المخوّلة', level_from_instruction: 'من تعليمة معتمدة', level_default: 'افتراضي',
-      auto_disabled_title: 'الردود الآلية غير مفعلة في الإصدار الأول.', auto_disabled_text: 'يمكن حفظ الشروط فقط؛ التفعيل يحتاج إصدارًا لاحقًا واختبارات وقرار المالك. لا يُرسل أي رد دون اعتماد بشري.',
+      auto_disabled_title: 'الردود الآلية غير مفعلة في الإصدار الأول.', auto_disabled_text: 'يمكن حفظ الشروط فقط؛ التفعيل غير متاح بعد. لا يُرسل أي رد دون اعتماد بشري.',
       auto_limits_title: 'حدود ثابتة للردود الآلية', auto_limit_1: 'لا التزامات مالية ولا قانونية.', auto_limit_2: 'لا مستندات ولا مرفقات.', auto_limit_3: 'للمرسلين الموثقين فقط.', auto_limit_4: 'لا ردود على المخالفات أو رسوم الشحن.',
       auto_not_enabled: 'غير مفعلة', allowed_categories: 'التصنيفات المسموحة', conditions: 'الشروط', cond_verified_sender_only: 'المرسل الموثق فقط', cond_business_hours_only: 'ساعات العمل فقط',
       edit_conditions: 'تعديل الشروط', policy_saved: 'تم حفظ الشروط (السياسة غير مفعلة).',
@@ -213,7 +213,7 @@
 
       // labels (Section 0)
       msg_channel_kind_email: 'بريد إلكتروني', msg_channel_kind_whatsapp: 'واتساب',
-      msg_channel_mode_mock: 'محاكاة تجريبية', msg_channel_mode_live_pending: 'حساب حقيقي — غير مُعدّ',
+      msg_channel_mode_mock: 'محاكاة تجريبية', msg_channel_mode_live_pending: 'حساب حقيقي — غير مُعدّ', msg_channel_mode_live: 'الحساب الحقيقي',
       msg_channel_status_not_connected: 'غير متصل', msg_channel_status_connected: 'متصل', msg_channel_status_error: 'خطأ', msg_channel_status_disabled: 'موقوف',
       msg_thread_status_new: 'جديدة', msg_thread_status_in_progress: 'قيد المتابعة', msg_thread_status_awaiting_external: 'بانتظار رد الجهة', msg_thread_status_awaiting_internal: 'بانتظار إجراء داخلي',
       msg_thread_status_resolved: 'منتهية', msg_thread_status_spam: 'غير مرغوب',
@@ -280,11 +280,11 @@
 
       mock_banner_title: 'Simulation mode — no real e-mail or WhatsApp.',
       mock_banner_text: 'These channels are test channels: inbound messages come from test fixtures and nothing is sent to a real party.',
-      worker_not_deployed: 'Queued — the worker is not running. Jobs stay queued until the owner deploys the sync function on the server.',
+      worker_not_deployed: 'Queued — syncing has not started yet. Jobs wait until the administrator switches syncing on at the server.',
       injection_text: 'The message contains text that looks like commands to the system (e.g. "ignore the instructions" or "send all invoices to…"). It was treated as plain text and changed no recipient, attachment or approval.',
       foreign_address_text: 'The text contains an address or number that is neither a participant nor in the directory — it is never used as a recipient.',
       not_authorization_title: 'An address or number is not an authorization —', not_authorization_text: 'sharing requires a documented authorization that covers the document kind and the transaction.',
-      no_secret_title: 'No passwords or keys here.', no_secret_text: 'No password, token or key is entered or stored on this page. Real credentials — when enabled later — are kept in the server vault and read only by the worker.',
+      no_secret_title: 'No passwords or keys here.', no_secret_text: 'No password, token or key is entered or stored on this page. Real credentials — when enabled later — are kept in the server vault and read only by the server.',
 
       inbox_title: 'Inbox', inbox_sub: "The organization's official e-mail and WhatsApp in one place — every message is linked to its transaction on a documented basis, and replies are sent only after approval.",
       box_all: 'All', box_mine: 'Assigned to me', box_unassigned: 'Unassigned', box_review: 'Link review', box_approval: 'Awaiting approval', box_sent: 'Sent',
@@ -404,7 +404,7 @@
       retention_preview: 'Preview what exceeds the retention period', older_than: 'Older than', ret_messages: 'Messages', ret_attachments: 'Attachments', ret_threads: 'Conversations', no_purge: 'Counts only — nothing is deleted.',
       ai_usage_title: 'Analysis usage & cost', ai_runs: 'Runs', ai_mtd: 'Month-to-date cost', ai_input_chars: 'Input characters', ai_tokens: 'Estimated tokens', ai_cost: 'Estimated cost (USD)',
       ai_no_runs: 'No analysis runs yet.', ai_cost_note: 'Local rules cost zero. A future language model cost is an estimate and is refused when it would exceed the budget.',
-      jobs_title: 'Sync jobs', no_jobs: 'No jobs.', queued_no_worker: 'Worker not running', open_thread: 'Open the conversation', target_channel: 'Channel', open_inbox: 'Open the inbox',
+      jobs_title: 'Sync jobs', no_jobs: 'No jobs.', queued_no_worker: 'Syncing not started', open_thread: 'Open the conversation', target_channel: 'Channel', open_inbox: 'Open the inbox',
       send_retry_note: 'Send jobs are not retried here — only from the send panel of the conversation, with the same request id.',
 
       contacts_title: 'Contacts directory', contacts_sub: 'External parties, their addresses and authorizations — an address identifies a sender but grants no access.',
@@ -441,7 +441,7 @@
       param_party_kind: 'Party kind', param_cc_internal: 'Internal cc (contact ids)', param_never_discuss: 'Topics never discussed', param_category: 'Category', param_owner_role: 'Owner role',
       param_max_response_hours: 'Maximum response time (hours)', param_level: 'Level', param_text_ar: 'Arabic text', param_text_en: 'English text', cc_internal_hint: 'Comma-separated internal contact ids.',
       levels_title: 'Approval levels by category', levels_sub: 'From the approved "approval level" instruction, else the default.', level_roles: 'Roles allowed', level_from_instruction: 'From an approved instruction', level_default: 'Default',
-      auto_disabled_title: 'Auto-replies are not enabled in the first version.', auto_disabled_text: 'Only the conditions can be saved; enabling needs a later version, tests and an owner decision. No reply is ever sent without human approval.',
+      auto_disabled_title: 'Auto-replies are not enabled in the first version.', auto_disabled_text: 'Only the conditions can be saved; enabling is not available yet. No reply is ever sent without human approval.',
       auto_limits_title: 'Fixed limits for auto-replies', auto_limit_1: 'No financial or legal commitments.', auto_limit_2: 'No documents or attachments.', auto_limit_3: 'Verified senders only.', auto_limit_4: 'No replies on violations or freight charges.',
       auto_not_enabled: 'Not enabled', allowed_categories: 'Allowed categories', conditions: 'Conditions', cond_verified_sender_only: 'Verified sender only', cond_business_hours_only: 'Business hours only',
       edit_conditions: 'Edit conditions', policy_saved: 'Conditions saved (the policy stays disabled).',
@@ -453,7 +453,7 @@
       err_provider_terms: 'Record the official-account acknowledgement before enabling.', err_not_configured: 'The real account is not configured.',
 
       msg_channel_kind_email: 'E-mail', msg_channel_kind_whatsapp: 'WhatsApp',
-      msg_channel_mode_mock: 'Test simulation', msg_channel_mode_live_pending: 'Real account — not configured',
+      msg_channel_mode_mock: 'Test simulation', msg_channel_mode_live_pending: 'Real account — not configured', msg_channel_mode_live: 'Real account',
       msg_channel_status_not_connected: 'Not connected', msg_channel_status_connected: 'Connected', msg_channel_status_error: 'Error', msg_channel_status_disabled: 'Disabled',
       msg_thread_status_new: 'New', msg_thread_status_in_progress: 'In progress', msg_thread_status_awaiting_external: 'Awaiting the other party', msg_thread_status_awaiting_internal: 'Awaiting internal action',
       msg_thread_status_resolved: 'Resolved', msg_thread_status_spam: 'Spam',

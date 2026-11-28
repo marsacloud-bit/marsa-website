@@ -462,7 +462,7 @@
       MRS_CUSTODY_LINK: 'ربط حركة العهدة غير صحيح ({f}).',
       // legacy step 7 (20261123000100): Daftra alignment
       MRS_DAFTRA_ACCOUNT_NOT_KSA: 'حساب دفترة ليس حسابًا سعوديًا ({f}): يجب أن تكون العملة الريال السعودي والدولة السعودية وضريبة 15 % مفعّلة. لم يُرسل شيء؛ يحوّل المالك الحساب ثم يعيد فحص الاتصال.',
-      MRS_DAFTRA_UNMAPPED: 'بنود خدمة بلا كود صنف دفترة معتمد: {x}. اضبط كود الصنف وطابقه وأكّده في «إعداد دفترة» ({brand} لا ينشئ أصنافًا في دفترة).',
+      MRS_DAFTRA_UNMAPPED: 'بنود خدمة بلا كود صنف دفترة معتمد: {x}. اضبط كود الصنف وطابقه وأكّده في «الربط المحاسبي» ({brand} لا ينشئ أصنافًا في دفترة).',
       MRS_DAFTRA_CUSTOM_REQUIRED: 'حقول دفترة الإضافية المطلوبة ناقصة في المعاملة: {x}. أكمل البيانات ثم أعد المحاولة؛ لم يُرسل شيء.',
       MRS_DAFTRA_DRAFT_LOCKED: 'مسودة دفترة لهذه الفاتورة موجودة، وتعديل المسودات القائمة غير مسموح. نفّذ التغييرات يدويًا في دفترة كما في بند «تعديل يدوي مطلوب»، ثم أكّد التنفيذ.',
       MRS_DAFTRA_CLIENT_CONFLICT: 'عميل فاتورة دفترة يختلف عن عميل المعاملة المربوط بدفترة؛ الربط مرفوض.',
@@ -713,7 +713,7 @@
       MRS_CUSTODY_LINK: 'The custody entry link is not valid ({f}).',
       // legacy step 7 (20261123000100): Daftra alignment
       MRS_DAFTRA_ACCOUNT_NOT_KSA: 'The Daftra account is not a Saudi account ({f}): it must use SAR, Saudi Arabia and an active 15 % VAT. Nothing was sent; the owner switches the account, then re-runs the connection probe.',
-      MRS_DAFTRA_UNMAPPED: 'Service items without a confirmed Daftra product code: {x}. Set the code, match it and confirm it in «Daftra settings» ({brand} never creates products in Daftra).',
+      MRS_DAFTRA_UNMAPPED: 'Service items without a confirmed Daftra product code: {x}. Set the code, match it and confirm it in «Accounting link» ({brand} never creates products in Daftra).',
       MRS_DAFTRA_CUSTOM_REQUIRED: 'Required Daftra custom fields are missing on the transaction: {x}. Complete the data and retry; nothing was sent.',
       MRS_DAFTRA_DRAFT_LOCKED: 'A Daftra draft already exists for this invoice and editing existing drafts is not allowed. Make the changes by hand in Daftra as listed in the «Change by hand» item, then confirm.',
       MRS_DAFTRA_CLIENT_CONFLICT: 'The Daftra invoice client differs from the linked Daftra client of the transaction; the link is refused.',

@@ -11,6 +11,9 @@
    Views: #changes (MarsaOps.views.changes, admin + supervisor: auditTrail with table / actor / dates / row filters and
    «الأقدم»), and a section on #tx/<id> (admin / supervisor at the transaction's branch), loaded on demand.
    Strings: 'lrpt' (al_<audit_label>, ev_<audit_event>, fld_<table>_<field> / fld_<field>). textContent only.
+   Owner review 26 Nov: by default only changes made by a person are listed (name, the Arabic name of what changed,
+   before → after). Automatic system movements (no signed-in person, or the server's own role) stay behind the switch
+   «إظهار حركات النظام», off by default. Raw table / field names, row ids and the database role show only with ?debug=1.
    ========================================================================== */
 (function () {
   'use strict';
@@ -39,7 +42,20 @@
   // links between rows (ids) say nothing to a reader: never listed as a field change
   var LINK_FIELDS = { id: 1, org_id: 1, organization_id: 1, transaction_id: 1, intent_id: 1, container_id: 1, appointment_id: 1, trip_id: 1, declaration_id: 1, created_by: 1, updated_by: 1 };
 
+  var SYSTEM_ROLES = { service_role: 1, postgres: 1, supabase_admin: 1, supabase_auth_admin: 1, anon: 1 };
+  var showSystem = false;   // «إظهار حركات النظام» — off on every page load (hide, don't delete)
+
   function I() { return window.MarsaI18n; }
+  // developer labels (raw names, ids, database role) only with ?debug=1 in the address
+  function debugOn() { try { return /(?:^|[?&])debug=1(?:&|$)/.test(String(window.location && window.location.search || '').replace(/^\?/, '')); } catch (e) { return false; } }
+  // an entry written by the system itself: no signed-in person, or the server's own database role
+  function isSystem(item) {
+    if (!item) return true;
+    var role = item.actor_role ? String(item.actor_role) : '';
+    if (role && SYSTEM_ROLES[role]) return true;
+    return !item.actor && !item.actor_name && !item.actor_email;
+  }
+  function tableLabel(table) { return lt('tbl_' + table) || (debugOn() && table ? String(table) : txt('tbl_other')); }
   function lang() { var x = I(); return x && typeof x.lang === 'function' ? x.lang() : 'ar'; }
   function interp(s, vars) { if (s != null) s = String(s).replace(/\{brand\}/g, window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Blue Sea'); return vars ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; }) : String(s); }
   function lt(k, vars) {
@@ -66,9 +82,8 @@
     var r = new Date(d.getTime() + RIYADH_MS);
     return r.getUTCFullYear() + '-' + pad(r.getUTCMonth() + 1) + '-' + pad(r.getUTCDate()) + ' ' + pad(r.getUTCHours()) + ':' + pad(r.getUTCMinutes());
   }
-  function fieldLabel(table, field) {
-    return lt('fld_' + table + '_' + field) || lt('fld_' + field) || String(field);
-  }
+  function knownLabel(table, field) { return lt('fld_' + table + '_' + field) || lt('fld_' + field) || null; }
+  function fieldLabel(table, field) { return knownLabel(table, field) || String(field); }
   function value(table, field, v) {
     if (v === undefined || v === null || v === '') return null;
     if (typeof v === 'boolean') return txt(v ? 'yes' : 'no');
@@ -88,7 +103,8 @@
       var from = value(table, c.field, c.from), to = value(table, c.field, c.to);
       var kind = from == null && to != null ? 'add' : to == null && from != null ? 'remove' : 'change';
       if (kind === 'change' && from === to && String(c.from) !== String(c.to)) kind = 'changed';   // two different row ids: say it changed, never the ids
-      return { field: c.field, label: fieldLabel(table, c.field), from: from, to: to, kind: kind };
+      var known = knownLabel(table, c.field);
+      return { field: c.field, label: known || String(c.field), known: !!known, from: from, to: to, kind: kind };
     }).filter(function (l) { return !(l.from == null && l.to == null) && (l.kind === 'changed' || l.from !== l.to); });
   }
   function sentence(l) {
@@ -120,9 +136,12 @@
   function entry(item, api) {
     var U = Ops.ui, el = U.el;
     CTX_API = api || CTX_API;
-    var ls = lines(item), ev = eventText(item.event);
-    var who = item.actor_name || (api && typeof api.who === 'function' && item.actor ? api.who(item.actor) : '') || txt('actor_system');
-    var role = item.actor_role ? codeLabel('role', item.actor_role) : null;
+    var dbg = debugOn(), all = lines(item), ev = eventText(item.event);
+    // fields without a business name are counted, never named (their raw name only with ?debug=1)
+    var ls = dbg ? all : all.filter(function (l) { return l.known; }), other = all.length - ls.length;
+    var who = isSystem(item) ? txt('actor_system')
+      : item.actor_name || (api && typeof api.who === 'function' && item.actor ? api.who(item.actor) : '') || txt('actor_staff');
+    var role = dbg && item.actor_role ? String(item.actor_role) : null;   // the database role, never a staff label
     var tone = { INSERT: 'success', UPDATE: 'info', DELETE: 'danger' }[item.action] || 'neutral';
     return el('li', { class: 'lrpt-audit-item', 'data-id': item.id != null ? String(item.id) : null }, [
       el('div', { class: 'lrpt-audit-head' }, [
@@ -139,17 +158,31 @@
             : l.kind === 'remove' ? [el('span', { text: txt('diff_remove_word') + ' ' }), el('bdi', { dir: 'auto', class: 'lrpt-diff-from', text: l.from })]
               : l.kind === 'changed' ? [el('span', { text: txt('diff_changed_word') })]
               : [el('span', { text: txt('diff_from') + ' ' }), el('bdi', { dir: 'auto', class: 'lrpt-diff-from', text: l.from }), el('span', { text: ' ' + txt('diff_to') + ' ' }), el('bdi', { dir: 'auto', class: 'lrpt-diff-to', text: l.to })]]);
-      })) : (ev ? null : el('p', { class: 'text-xs text-muted', text: txt('diff_none') }))
+      })) : (ev || other ? null : el('p', { class: 'text-xs text-muted', text: txt('diff_none') })),
+      other ? el('p', { class: 'lrpt-diff-other text-xs text-muted', text: txt('diff_other', { n: other }) }) : null,
+      dbg ? el('p', { class: 'lrpt-audit-debug text-xs text-muted', dir: 'ltr' }, el('bdi', { dir: 'ltr', text: String(item.table_name || '') + (item.row_id ? ' · ' + item.row_id : '') })) : null
     ]);
   }
   function feed(host, api, base) {
     var U = Ops.ui, el = U.el, sc = U.scope(host);
     var list = el('ol', { class: 'lrpt-audit-list' }), more = el('div', { class: 'adm-pager' }), status = el('p', { class: 'text-xs text-muted', role: 'status' });
-    var before = null, shown = 0;
+    var before = null, loaded = [];
     var older = U.btn(txt('older'), 'btn-ghost', function () { load(); });
+    var sysBox = el('input', { type: 'checkbox', class: 'lrpt-sys-toggle', name: 'show_system' });
+    sysBox.checked = showSystem;
+    sysBox.addEventListener('change', function () { showSystem = !!sysBox.checked; draw(); });
+    var sysBar = el('label', { class: 'lrpt-audit-sys text-xs' }, [sysBox, ' ' + txt('show_system')]);
     U.clear(host);
-    host.appendChild(list); host.appendChild(status); more.appendChild(older); host.appendChild(more);
+    host.appendChild(sysBar); host.appendChild(list); host.appendChild(status); more.appendChild(older); host.appendChild(more);
     older.hidden = true;
+    // staff entries by default; system movements only with the switch on (they are loaded, only not drawn)
+    function draw() {
+      U.clear(list);
+      var vis = loaded.filter(function (it) { return showSystem || !isSystem(it); }), hid = loaded.length - vis.length;
+      if (!vis.length) list.appendChild(el('li', { class: 'lrpt-audit-empty text-sm text-muted', text: txt('audit_empty') }));
+      vis.forEach(function (it) { list.appendChild(entry(it, api)); });
+      status.textContent = txt('audit_count', { n: vis.length }) + (hid ? ' — ' + txt('system_hidden', { n: hid }) : '');
+    }
     function load() {
       older.disabled = true;
       var f = Object.assign({ limit: PAGE }, base);
@@ -159,12 +192,10 @@
         if (!sc.alive()) return;
         if (r.error) { host.insertBefore(U.errorState(api, r.error, null), list); older.hidden = true; return; }
         var d = r.data || {}, items = Array.isArray(d.items) ? d.items : [];
-        if (!shown && !items.length) list.appendChild(el('li', { class: 'lrpt-audit-empty text-sm text-muted', text: txt('audit_empty') }));
-        items.forEach(function (it) { list.appendChild(entry(it, api)); });
-        shown += items.length;
+        loaded = loaded.concat(items);
         before = d.next_before_id != null ? d.next_before_id : null;
         older.hidden = before == null;
-        status.textContent = txt('audit_count', { n: shown });
+        draw();
       });
     }
     return load();
@@ -179,7 +210,7 @@
     var M = api && api.MarsaApi;
     if (!M || typeof M.auditTrail !== 'function') { root.appendChild(U.alertBox('warning', txt('api_missing_fn', { fn: 'auditTrail' }))); return; }
     var f = renderView.state || (renderView.state = { table_name: '', actor: '', from: '', to: '', row_id: '' });
-    var tSel = U.select('table_name', txt('ch_table'), [['', txt('all')]].concat(TABLES.map(function (x) { return [x, lt('tbl_' + x) || x]; })), f.table_name);
+    var tSel = U.select('table_name', txt('ch_area'), [['', txt('all')]].concat(TABLES.map(function (x) { return [x, tableLabel(x)]; })), f.table_name);
     var from = el('input', { class: 'form-control is-sm', type: 'date', name: 'from', 'aria-label': txt('ch_from'), value: f.from });
     var to = el('input', { class: 'form-control is-sm', type: 'date', name: 'to', 'aria-label': txt('ch_to'), value: f.to });
     var row = el('input', { class: 'form-control is-sm', name: 'row_id', dir: 'ltr', maxlength: 64, 'aria-label': txt('ch_row'), placeholder: txt('ch_row'), value: f.row_id });
@@ -188,6 +219,7 @@
       renderView.state = { table_name: tSel.value, actor: '', from: from.value, to: to.value, row_id: String(row.value || '').trim().slice(0, 64) };
       renderView(root, api);
     });
+    row.hidden = !debugOn();   // a record id is a developer filter (kept, shown with ?debug=1)
     root.appendChild(el('div', { class: 'toolbar ops-toolbar lrpt-ch-filters', role: 'search' }, [el('div', { class: 'toolbar-filters' }, [tSel, from, to, row]), el('div', { class: 'toolbar-actions' }, [go])]));
     var host = el('div', { class: 'app-card ops-card lrpt-audit-card' });
     root.appendChild(host);
@@ -202,7 +234,7 @@
       if (renderView.org !== (api && api.orgId)) { renderView.state = null; renderView.org = api && api.orgId; }   // filters of this org only
       return renderView(root, api);
     },
-    _reset: function () { renderView.state = null; renderView.org = null; }
+    _reset: function () { renderView.state = null; renderView.org = null; showSystem = false; }
   };
   Ops.txSections.push({
     id: 'audit-trail', order: 990,
@@ -218,5 +250,6 @@
     }
   });
 
-  window.MarsaAuditDiff = { VERSION: 'audit-diff-1', lines: lines, sentence: sentence, value: value, entry: entry, labelOf: labelOf, eventText: eventText, fieldLabel: fieldLabel, use: function (api) { CTX_API = api; } };
+  window.MarsaAuditDiff = { VERSION: 'audit-diff-1', lines: lines, sentence: sentence, value: value, entry: entry, labelOf: labelOf, eventText: eventText, fieldLabel: fieldLabel,
+    knownLabel: knownLabel, tableLabel: tableLabel, isSystem: isSystem, debug: debugOn, showSystem: function () { return showSystem; }, use: function (api) { CTX_API = api; } };
 })();

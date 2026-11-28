@@ -6,7 +6,7 @@
    (hide, don't delete). One accent (the office colour from site-profile.js); meaning colours unchanged.
    ===================================================================== */
 .portal-v2 body {
-  --accent: #5B4BA8; --accent-strong: #4A3C91; --accent-soft: #EFECF8; --accent-line: #D9D3EF; --on-accent: #fff;
+  --accent: #2F6F6A; --accent-strong: #275B57; --accent-soft: #EAF1F0; --accent-line: #CBDBDA; --on-accent: #fff;
   --blue: var(--accent); --teal: var(--accent); --navy: #3A3344; --navy-dark: #1F1C24;
   --ring: 0 0 0 3px var(--accent-line);
   --border: #E7E3DD; --border-strong: #D6D0C7; --muted: #67626E; --pt-bg: #F7F5F2; --info-bg: var(--accent-soft);

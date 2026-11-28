@@ -9,13 +9,13 @@
 
 /* == 1) TOKENS (style.css tokens mapped onto the calm palette, as on the office website) == */
 .plat-v2 {
-  --accent: #5B4BA8; --accent-strong: #4A3C91; --accent-soft: #EFECF8; --accent-line: #D9D3EF;
+  --accent: #2F6F6A; --accent-strong: #275B57; --accent-soft: #EAF1F0; --accent-line: #CBDBDA;
   --navy: #3A3344; --navy-dark: #1F1C24; --navy-deep: #26212F;
-  --blue: var(--accent); --teal: var(--accent); --aqua: #8F82D1;
+  --blue: var(--accent); --teal: var(--accent); --aqua: #8DB0AD;
   --bg: #F8F7F4; --surface: #FFFFFF; --text: #1F1C24; --muted: #67626E;
   --border: #E7E3DD; --border-strong: #D6D0C7; --info-bg: var(--accent-soft);
   --grad-brand: var(--accent); --grad-sea: var(--accent); --grad-dark: linear-gradient(160deg, #26212F 0%, #332B40 100%);
-  --ring: 0 0 0 3px rgba(91, 75, 168, .35);
+  --ring: 0 0 0 3px rgba(47, 111, 106, .35);
   --pl-side: 256px; --pl-side-mini: 68px; --pl-top: 60px; --pl-side-bg: #FBFAF8;
   background: var(--bg); color: var(--text);
 }
@@ -152,6 +152,21 @@
 .pl-env { font-size: 12px; }
 
 /* == 6) laptops and phones == */
+/* owner review 26 Nov (1366 px, a staff member signed in): the top bar never runs off the screen. The search field
+   and the dates give way first (the dates clip with an ellipsis), the user button keeps its name to one clipped line,
+   and as a last resort the bar wraps to a second row instead of widening the page. */
+.pl-top { flex-wrap: wrap; row-gap: 6px; max-width: 100%; }
+.pl-dates { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pl-top-actions { flex: 0 0 auto; min-width: 0; }
+.pl-user { min-width: 0; }
+.pl-user-btn { min-width: 0; }
+.pl-user-btn .pl-uname { min-width: 0; }
+@media (max-width: 1440px) {
+  .pl-top { gap: 8px; padding-inline: 16px; }
+  .pl-search kbd { display: none; }
+  .pl-user-btn { max-width: 170px; }
+  .plat-v2 main .container { padding-inline: 16px; }
+}
 @media (max-width: 1180px) { .pl-dates span:first-child { display: none; } .pl-dates span + span::before { display: none; } }
 @media (max-width: 900px) { .pl-dates { display: none; } }
 @media (max-width: 767px) {

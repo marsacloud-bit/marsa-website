@@ -6,7 +6,7 @@
    meaning only. Phones: the welcome panel shrinks to a short heading above the card.
    ===================================================================== */
 .login-v2 body {
-  --accent: #5B4BA8; --accent-strong: #4A3C91; --accent-soft: #EFECF8; --accent-line: #D9D3EF; --on-accent: #fff;
+  --accent: #2F6F6A; --accent-strong: #275B57; --accent-soft: #EAF1F0; --accent-line: #CBDBDA; --on-accent: #fff;
   --blue: var(--accent); --navy: var(--accent-strong); --navy-dark: #2B2533; --ring: 0 0 0 3px var(--accent-line);
   --border: #E7E3DD; --muted: #6F6A75; --lg-bg: #F7F5F2;
   background: var(--lg-bg); min-height: 100vh; display: flex; flex-direction: column;

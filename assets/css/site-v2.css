@@ -10,10 +10,10 @@
 
 /* == 1) TOKENS ======================================================== */
 .site-v2 {
-  --accent: #5B4BA8;           /* the one accent: change here to re-theme the site */
-  --accent-strong: #4A3C91;
-  --accent-soft: #EFECF8;
-  --accent-line: #D9D3EF;
+  --accent: #2F6F6A;           /* the one accent: change here to re-theme the site */
+  --accent-strong: #275B57;
+  --accent-soft: #EAF1F0;
+  --accent-line: #CBDBDA;
   --deep: #26212F;             /* footer */
   --deep-text: #A9A2B6;
 
@@ -23,7 +23,7 @@
   --navy-deep: var(--deep);
   --blue: var(--accent);
   --teal: var(--accent);
-  --aqua: #8F82D1;
+  --aqua: #8DB0AD;
   --bg: #F8F7F4;
   --surface: #FFFFFF;
   --text: #1F1C24;
@@ -37,7 +37,7 @@
   --shadow-sm: 0 1px 2px rgba(31, 28, 36, .05), 0 2px 6px rgba(31, 28, 36, .04);
   --shadow: 0 1px 2px rgba(31, 28, 36, .05), 0 8px 24px rgba(31, 28, 36, .06);
   --shadow-lg: 0 20px 50px rgba(31, 28, 36, .14), 0 6px 16px rgba(31, 28, 36, .06);
-  --ring: 0 0 0 3px rgba(91, 75, 168, .35);
+  --ring: 0 0 0 3px rgba(47, 111, 106, .35);
   --mono: Consolas, "SF Mono", Menlo, "Liberation Mono", monospace;
   background: var(--bg);
   color: var(--text);
@@ -265,7 +265,7 @@
 .site-v2 .map-svg [fill="#D6E6EF"] { fill: #E7E3DD; }
 .site-v2 .map-svg [fill="#EEF5F9"] { fill: #F3F1EC; }
 .site-v2 .map-svg [stop-color="#14A3A8"] { stop-color: #CFC7F0; }
-.site-v2 .map-svg [stop-color="#1673B8"] { stop-color: #8F82D1; }
+.site-v2 .map-svg [stop-color="#1673B8"] { stop-color: #8DB0AD; }
 .site-v2 .branch-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
 
 /* footer: deep plum instead of navy, no wave */

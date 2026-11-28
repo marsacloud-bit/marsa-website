@@ -230,3 +230,18 @@
 }
 /* the last rows of a longer table: the list opens upwards, else the table scroller (.table-wrap, overflow) clips it */
 .rpt-table tbody tr:nth-last-child(-n+3):not(:nth-child(-n+3)) .lrpt-ctr-pop { inset-block-start: auto; inset-block-end: calc(100% + 4px); max-block-size: 180px; }
+
+/* owner review 26 Nov: at 1366 px (with the side menu) the statement fits without a sideways scroll, and its header
+   stays on screen. The table scrolls inside its own box (.table-wrap) so the header can stick to the top of that box;
+   the sideways scroll stays only as a fallback for very narrow screens. */
+.lrpt-statement .rpt-table { width: 100%; }
+.lrpt-statement .table-wrap { max-block-size: max(320px, calc(100vh - 150px)); overflow: auto; }
+.lrpt-statement .rpt-table thead th {
+  position: sticky; inset-block-start: 0; z-index: 2; background-color: #F3F5F7; background-clip: padding-box;
+  box-shadow: inset 0 -2px 0 var(--border-strong, #cfd6dd);
+}
+@media (max-width: 1440px) {
+  .lrpt-statement .rpt-table thead th { padding-inline: 3px; }
+  .lrpt-statement .rpt-table tbody td { padding-inline: 3px; }
+  .lrpt-statement .rpt-table tbody td:nth-child(2) { min-inline-size: 150px; }
+}

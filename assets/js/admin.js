@@ -110,7 +110,7 @@
       // G4 (finance events never carry amounts: payload {op, entity, id, …ids})
       finance: 'المالية التشغيلية',
       // G5 (billing events never carry amounts, Daftra totals or request / response bodies)
-      billing: 'الفوترة ودفترة',
+      billing: 'الفوترة',
       // G6b (message events never carry a body, subject, address, file name or extracted value: payload {op, entity, id, thread_id, …})
       message: 'المراسلات' },
     // G4 finance event payload.op
@@ -136,7 +136,7 @@
       thread_linked: 'ربط محادثة بالمعاملة', thread_unlinked: 'فك ربط محادثة عن المعاملة',
       reply_approved: 'اعتماد رد', reply_rejected: 'رفض رد', reply_send_requested: 'طلب إرسال رد معتمد',
       reply_sent: 'قبِل مزود الخدمة الرد (لم يثبت الاستلام)', reply_failed: 'فشل إرسال رد', reply_delivered: 'تم تسليم الرد',
-      send_resolved: 'حسم نتيجة إرسال غير معروفة', late_write: 'كتابة متأخرة من عامل المراسلات بعد انتهاء المهلة (نتيجة الإرسال غير معروفة)'
+      send_resolved: 'حسم نتيجة إرسال غير معروفة', late_write: 'تحديث متأخر من خدمة الإرسال بعد انتهاء المهلة (نتيجة الإرسال غير معروفة)'
     }
   };
   // English for the G4 labels above (admin namespace, read by lbl() as 'lbl_<domain>_<code>')
@@ -156,7 +156,7 @@
         lbl_fin_event_op_demurrage_status: 'Storage / demurrage case status', lbl_fin_event_op_adjustment_created: 'Exceptional fee / adjustment recorded',
         lbl_fin_event_op_adjustment_reviewed: 'Exceptional fee / adjustment reviewed',
         // G5
-        lbl_event_type_billing: 'Billing & Daftra',
+        lbl_event_type_billing: 'Billing',
         lbl_bill_event_op_intent_created: 'Billing intent created', lbl_bill_event_op_lines_added: 'Lines added to the invoice',
         lbl_bill_event_op_line_removed: 'Line removed from the invoice', lbl_bill_event_op_push_requested: 'Push to Daftra requested',
         lbl_bill_event_op_conflict_resolved: 'Daftra conflict resolved', lbl_bill_event_op_intent_cancelled: 'Billing intent cancelled',
@@ -486,7 +486,8 @@
     if (!id) return t('who_system');
     if (S.ctx && id === S.ctx.user_id) return t('you');
     var n = S.profiles[id];
-    return n ? n : t('who_user', { id: String(id).slice(0, 8) });
+    if (n) return n;
+    return auditDebug() ? t('who_user', { id: String(id).slice(0, 8) }) : t('who_staff');   // an id only with ?debug=1
   }
 
   /* ------------------------------------------------------------------
@@ -2866,7 +2867,7 @@
         (d.version > 1 ? ' · نسخة ' + num(d.version) : '') + (voided ? ' · ' + pillHtml('danger', tl('voided')) + ' ' + esc(d.void_reason || '') : '') + '</span></td><td>' +
         esc(lbl('document_kind', d.kind)) + '</td><td>' + (d.classification ? esc(lbl('document_kind', d.classification)) + '<br>' : '') + badge('classification_status', d.classification_status) +
         (d.classification_note ? '<span class="adm-sub">' + esc(d.classification_note) + '</span>' : '') + '</td><td>' + esc(lbl('visibility', d.visibility)) + '</td><td>' +
-        esc(lbl('doc_source', d.source)) + (d.source_ref ? '<span class="adm-sub">' + esc(d.source_ref) + '</span>' : '') + '</td><td>' + fmtDate(d.uploaded_at) +
+        esc(lbl('doc_source', d.source)) + (d.source_ref && auditDebug() ? '<span class="adm-sub" dir="ltr">' + esc(d.source_ref) + '</span>' : '') + '</td><td>' + fmtDate(d.uploaded_at) +
         '<span class="adm-sub">' + esc(who(d.uploaded_by)) + '</span></td><td><div class="adm-row-actions">' + acts + '</div></td></tr>';
     }));
   }
@@ -4046,7 +4047,7 @@
           dField({ name: 'name_ar', label: t('f_name_ar'), value: o.name_ar, req: true, max: 160 }),
           dField({ name: 'name_en', label: t('f_name_en'), value: o.name_en, ltr: true, max: 160 }),
           dField({ name: 'default_locale', label: t('f_default_locale'), type: 'select', value: o.default_locale || 'ar', options: [['ar', t('locale_ar')], ['en', t('locale_en')]] }),
-          dField({ name: 'brand_color', label: t('f_brand_color'), value: st.brand_color, ltr: true, max: 7, placeholder: '#0B3A6E', hint: t('f_brand_color_hint') }),
+          dField({ name: 'brand_color', label: t('f_brand_color'), value: st.brand_color, ltr: true, max: 7, placeholder: '#2F6F6A', hint: t('f_brand_color_hint') }),
           dField({ name: 'contact_phone', label: t('f_contact_phone'), value: st.contact_phone, ltr: true, max: 30, type: 'tel' }),
           dField({ name: 'contact_email', label: t('f_contact_email'), value: st.contact_email, ltr: true, max: 160, type: 'email' }),
           dField({ name: 'address_ar', label: t('f_address_ar'), value: st.address_ar, type: 'textarea', max: 300 }),
@@ -4719,6 +4720,25 @@
     var d = end ? new Date(+m[1], m[2] - 1, +m[3], 23, 59, 59, 999) : new Date(+m[1], m[2] - 1, +m[3], 0, 0, 0, 0);
     return isNaN(d) ? null : d.toISOString();
   }
+  // Owner review 26 Nov: business labels from rpt/audit-diff.js (MarsaAuditDiff); raw table / field names, row ids and the
+  // database role only with ?debug=1. Automatic system movements are loaded but hidden until «إظهار حركات النظام» is ticked.
+  function AD() { return window.MarsaAuditDiff || null; }
+  // developer labels (raw names, ids, internal references) only with ?debug=1 in the address
+  function auditDebug() {
+    var a = AD();
+    if (a && typeof a.debug === 'function') return !!a.debug();
+    try { return /(?:^|[?&])debug=1(?:&|$)/.test(String(window.location.search || '').replace(/^\?/, '')); } catch (e) { return false; }
+  }
+  function auditLt(k, vars) { var x = window.MarsaI18n, key = 'lrpt.' + k, v = x && typeof x.t === 'function' ? x.t(key, vars) : null; return v && v !== key ? v : null; }
+  function auditTable(n) { var a = AD(); return a && typeof a.tableLabel === 'function' ? a.tableLabel(n) : (auditLt('tbl_' + n) || String(n || '')); }
+  function auditField(table, f) { var a = AD(); return a && typeof a.knownLabel === 'function' ? a.knownLabel(table, f) : null; }
+  function auditIsSystem(row) {
+    var a = AD();
+    if (a && typeof a.isSystem === 'function') return a.isSystem(row);
+    return !row || !row.actor || row.actor_role === 'service_role';
+  }
+  var AUDIT_NAMES = {};   // user id → full name of this org's members (the actor filter list)
+  var AUDIT_SHOW_SYSTEM = false;
   function auditActors() {
     var p = isOrgAdmin() ? L.adminListMembers(S.orgId).then(function (r) { return r.error ? [] : rowsOf(r.data); })
       : api.listMemberships(S.orgId).then(function (r) { return r.error ? [] : (r.data || []).map(function (m) { return { user_id: m.user_id, full_name: m.profiles && m.profiles.full_name }; }); });
@@ -4731,6 +4751,9 @@
     var f = S.g2.audit;
     return auditActors().then(function (actors) {
       var out = frag(dHead(viewLabel('audit'), t('audit_sub')));
+      var dbg = auditDebug();
+      AUDIT_NAMES = {};
+      actors.forEach(function (m) { if (m.user_id && m.full_name) AUDIT_NAMES[m.user_id] = m.full_name; });
       var actorCtl = actors.length
         ? el('select', { class: 'form-control', id: 'adg-a-actor', name: 'actor' }, [el('option', { value: '', text: T.common.all })].concat(actors.map(function (m) {
           return el('option', { value: m.user_id, text: (m.full_name || t('no_name')) + (m.email ? ' — ' + m.email : '') });
@@ -4738,7 +4761,7 @@
         : el('input', { class: 'form-control', id: 'adg-a-actor', name: 'actor', dir: 'ltr', maxlength: 36, placeholder: 'UUID' });
       actorCtl.value = f.actor || '';
       var tableSel = el('select', { class: 'form-control', id: 'adg-a-table', name: 'table' }, [el('option', { value: '', text: T.common.all })].concat(AUDIT_TABLES.map(function (n) {
-        return el('option', { value: n, text: n });
+        return el('option', { value: n, text: auditTable(n) });
       })));
       tableSel.value = f.table || '';
       var grp = function (id, label, ctl, grow) { return el('div', { class: 'form-group' + (grow ? ' adm-grow' : '') }, [el('label', { class: 'form-label', for: id, text: label }), ctl]); };
@@ -4747,7 +4770,9 @@
         grp('adg-a-actor', t('col_actor'), actorCtl),
         grp('adg-a-from', t('f_from'), el('input', { class: 'form-control', type: 'date', id: 'adg-a-from', name: 'from', value: f.from })),
         grp('adg-a-to', t('f_to'), el('input', { class: 'form-control', type: 'date', id: 'adg-a-to', name: 'to', value: f.to })),
-        grp('adg-a-row', t('col_row'), el('input', { class: 'form-control', id: 'adg-a-row', name: 'rowId', dir: 'ltr', maxlength: 64, value: f.rowId }), true),
+        // the row-id filter is a developer tool: kept, shown only with ?debug=1
+        dbg ? grp('adg-a-row', t('col_row'), el('input', { class: 'form-control', id: 'adg-a-row', name: 'rowId', dir: 'ltr', maxlength: 64, value: f.rowId }), true)
+          : el('input', { type: 'hidden', id: 'adg-a-row', name: 'rowId', value: f.rowId || '' }),
         el('button', { class: 'btn btn-primary', type: 'submit', text: T.common.search }),
         dBtn(t('reset'), 'btn-ghost', function () { S.g2.audit = { table: '', actor: '', from: '', to: '', rowId: '' }; rerender(); })
       ]);
@@ -4759,15 +4784,28 @@
         rerender();
       });
       out.appendChild(filt);
+      var sysBox = el('input', { type: 'checkbox', id: 'adg-a-sys', name: 'show_system' });
+      sysBox.checked = AUDIT_SHOW_SYSTEM;
+      sysBox.addEventListener('change', function () { AUDIT_SHOW_SYSTEM = !!sysBox.checked; draw(); });
+      out.appendChild(el('label', { class: 'adm-audit-sys text-xs', for: 'adg-a-sys' }, [sysBox, ' ' + t('audit_show_system')]));
 
       var tbody = el('tbody'), more = el('div', { class: 'adm-pager' });
       var status = el('p', { class: 'adm-count text-xs text-muted' });
+      var heads = dbg ? [t('col_time'), t('col_area'), t('col_action'), t('col_row'), t('col_actor'), t('col_changed'), '']
+        : [t('col_time'), t('col_area'), t('col_action'), t('col_actor'), t('col_changed'), ''];
       out.appendChild(el('div', { class: 'table-wrap' }, el('table', { class: 'table table-striped adm-table' }, [
-        el('thead', null, el('tr', null, [t('col_time'), t('col_table'), t('col_action'), t('col_row'), t('col_actor'), t('col_changed'), ''].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
+        el('thead', null, el('tr', null, heads.map(function (h) { return el('th', { scope: 'col', text: h }); }))),
         tbody
       ])));
       out.appendChild(append(more, status));
-      var total = 0, lastId = null;
+      var total = 0, lastId = null, loaded = [];
+      function draw() {
+        tbody.textContent = '';
+        var vis = loaded.filter(function (row) { return AUDIT_SHOW_SYSTEM || !auditIsSystem(row); }), hid = loaded.length - vis.length;
+        if (!vis.length) tbody.appendChild(el('tr', null, el('td', { colspan: heads.length, class: 'adm-empty', text: T.common.empty })));
+        vis.forEach(function (row) { tbody.appendChild(auditRow(row, dbg)); });
+        status.textContent = t('audit_count', { n: vis.length }) + (hid ? ' — ' + t('audit_system_hidden', { n: hid }) : '');
+      }
       var olderBtn = dBtn(t('older'), 'btn-ghost', function (btn) { load(btn); });
       more.appendChild(olderBtn);
 
@@ -4789,12 +4827,11 @@
             return;
           }
           var list = rowsOf(r.data);
-          if (!total && !list.length) tbody.appendChild(el('tr', null, el('td', { colspan: 7, class: 'adm-empty', text: T.common.empty })));
-          list.forEach(function (row) { tbody.appendChild(auditRow(row)); });
+          loaded = loaded.concat(list);
           total += list.length;
           if (list.length) lastId = list[list.length - 1].id;
           olderBtn.hidden = list.length < AUDIT_PAGE;
-          status.textContent = t('audit_count', { n: total });
+          draw();
         });
       }
       return load(null).then(function () { return out; });
@@ -4802,22 +4839,44 @@
   }
   function actionLabel(a) { var k = 'act_' + String(a || '').toLowerCase(), s = t(k); return s === k ? String(a || '') : s; }
   var ACTION_TONE = { INSERT: 'success', UPDATE: 'blue', DELETE: 'danger' };
+  // the person's name (never an id or the database role); a system movement says «النظام»
   function auditActor(row) {
+    if (auditIsSystem(row)) return t('who_system');
+    if (S.ctx && row.actor === S.ctx.user_id) return t('you');
+    var n = AUDIT_NAMES[row.actor] || S.profiles[row.actor];
+    if (n) return n;
     if (row.actor_email) return el('bdi', { dir: 'ltr', text: row.actor_email });
-    return who(row.actor);
+    return t('who_staff');
   }
-  function auditRow(row) {
+  // business names of the changed fields; fields without one are counted, never named (raw names only with ?debug=1)
+  function auditFieldNames(row, dbg) {
     var cf = Array.isArray(row.changed_fields) ? row.changed_fields : [];
-    var cfText = cf.length ? cf.slice(0, 5).join('، ') + (cf.length > 5 ? ' …(+' + (cf.length - 5) + ')' : '') : T.common.none;
-    return el('tr', null, [
+    if (dbg) return cf;
+    var named = [], other = 0;
+    cf.forEach(function (f) { var l = auditField(row.table_name, f); if (l) { if (named.indexOf(l) === -1) named.push(l); } else other++; });
+    if (other) named.push(t('audit_other_fields', { n: other }));
+    return named;
+  }
+  function auditRow(row, dbg) {
+    var names = auditFieldNames(row, dbg);
+    var cfText = names.length ? names.slice(0, 5).join('، ') + (names.length > 5 ? ' …(+' + (names.length - 5) + ')' : '') : T.common.none;
+    return el('tr', { class: auditIsSystem(row) ? 'adm-audit-system' : null }, [
       el('td', { text: fmtWhen(row.at || row.created_at, true) }),
-      el('td', null, dLtr(row.table_name)),
+      el('td', { text: auditTable(row.table_name) }),
       el('td', null, dBadge(ACTION_TONE[row.action] || 'blue', actionLabel(row.action))),
-      el('td', null, row.row_id ? el('bdi', { dir: 'ltr', class: 'num adm-hash', title: String(row.row_id), text: String(row.row_id).slice(0, 8) }) : T.common.none),
-      el('td', null, [auditActor(row), row.actor_role ? el('span', { class: 'adm-sub', text: roleLabel(row.actor_role) }) : null]),
-      el('td', null, el('bdi', { dir: 'ltr', class: 'adm-audit-fields', text: cfText })),
+      dbg ? el('td', null, row.row_id ? el('bdi', { dir: 'ltr', class: 'num adm-hash', title: String(row.row_id), text: String(row.row_id).slice(0, 8) }) : T.common.none) : null,
+      el('td', null, [auditActor(row), dbg && row.actor_role ? el('span', { class: 'adm-sub', dir: 'ltr', text: String(row.actor_role) }) : null]),
+      el('td', null, el('bdi', { dir: dbg ? 'ltr' : 'auto', class: 'adm-audit-fields', text: cfText })),
       el('td', null, dBtn(t('details'), 'btn-ghost', function () { auditDetails(row); }))
     ]);
+  }
+  // one value in staff words (codes → labels, row ids never raw); the raw JSON only with ?debug=1
+  function auditVal(row, k, v, dbg) {
+    if (dbg) return valText(v);
+    if (v === undefined || v === null || v === '') return T.common.none;
+    var a = AD();
+    if (a && typeof a.value === 'function') { var s = a.value(row.table_name, k, v); return s == null ? T.common.none : s; }
+    return valText(v);
   }
   function valText(v) {
     if (v === undefined) return T.common.none;
@@ -4829,25 +4888,30 @@
     var oldD = row.old_data && typeof row.old_data === 'object' ? row.old_data : {};
     var newD = row.new_data && typeof row.new_data === 'object' ? row.new_data : {};
     var cf = Array.isArray(row.changed_fields) ? row.changed_fields : [];
+    var dbg = auditDebug();
     var keys = cf.length ? cf : Object.keys(oldD).concat(Object.keys(newD)).filter(function (k, i, a) { return a.indexOf(k) === i; }).sort();
+    // staff view: only fields with a business name (no ids / links / technical columns)
+    var hiddenN = 0;
+    if (!dbg) keys = keys.filter(function (k) { var ok = !!auditField(row.table_name, k) && !/(^|_)id$/.test(k); if (!ok) hiddenN++; return ok; });
     openDialog({
       title: t('audit_detail_title'), body: '', noSubmit: true, wide: true,
       onOpen: function (body) {
         append(body, [
           dKv([
-            [t('col_time'), fmtWhen(row.at || row.created_at, true)], [t('col_table'), dLtr(row.table_name)],
-            [t('col_action'), actionLabel(row.action)], [t('col_row'), dLtr(row.row_id ? String(row.row_id) : '')],
-            [t('col_actor'), auditActor(row)], row.actor_role ? [t('col_role'), roleLabel(row.actor_role)] : null,
-            [t('col_changed'), cf.length ? el('bdi', { dir: 'ltr', text: cf.join(', ') }) : T.common.none]
-          ]),
+            [t('col_time'), fmtWhen(row.at || row.created_at, true)], [t('col_area'), auditTable(row.table_name)],
+            [t('col_action'), actionLabel(row.action)], dbg ? [t('col_row'), dLtr(row.row_id ? String(row.row_id) : '')] : null,
+            [t('col_actor'), auditActor(row)], dbg && row.actor_role ? [t('col_role'), dLtr(String(row.actor_role))] : null,
+            [t('col_changed'), dbg ? (cf.length ? el('bdi', { dir: 'ltr', text: cf.join(', ') }) : T.common.none) : (auditFieldNames(row, false).join('، ') || T.common.none)]
+          ].filter(Boolean)),
           dTable([t('col_field'), t('col_before'), t('col_after')], keys.map(function (k) {
             var changed = !cf.length || cf.indexOf(k) !== -1;
             return el('tr', { class: changed ? 'adm-audit-changed' : null }, [
-              el('td', null, el('bdi', { dir: 'ltr', class: 'num', text: k })),
-              el('td', null, el('div', { class: 'adm-pre adm-audit-val', dir: 'auto', text: row.action === 'INSERT' ? T.common.none : valText(oldD[k]) })),
-              el('td', null, el('div', { class: 'adm-pre adm-audit-val', dir: 'auto', text: row.action === 'DELETE' ? T.common.none : valText(newD[k]) }))
+              el('td', null, dbg ? el('bdi', { dir: 'ltr', class: 'num', text: k }) : auditField(row.table_name, k)),
+              el('td', null, el('div', { class: 'adm-pre adm-audit-val', dir: 'auto', text: row.action === 'INSERT' ? T.common.none : auditVal(row, k, oldD[k], dbg) })),
+              el('td', null, el('div', { class: 'adm-pre adm-audit-val', dir: 'auto', text: row.action === 'DELETE' ? T.common.none : auditVal(row, k, newD[k], dbg) }))
             ]);
-          }), t('audit_no_fields'))
+          }), t('audit_no_fields')),
+          hiddenN ? el('p', { class: 'text-xs text-muted', text: t('audit_other_fields', { n: hiddenN }) }) : null
         ]);
       }
     });
