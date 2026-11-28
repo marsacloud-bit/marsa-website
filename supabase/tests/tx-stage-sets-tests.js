@@ -13,6 +13,9 @@
   billing stays MANUAL (owner decision 2026-11-20): the last container waived / verified moves nothing past empty_return,
   advance_tx_status refuses under_billing / closed for every cause, the finance role still moves it by hand (and an open
   return still blocks it); next.manual reports reality.
+  Section 6 (20261216007100_tx_stage_steps_rpc, one stage list everywhere): file + all_migrations.sql; public.tx_stage_steps
+  (each transaction's own set, staff of the branch and the client of a non-draft only, other orgs left out, anon refused,
+  ≤ 200 ids); app.alert_causes names the owner step in «مستندات ناقصة قبل مرحلة «…»» (dedupe key still internal).
 
   usage:
     NODE_PATH=/tmp/pgtest/node_modules node supabase/tests/tx-stage-sets-tests.js [/path/to/marsa-website] [--quiet]
@@ -186,7 +189,7 @@ async function secFile() {
   await check('no value list for transaction kinds: operation / mode / transaction_type / cargo_unit_type are format checks only', () =>
     (/operation\s+text CHECK \(operation ~ '\^\[a-z\]/.test(s) && /cargo_unit_type\s+text CHECK \(cargo_unit_type ~ /.test(s)
       && !/operation IN \(/.test(s.replace(/^--.*$/gm, ''))) || 'value list found');
-  const LATER_PHASES = ['20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql'];
+  const LATER_PHASES = ['20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql'];
   await check('this file is the latest migration (later phases excepted)', () => J(migFiles().filter(f => f > MIG)) === J(LATER_PHASES) || 'later ' + J(migFiles().filter(f => f > MIG)));
   const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
   await check('all_migrations.sql: appended verbatim under its header (followed only by the later phases); the paste note names it', () => {
@@ -408,10 +411,89 @@ async function secBilling() {
   });
 }
 
+/* ------------------------------------------------------------------ 6. one stage list everywhere (20261216007100) */
+const MIG2 = '20261216007100_tx_stage_steps_rpc.sql';
+async function secStepsRpcFile() {
+  section('6a. 20261216007100_tx_stage_steps_rpc: file + all_migrations.sql');
+  const s = fs.readFileSync(path.join(MIG_DIR, MIG2), 'utf8');
+  const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
+  await check('migration: preflight on 20261215000100, schema_versions row, no BEGIN/COMMIT, down-path, search_path pinned, grants explicit', () => {
+    const fns = (s.match(/CREATE OR REPLACE FUNCTION/g) || []).length, pinned = (s.match(/SET search_path = ''/g) || []).length;
+    return (/version = '20261215000100'/.test(s) && /VALUES \('20261216007100', 'tx_stage_steps_rpc'\)/.test(s) && !/^\s*(BEGIN|COMMIT)\s*;/im.test(s)
+      && /Down-path:/.test(s) && fns === 3 && pinned === 3
+      && /REVOKE EXECUTE ON FUNCTION public\.tx_stage_steps\(uuid\[\]\) FROM PUBLIC, anon, authenticated;/.test(s)
+      && /GRANT EXECUTE ON FUNCTION public\.tx_stage_steps\(uuid\[\]\) TO authenticated;/.test(s)) || J({ fns, pinned });
+  });
+  await check('billing stays manual: the file moves nothing (no advance_tx_status / container trigger / UPDATE of transactions)', () => {
+    const code = s.replace(/^\s*--.*$/gm, '');
+    return (!/advance_tx_status/.test(code) && !/tg_containers_legacy_tx/.test(code) && !/UPDATE public\.transactions/.test(code)) || 'moves found';
+  });
+  await check('alert_causes = the 20261128000100 body except the owner-step lines (marked OS)', () => {
+    const fnOf = src => { const a = src.indexOf('CREATE OR REPLACE FUNCTION app.alert_causes'); return src.slice(a, src.indexOf('\n$$;', a)).split('\n'); };
+    const prev = fnOf(fs.readFileSync(path.join(MIG_DIR, '20261128000100_return_extension.sql'), 'utf8')), mine = fnOf(s);
+    const onlyMine = mine.filter(l => !prev.includes(l)), onlyPrev = prev.filter(l => !mine.includes(l));
+    const okMine = onlyMine.every(l => /\bos\.|OS|o\.internal_codes|app\.tx_steps_of|nx\.code AS next_stage,$/.test(l));
+    const okPrev = onlyPrev.every(l => /nx\.label_ar AS stage_ar|GROUP BY t\.id, t\.branch_id, t\.ref, nx\.code|coalesce\(l\.label_(ar|en), x\.effective_status\)/.test(l));
+    return (okMine && okPrev && onlyPrev.length === 4 && onlyMine.length === 11) || J({ onlyMine, onlyPrev });
+  });
+  await check('all_migrations.sql: appended verbatim under its header, the paste note names it', () => {
+    const h = '-- ===== migrations/' + MIG2 + ' =====\n', i = all.indexOf(h);
+    return (i > 0 && all.slice(i + h.length, i + h.length + s.length) === s && all.slice(0, 40000).includes(MIG2)) || 'not appended verbatim / no note';
+  });
+}
+async function secStepsRpc() {
+  section('6b. public.tx_stage_steps (staff + client) and the alert titles');
+  const steps = (who, ids) => rpc(who, `SELECT public.tx_stage_steps($1::uuid[]) r`, [ids]);
+  // the air set of org A (mode = air, made without steps in section 3): with its four steps an air transaction gets them,
+  // a sea one keeps the defaults
+  const airSet = (await one(`SELECT id FROM public.tx_stage_sets WHERE org_id = $1 AND mode = 'air' AND is_active`, [A])).id;
+  await as('admin', `INSERT INTO public.tx_stage_steps (org_id, set_id, code, label_ar, label_en, sort_order, internal_codes) VALUES
+    ($1, $2, 'a_new', 'استلام', 'Received', 1, ARRAY['new','in_progress']), ($1, $2, 'a_customs', 'الفسح', 'Clearance', 2, ARRAY['customs_declaration','appointment','transport']),
+    ($1, $2, 'a_bill', 'الفوترة', 'Billing', 3, ARRAY['empty_return','operationally_complete','under_billing','billed']), ($1, $2, 'a_end', 'منتهية', 'Finished', 4, ARRAY['closed'])`, [A, airSet]);
+  const sea = await mkTx('jed', { bl_number: 'RPC-SEA' });
+  const air = await mkTx('jed', { bl_number: 'RPC-AIR', mode: 'air' });
+  const draft = await mkTx('jed', { bl_number: 'RPC-DRAFT' });
+  await q(`UPDATE public.transactions SET is_draft = true WHERE id = $1`, [draft]);
+  const tB = (await as('staffB', `INSERT INTO public.transactions (org_id, branch_id, client_id, operation, mode) VALUES ($1, $2, $3, 'import', 'sea') RETURNING id`, [B, BR_B, CL_B]))[0].id;
+  await check('staff: each transaction gets the steps of its own set (sea → the seven defaults, air → the air set), same as tx_lifecycle.steps', async () => {
+    const r = await steps('jed', [sea, air]);
+    const lc = await lifecycle('jed', air);
+    const codes = x => (x.steps || []).map(s => s.code);
+    return (Object.keys(r).length === 2 && codes(r[sea]).length === 7 && r[sea].steps[1].code === 'o_active' && J(r[sea].steps[1].stages) === J(['customs_declaration'])
+      && J(codes(r[air])) === J(['a_new', 'a_customs', 'a_bill', 'a_end']) && r[air].stage_set.name_ar === 'جوي' && r[air].steps[1].label_en === 'Clearance'
+      && J(codes(r[air])) === J(lc.steps.map(s => s.code))) || J(r);
+  });
+  await check('client user: its own non-draft transactions only (draft and other org left out, no error)', async () => {
+    const r = await steps('portal', [sea, air, draft, tB]);
+    return (J(Object.keys(r).sort()) === J([sea, air].sort()) && r[air].steps.length === 4) || J(Object.keys(r));
+  });
+  await check('isolation: org B staff see nothing of org A; clearance staff of JED see their branch only', async () => {
+    const r = await steps('staffB', [sea, air, tB]);
+    return (J(Object.keys(r)) === J([tB]) && r[tB].steps.length === 7) || J(Object.keys(r));
+  });
+  await check('anon cannot execute; no session → MRS_AUTH_REQUIRED; more than 200 ids → MRS_INVALID p_txs; NULL → MRS_INVALID', async () => {
+    const a = await code(() => as('anon', `SELECT public.tx_stage_steps($1::uuid[])`, [[sea]]));
+    const many = Array.from({ length: 201 }, (_, i) => 'decaeeee-0000-4000-8000-' + String(i).padStart(12, '0'));
+    const b = await code(() => steps('jed', many));
+    const c = await code(() => steps('jed', null));
+    return (a === 'perm' && b === 'MRS_INVALID p_txs' && c === 'MRS_INVALID p_txs') || J({ a, b, c });
+  });
+  await check('alert title names the owner step: «مستندات ناقصة قبل مرحلة «نشطة»» (sea) / «الفسح» (air), dedupe key keeps the internal code', async () => {
+    await as('admin', `INSERT INTO public.document_requirements (org_id, operation, mode, document_kind, required_for_stage) VALUES
+      ($1, 'import', NULL, 'saber_certificate', 'customs_declaration')`, [A]);
+    await q(`UPDATE public.transactions SET operational_status = 'in_progress' WHERE id = ANY ($1::uuid[])`, [[sea, air]]);
+    const rows = await q(`SELECT transaction_id, dedupe_key, title_ar, title_en FROM app.alert_causes($1, now()) WHERE kind = 'docs_missing' AND transaction_id = ANY ($2::uuid[])`, [A, [sea, air]]);
+    const s1 = rows.find(r => r.transaction_id === sea), a1 = rows.find(r => r.transaction_id === air);
+    return (s1 && a1 && /قبل مرحلة «نشطة»/.test(s1.title_ar) && /before "Active"/.test(s1.title_en) && /قبل مرحلة «الفسح»/.test(a1.title_ar)
+      && /:customs_declaration$/.test(s1.dedupe_key) && !/البيان الجمركي/.test(s1.title_ar)) || J(rows);
+  });
+}
+
 /* ================================================================== main */
 (async () => {
   console.log('Marsa — owner stages (م2) SQL tests (PGlite; local only)');
   await secFile();
+  await secStepsRpcFile();
   await secRerun();
   section('load shim + migrations + seed + fixtures');
   db = await freshDb();
@@ -423,6 +505,7 @@ async function secBilling() {
   await secDefaults();
   await secSteps();
   await secBilling();
+  await secStepsRpc();
   await check('no network call was attempted', () => fetchCalls === 0);
   await db.close();
 

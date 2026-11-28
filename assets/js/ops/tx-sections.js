@@ -387,6 +387,19 @@
         .then(function (r) { return r || { data: null, error: null }; }, function (e) { return { data: null, error: { message: String(e && e.message || e) } }; });
     };
   }
+  // one stage list (owner review 2026-11-26): the owner steps of this transaction (its stage set, else the defaults) and
+  // the text of an internal stage as the OWNER step that holds it (+ the internal name when the step groups several)
+  function stepsOfTx(api, tx) {
+    var MA = api.MarsaApi;
+    if (!MA || !MA.stages || typeof MA.txStageSteps !== 'function') return Promise.resolve(null);
+    return memo(tx, 'steps', function () { return MA.txStageSteps([tx]); }).then(function (r) { return (r && r.data && r.data[tx.id]) || null; });
+  }
+  function stageText(api, k, steps, code) {
+    var MA = api.MarsaApi, internal = k.L('operational_status', code);
+    if (!MA || !MA.stages || typeof MA.stages.ruleLabel !== 'function') return internal;
+    var x = MA.stages.ruleLabel(steps, code, internal);
+    return x.detail ? x.label + ' — ' + x.detail : x.label;
+  }
   function docsOf(api, tx) {
     return memo(tx, 'docs', function () { return M(api, 'listDocuments')({ transactionId: tx.id }); })
       .then(function (r) { return (r.data || []).filter(function (d) { return d && !d.voided_at; }); });
@@ -461,7 +474,8 @@
   function renderCompleteness(root, tx, api) {
     var k = kit(api), el = k.el;
     return section(root, k, k.t('cmp_title'), null, function () {
-      return M(api, 'txCompleteness')(tx.id).then(function (r) {
+      return Promise.all([M(api, 'txCompleteness')(tx.id), stepsOfTx(api, tx)]).then(function (rs) {
+        var r = rs[0], steps = rs[1];
         if (r.error) return loadErr(k, api, r.error);
         var d = r.data || {}, en = api.isEn && api.isEn();
         var missing = Array.isArray(d.missing) ? d.missing : [], ready = Array.isArray(d.ready_for) ? d.ready_for : [];
@@ -471,7 +485,7 @@
             (isDoc ? k.L('document_kind', m.document) : String(m.field || ''));
           return el('li', null, [k.pill(isDoc ? 'warning' : 'info', isDoc ? k.t('cmp_document') : k.t('cmp_field')), ' ', el('span', { text: label })]);
         })) : el('p', { class: 'text-sm', text: k.t('cmp_none_missing') });
-        var readyNode = ready.length ? el('div', { class: 'adm-chips-row' }, ready.map(function (s) { return k.pill('brand', k.L('operational_status', s)); }))
+        var readyNode = ready.length ? el('div', { class: 'adm-chips-row' }, ready.map(function (s) { return k.pill('brand', stageText(api, k, steps, s)); }))
           : el('p', { class: 'text-sm text-muted', text: k.t('cmp_ready_none') });
         return [
           el('div', { class: 'ops-cmp' }, [ring(k, d.score), el('div', { class: 'ops-cmp-main' }, [
@@ -513,7 +527,8 @@
     var k = kit(api), el = k.el;
     var canStaff = api.can('staff', tx.branch_id);
     return section(root, k, k.t('chk_title'), null, function () {
-      return M(api, 'txChecklist')(tx.id).then(function (r) {
+      return Promise.all([M(api, 'txChecklist')(tx.id), stepsOfTx(api, tx)]).then(function (rs) {
+        var r = rs[0], steps = rs[1];
         if (r.error) return loadErr(k, api, r.error);
         var list = k.rows(r).map(function (x) {
           var docs = x.document_ids || (x.document_id ? [x.document_id] : []);
@@ -527,7 +542,7 @@
         var out = stages.map(function (s) {
           var items = list.filter(function (x) { return x.stage === s; });
           return el('div', { class: 'ops-chk-stage' + (s === next ? ' is-next' : ''), 'data-stage': s }, [
-            el('h4', { class: 'ops-sub-title' }, [k.t('chk_stage', { s: k.L('operational_status', s) }), s === next ? [' ', k.pill('brand', k.t('chk_next'))] : null]),
+            el('h4', { class: 'ops-sub-title' }, [k.t('chk_stage', { s: stageText(api, k, steps, s) }), s === next ? [' ', k.pill('brand', k.t('chk_next'))] : null]),
             el('ul', { class: 'adm-mini ops-chk-list' }, items.map(function (x) {
               var act = null;
               if (canStaff && x.state === 'missing') act = k.btn(k.t('chk_upload'), 'btn-secondary', function () { uploadShortcut(api, x.kind); });

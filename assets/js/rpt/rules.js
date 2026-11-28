@@ -49,11 +49,25 @@
     var body = el('div', { class: 'app-stack' });
     root.appendChild(body);
     if (!K.hasFn(api, 'getStatusAgingRules')) { body.appendChild(U.alertBox('warning', K.t('api_missing', { fn: 'getStatusAgingRules' }))); return; }
+    // one stage list (owner review 2026-11-26): each rule stays keyed on its internal stage, its label is the OWNER step
+    // that holds that stage (the organisation's general stage set, else the owner's defaults: MarsaApi.stages); when the
+    // step groups several internal stages the internal name follows as a small detail, so the two rows stay apart
+    var MA = api.MarsaApi || window.MarsaApi, ST = MA && MA.stages && typeof MA.stages.ruleLabel === 'function' ? MA.stages : null;
+    var steps = null;
+    function stageOf(k) {
+      if (k === 'appointment_not_updated') return { label: lt('rule_appointment_not_updated'), detail: null };
+      var internal = K.lab('operational_status', k, api);
+      return ST ? ST.ruleLabel(steps, k, internal) : { label: internal, detail: null };
+    }
+    function stageText(k) { var x = stageOf(k); return x.detail ? x.label + ' — ' + x.detail : x.label; }
     function load() {
       U.loadingInto(body);
-      return U.call(api, 'getStatusAgingRules').then(function (r) {
+      var setsP = ST && typeof MA.listStageSets === 'function' ? MA.listStageSets({ orgId: api.orgId }).then(function (r) { return r && r.data; }, function () { return null; }) : Promise.resolve(null);
+      return Promise.all([U.call(api, 'getStatusAgingRules'), setsP]).then(function (rs) {
+        var r = rs[0];
         if (!sc.alive()) return;
         U.doneLoading(body);
+        steps = ST ? ST.stepsFor(rs[1] || [], {}, true) : null;
         if (r.error) { body.appendChild(U.errorState(api, r.error, load)); return; }
         draw(r.data || {});
       });
@@ -69,7 +83,7 @@
         var has = function (o) { return Object.prototype.hasOwnProperty.call(o, k); };
         var off = (has(over) && over[k] === null) || (has(rules) && rules[k] === null);
         var r = off ? {} : (rules[k] || defs[k] || {}), isOver = !off && !!over[k];
-        var label = k === 'appointment_not_updated' ? lt('rule_appointment_not_updated') : K.lab('operational_status', k, api);
+        var stg = stageOf(k), label = stageText(k);
         function cell(name) {
           if (!can) return U.td(off ? '—' : U.ltr(K.fmtNum(r[name], 0)), 'num');
           var dv = off ? (defs[k] || {})[name] : r[name];
@@ -90,7 +104,8 @@
           inputs[k].off = offBox;
           src.push(el('label', { class: 'ops-inline-check' }, [offBox, el('span', { text: lt('rules_off_toggle') })]));
         }
-        return el('tr', { 'data-rule': k }, [U.td(label), wCell, cCell,
+        var nameCell = stg.detail ? el('span', null, [el('span', { text: stg.label }), ' ', el('small', { class: 'text-xs text-muted', text: stg.detail })]) : stg.label;
+        return el('tr', { 'data-rule': k, 'data-step': stg.step ? stg.step.code : null }, [U.td(nameCell), wCell, cCell,
           U.td(el('span', { class: 'lrpt-rule-src' }, src)),
           U.td(el('span', { class: 'text-xs text-muted', text: lt('rules_default_val', { w: def.warning_hours != null ? def.warning_hours : '—', c: def.critical_hours != null ? def.critical_hours : '—' }) }))]);
       });
@@ -104,7 +119,7 @@
           var vals = {};
           KEYS.forEach(function (k) { vals[k] = { warning_hours: inputs[k].warning_hours.value, critical_hours: inputs[k].critical_hours.value, off: !!(inputs[k].off && inputs[k].off.checked) }; });
           var o = overridesFrom(vals, defs);
-          var msg = o.error ? lt('rules_bad_row', { s: o.error === 'appointment_not_updated' ? lt('rule_appointment_not_updated') : K.lab('operational_status', o.error, api), max: MAX_H }) : !String(reason.value || '').trim() ? lt('rules_reason_required') : null;
+          var msg = o.error ? lt('rules_bad_row', { s: stageText(o.error), max: MAX_H }) : !String(reason.value || '').trim() ? lt('rules_reason_required') : null;
           err.hidden = !msg; err.textContent = msg || '';
           if (msg) return;
           save.disabled = true;

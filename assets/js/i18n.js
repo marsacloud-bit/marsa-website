@@ -32,7 +32,7 @@
   var dicts = { ar: {}, en: {} };
   var ORIG = '__marsaI18nOrig';   // per-element cache of the markup's Arabic
   // shared chrome namespaces; any other namespace means "this page has its own dictionary"
-  var SHARED_NS = { common: 1, nav: 1, banner: 1, footer: 1, err: 1, field: 1, label: 1 };
+  var SHARED_NS = { common: 1, nav: 1, banner: 1, footer: 1, err: 1, field: 1, label: 1, stage: 1 };
   var pageDict = false;
   // Platform display name: the ONE source for every page (dictionaries write '{brand}').
   var BRAND = (window.MARSA_CONFIG && window.MARSA_CONFIG.platformName) || 'Blue Sea';
@@ -244,6 +244,19 @@
       clearNone: 'There is no {brand} data saved on this device.',
       clearConfirmDemo: 'Everything {brand} saved in this browser (requests, accounts, messages and drafts) will be deleted. This cannot be undone. Continue?',
       clearConfirmStaging: 'What {brand} saved in this browser (accounts, drafts and your sign-in session — you will be signed out on this device) will be deleted. Data already sent to the server is not deleted by this button; contact us to request that. Continue?'
+    }
+  });
+
+  // the owner's default transaction steps (= app.default_stage_steps(), 20261204000100): shown when no stage set of the
+  // organisation applies or the settings cannot be read (MarsaApi.stages, supa.js). A set's own steps carry their names.
+  register('stage', {
+    ar: {
+      o_new: 'جديدة', o_active: 'نشطة', o_opdone: 'منتهية تشغيليًا', o_empty: 'إرجاع الحاوية الفارغة',
+      o_under_billing: 'تحت الفوترة', o_billed: 'تمت الفوترة', o_closed: 'منتهية'
+    },
+    en: {
+      o_new: 'New', o_active: 'Active', o_opdone: 'Operationally complete', o_empty: 'Empty container return',
+      o_under_billing: 'Under billing', o_billed: 'Billed', o_closed: 'Finished'
     }
   });
 

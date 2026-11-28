@@ -407,7 +407,17 @@
     // owner decision 2026-11-19 (transaction-stages-request.md, م1): the status shows the owner's stage (جديدة · نشطة ·
     // إرجاع الحاوية الفارغة · منتهية تشغيليًا · تحت الفوترة · تمت الفوترة · منتهية) from ops/tx-legacy.js; the server
     // stage stays in the tooltip. Without that module the server stage label shows, as before.
-    function ownerStageLabel(code) {
+    // one stage list (owner review 2026-11-26): with the organisation's stage sets read (MarsaApi.listStageSets), a row
+    // shows the owner step of ITS set (by operation / mode / transaction type / cargo unit, as the server picks it)
+    var MA = api.MarsaApi || window.MarsaApi, ST = MA && MA.stages && typeof MA.stages.stepsFor === 'function' ? MA.stages : null;
+    var regSets = null;
+    var regSetsP = ST && typeof MA.listStageSets === 'function'
+      ? MA.listStageSets({ orgId: api.orgId }).then(function (r) { regSets = (r && r.data) || []; }, function () { regSets = []; }) : null;
+    function ownerStageLabel(code, x) {
+      if (ST && regSets && regSets.length && x) {
+        var own = ST.stepOf(ST.stepsFor(regSets, x), code);
+        if (own) return ST.label(own);
+      }
       var LXo = window.MarsaOps && window.MarsaOps.legacyTx;
       var g = LXo && typeof LXo.ownerStepOf === 'function' ? LXo.ownerStepOf(code) : null;
       return g ? LXo.t('lc_' + g.code) : K.lab('operational_status', code, api);
@@ -419,9 +429,9 @@
       var j = (K.STAGES || []).map(function (c) { return K.lab('operational_status', c, api); }).indexOf(label);
       return j < 0 ? null : j;
     }
-    function statusText(x) { return x.cancelled_at ? K.lab('transaction_state', 'cancelled', api) : ownerStageLabel(x.operational_status); }
+    function statusText(x) { return x.cancelled_at ? K.lab('transaction_state', 'cancelled', api) : ownerStageLabel(x.operational_status, x); }
     function statusNode(x) {
-      var st = x.cancelled_at ? U.pill('danger', K.lab('transaction_state', 'cancelled', api)) : U.pill('brand', ownerStageLabel(x.operational_status));
+      var st = x.cancelled_at ? U.pill('danger', K.lab('transaction_state', 'cancelled', api)) : U.pill('brand', ownerStageLabel(x.operational_status, x));
       if (!x.cancelled_at) st.title = K.lab('operational_status', x.operational_status, api);
       var a = x.attention && x.attention.level ? attentionNode(x) : null;
       return a ? el('span', { class: 'lrpt-stcell' }, [st, a]) : st;
@@ -539,7 +549,8 @@
       var P = window.MarsaShell && window.MarsaShell.progress;
       var job = Promise.all([
         U.call(api, 'reportTransactions', Object.assign({}, f, { limit: PAGE, offset: S.offset || 0 })),
-        K.hasFn(api, 'txAttention') ? U.call(api, 'txAttention', f) : null
+        K.hasFn(api, 'txAttention') ? U.call(api, 'txAttention', f) : null,
+        regSetsP   // the stage sets (once per view) before the first draw
       ]);
       var wait = P && typeof P.track === 'function' ? P.track('register', job, { label: lt('loading_register') }) : job;
       return wait.then(function (res) {

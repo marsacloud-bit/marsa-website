@@ -2019,6 +2019,154 @@
   //   label_ar, label_en, state:'done'|'current'|'todo', reached_at, auto, cause}], next:{code, manual, containers_not_returned,
   //   docs_missing:[kind]}|null, pending_containers:[container_no], follow_up_required}
   function txLifecycle(id) { return rpc('tx_lifecycle', { p_tx: id }); }
+
+  /* ------------------------------------------------------------------
+     One stage list everywhere (owner review 2026-11-26). The 10 internal stages (operational_status) are the engine;
+     a user sees the OWNER step that holds the internal stage, from the transaction's stage set (tx_stage_sets /
+     tx_stage_steps, 20261204000100: per org and transaction kind) — the same list as the #tx timeline
+     (tx_lifecycle.steps). Shared by «مهامي اليوم», the follow-up / document rules, the #tx checklist and the client page.
+     A step = { code, label_ar, label_en, sort, stages: [internal codes] }.
+     ------------------------------------------------------------------ */
+  // the owner's defaults = app.default_stage_steps() (labels in the 'stage' dictionary of i18n.js); used when no set
+  // applies, the settings cannot be read, or the database predates the stage sets
+  var STAGE_DEFAULTS = [
+    { code: 'o_new', sort: 1, stages: ['new', 'in_progress'] },
+    { code: 'o_active', sort: 2, stages: ['customs_declaration'] },
+    { code: 'o_opdone', sort: 3, stages: ['appointment', 'transport'] },
+    { code: 'o_empty', sort: 4, stages: ['empty_return'] },
+    { code: 'o_under_billing', sort: 5, stages: ['operationally_complete', 'under_billing'] },
+    { code: 'o_billed', sort: 6, stages: ['billed'] },
+    { code: 'o_closed', sort: 7, stages: ['closed'] }
+  ];
+  function stgT(key) {
+    var I = window.MarsaI18n, k = 'stage.' + key;
+    var s = I && typeof I.t === 'function' ? I.t(k) : null;
+    return s && s !== k ? s : null;
+  }
+  function stgEn() { var I = window.MarsaI18n; return !!(I && typeof I.lang === 'function' && I.lang() === 'en'); }
+  // server steps (tx_lifecycle.steps / tx_stage_steps / table rows) → the normal shape, in order; empty → the defaults
+  function stgNorm(list) {
+    var out = (Array.isArray(list) ? list : []).filter(function (x) { return x && x.code && x.is_active !== false; }).map(function (x) {
+      var st = x.stages || x.internal_codes || x.members || [];
+      return { code: String(x.code), label_ar: x.label_ar || null, label_en: x.label_en || null,
+        sort: x.sort != null ? +x.sort : (x.sort_order != null ? +x.sort_order : 0), stages: Array.isArray(st) ? st.slice() : [] };
+    }).sort(function (a, b) { return a.sort - b.sort || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0); });
+    return out.length ? out : STAGE_DEFAULTS.map(function (d) { return { code: d.code, label_ar: null, label_en: null, sort: d.sort, stages: d.stages.slice() }; });
+  }
+  function stgLabel(step) {
+    if (!step) return '';
+    // the dictionary holds the defaults' names in both languages; a step of the owner's own set without an English
+    // name shows its Arabic name
+    return (stgEn() ? step.label_en : step.label_ar) || stgT(step.code) || step.label_ar || step.code;
+  }
+  function stgOf(steps, code) {
+    var list = stgNorm(steps);
+    for (var i = 0; i < list.length; i++) if (list[i].stages.indexOf(code) !== -1) return list[i];
+    return null;
+  }
+  // a step whose internal stages cannot happen for this transaction (Ro-Ro: no appointment / empty return; no
+  // containers: no empty return) is left out of «n of t» — unless it is the current one (as tx_lifecycle's 'skipped')
+  function stgApplies(step, tx, current) {
+    if (!tx || !step) return true;
+    var cu = tx.cargo_unit_type || null;
+    var hasCtr = cu === 'container' || Number(tx.container_count) > 0 || (tx.containers || []).length > 0;
+    var na = function (c) { return (cu === 'roro' && (c === 'appointment' || c === 'empty_return')) || (!hasCtr && c === 'empty_return'); };
+    if (current && step.stages.indexOf(current) !== -1) return true;
+    return !step.stages.length || !step.stages.every(na);
+  }
+  // → { steps (that apply), step (current, or null), n (1-based, 0 = none), total }
+  function stgPosition(steps, tx) {
+    var cur = tx && tx.operational_status, list = stgNorm(steps).filter(function (s) { return stgApplies(s, tx, cur); });
+    var n = 0, step = null;
+    list.forEach(function (s, i) { if (s.stages.indexOf(cur) !== -1) { n = i + 1; step = s; } });
+    return { steps: list, step: step, n: n, total: list.length };
+  }
+  // the set that applies to a scope ({operation, mode, transaction_type, cargo_unit_type}) — same rule as
+  // app.tx_stage_set_for: active, with steps, every non-NULL criterion equal; the most specific wins, then the oldest.
+  // strict (a rule's scope, not a transaction): a criterion missing from the scope («any mode») only matches a set that
+  // leaves it open; for a transaction a missing transaction_type / cargo_unit_type counts as 'normal' / 'container'.
+  function stgPickSet(sets, scope, strict) {
+    scope = scope || {};
+    var dflt = { transaction_type: 'normal', cargo_unit_type: 'container' }, keys = ['operation', 'mode', 'transaction_type', 'cargo_unit_type'];
+    var cand = (Array.isArray(sets) ? sets : []).filter(function (s) {
+      if (!s || s.is_active === false || !(s.steps || []).length) return false;
+      return keys.every(function (k) {
+        if (s[k] == null || s[k] === '') return true;
+        var v = scope[k] != null && scope[k] !== '' ? scope[k] : (strict ? null : dflt[k]);
+        return v != null && String(s[k]) === String(v);
+      });
+    });
+    cand.sort(function (a, b) {
+      var sa = keys.filter(function (k) { return a[k] != null && a[k] !== ''; }).length, sb = keys.filter(function (k) { return b[k] != null && b[k] !== ''; }).length;
+      return sb - sa || String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id || '').localeCompare(String(b.id || ''));
+    });
+    return cand[0] || null;
+  }
+  function stgStepsFor(sets, scope, strict) { var s = stgPickSet(sets, scope, strict); return stgNorm(s ? s.steps : null); }
+  // a stage-keyed rule («before stage X», an aging rule of stage X): the owner step that holds X, plus the internal stage
+  // name as a detail only when that step groups several internal stages (so two rules inside one step stay apart) and
+  // that name differs from the step's
+  function stgRuleLabel(steps, code, internalLabel) {
+    var s = stgOf(steps, code);
+    if (!s) return { label: internalLabel || code, detail: null, step: null };
+    var lbl = stgLabel(s), det = s.stages.length > 1 ? (internalLabel || code) : null;
+    return { label: lbl, detail: det && det !== lbl ? det : null, step: s };
+  }
+  var STAGES = { defaults: STAGE_DEFAULTS, norm: stgNorm, label: stgLabel, stepOf: stgOf, applies: stgApplies, position: stgPosition,
+    pickSet: stgPickSet, stepsFor: stgStepsFor, ruleLabel: stgRuleLabel };
+
+  // the org's active stage sets with their active steps (staff: RLS of 20261204000100) → [{id, operation, mode,
+  // transaction_type, cargo_unit_type, created_at, name_ar, name_en, steps:[…]}]; [] when they cannot be read (a client user,
+  // an older database) — the callers then show the defaults. Kept for a minute per org.
+  var stageSetCache = {};
+  function listStageSets(o) {
+    o = o || {};
+    if (!configured) return Promise.resolve(ok([]));
+    return inActiveOrg(o.orgId, function (oid) {
+      var hit = stageSetCache[oid];
+      if (hit && !o.fresh && Date.now() - hit.at < 60000) return hit.p;
+      var p = online(function (c) {
+        return Promise.all([
+          c.from('tx_stage_sets').select('id,name_ar,name_en,operation,mode,transaction_type,cargo_unit_type,is_active,created_at').eq('org_id', oid).eq('is_active', true),
+          c.from('tx_stage_steps').select('set_id,code,label_ar,label_en,sort_order,internal_codes,is_active').eq('org_id', oid).eq('is_active', true)
+        ]).then(function (rs) {
+          if (rs[0].error || rs[1].error) return ok([]);
+          var steps = rs[1].data || [];
+          return ok((rs[0].data || []).map(function (s) {
+            var mine = steps.filter(function (x) { return x.set_id === s.id; });
+            return Object.assign({}, s, { steps: mine.length ? stgNorm(mine) : [] });
+          }));
+        });
+      }).then(function (r) { return r && !r.error ? r : ok([]); }, function () { return ok([]); });
+      stageSetCache[oid] = { at: Date.now(), p: p };
+      return p;
+    });
+  }
+  // the owner steps of each transaction → { data: { <tx id>: [steps] } } (never an error: a transaction without an answer
+  // gets the defaults). public.tx_stage_steps (20261216007100: staff AND the transaction's client); while that function is
+  // not deployed, staff fall back to the stage sets read directly + the same choice as the server, a client to the defaults.
+  function txStageSteps(txs, o) {
+    o = o || {};
+    var list = (Array.isArray(txs) ? txs : []).filter(function (t) { return t && t.id; });
+    var ids = list.map(function (t) { return t.id; }).filter(function (id, i, a) { return a.indexOf(id) === i; }).slice(0, 200);
+    var out = {};
+    var fill = function (fn) { list.forEach(function (t) { if (!out[t.id]) out[t.id] = stgNorm(fn ? fn(t) : null); }); return ok(out); };
+    if (!ids.length) return Promise.resolve(ok(out));
+    if (!configured) return Promise.resolve(fill(null));
+    return rpc('tx_stage_steps', { p_txs: ids }).then(function (r) {
+      if (!r.error && r.data && typeof r.data === 'object') {
+        Object.keys(r.data).forEach(function (id) { out[id] = stgNorm(r.data[id] && r.data[id].steps); });
+        return fill(null);
+      }
+      if (o.client || !rpcMissing(r.error)) return fill(null);
+      var orgs = list.map(function (t) { return t.org_id; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+      return Promise.all((orgs.length ? orgs : [null]).map(function (oid) { return listStageSets({ orgId: oid || undefined }); })).then(function (rs) {
+        var byOrg = {};
+        (orgs.length ? orgs : [null]).forEach(function (oid, i) { byOrg[oid] = rs[i] && rs[i].data ? rs[i].data : []; });
+        return fill(function (t) { var sets = byOrg[t.org_id] || byOrg[null] || []; var s = stgPickSet(sets, t); return s ? s.steps : null; });
+      });
+    }, function () { return fill(null); });
+  }
   // combined movement (appointment + trip + return plan; legacy saveMovement). p = { transaction_id, appointment_id?|trip_id?,
   //   container_id, appointment_at, appointment_no, terminal_party_id, window_minutes, appointment_status, driver_id | driver_name +
   //   driver_phone, truck_id | truck_plate, carrier_id, origin, destination, notes, cost_amount, sell_amount (finance roles),
@@ -4984,6 +5132,8 @@
     issueTrackingToken: issueTrackingToken, listEvents: listEvents, addNote: addNote,
     // legacy step 2 (20261118000100)
     cancelTransaction: cancelTransaction, checkTxDuplicates: checkTxDuplicates, txLifecycle: txLifecycle, saveMovement: saveMovement,
+    // one stage list everywhere (20261216007100): the owner steps (pure helpers), the org's stage sets, the steps per transaction
+    stages: STAGES, listStageSets: listStageSets, txStageSteps: txStageSteps,
     listMovements: listMovements, driverDirectory: driverDirectory, portOperators: portOperators, listCustomsPorts: listCustomsPorts,
     listPartyPorts: listPartyPorts, addPartyPort: addPartyPort, setPartyPortActive: setPartyPortActive,
     // legacy step 3 (20261119000100)

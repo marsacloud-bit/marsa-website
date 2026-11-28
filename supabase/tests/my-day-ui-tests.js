@@ -3,7 +3,8 @@
   «مهامي اليوم» (owner, 23 Nov 2026, suggestion ق5): the staff dashboard opens on the employee's day. LOCAL, static.
   Covers: the 'today' tab first and the default for every staff member (the role tabs kept); renderToday reads only the
   existing APIs (stats, alerts, today's appointments, open transactions), one main action, data through el() (no
-  innerHTML); the menu / view label «مهامي اليوم»; its texts in Arabic and English; its styles.
+  innerHTML); the menu / view label «مهامي اليوم»; its texts in Arabic and English; its styles; the stage column and the
+  rule pages name the owner step of the transaction's stage set (owner review 2026-11-26, one stage list).
   usage: node supabase/tests/my-day-ui-tests.js [/path/to/marsa-website] [--quiet]
 */
 'use strict';
@@ -42,6 +43,17 @@ check('every tdy_* text used exists in Arabic and English', () => {
 check('styles: tiles, lists, chips, the table; four tiles fold to two / one on small screens', () => {
   const c = read('assets/css/pages/admin.css');
   return (/\.tdy-tiles \{ display: grid; grid-template-columns: repeat\(4/.test(c) && /\.tdy-chip/.test(c) && /\.tdy-table/.test(c) && /max-width: 520px/.test(c)) || 'css';
+});
+// owner review 2026-11-26: ONE stage list — the stage column is the owner step of each transaction's stage set
+check('renderToday: the stage column shows the owner step (MarsaApi.txStageSteps + stages.position), the internal stage only in the tooltip', () =>
+  (/api\.txStageSteps\(txRows\)/.test(fn) && /ST\.position\(SM\[x\.id\] \|\| null, x\)/.test(fn) && /el\('td', null, stageCell\(x\)\)/.test(fn)
+    && /text: p && p\.step \? ST\.label\(p\.step\) : internal/.test(fn) && !/tdy-stage', text: lbl\('operational_status'/.test(fn)) || 'renderToday stage');
+check('the follow-up rules, the document rules, the #tx checklist and the register label a stage by its owner step (keys stay internal)', () => {
+  const rules = read('assets/js/rpt/rules.js'), req = read('assets/js/ops/requirements.js'), sec = read('assets/js/ops/tx-sections.js'), reg = read('assets/js/rpt/register.js');
+  return (/ST\.ruleLabel\(steps, k, internal\)/.test(rules) && /MA\.listStageSets\(\{ orgId: api\.orgId \}\)/.test(rules) && /'data-rule': k/.test(rules)
+    && /t\('rq_group', \{ stage: stageText\(s\) \}\)/.test(req) && /ST\.ruleLabel\(ST\.stepsFor\(sets, sc2, true\), s, internal\)/.test(req) && /required_for_stage: v\.required_for_stage/.test(req)
+    && /k\.t\('chk_stage', \{ s: stageText\(api, k, steps, s\) \}\)/.test(sec) && /MA\.txStageSteps\(\[tx\]\)/.test(sec)
+    && /ownerStageLabel\(x\.operational_status, x\)/.test(reg) && /ST\.stepOf\(ST\.stepsFor\(regSets, x\), code\)/.test(reg)) || 'labels';
 });
 console.log('\n' + '-'.repeat(70));
 if (fails.length) { console.log('FAILURES:'); fails.forEach(f => console.log('  - ' + f)); }

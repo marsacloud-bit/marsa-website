@@ -1842,21 +1842,33 @@
       // (complete / billing / billed / closed) are not today's work
       var TDY_DONE = { operationally_complete: 1, under_billing: 1, billed: 1, closed: 1 };
       var txRows = tr && !tr.error ? rowsOf(tr.data).filter(function (x) { return x && !TDY_DONE[x.operational_status]; }).slice(0, 8) : [];
-      var txBody = tr && tr.error ? dAlert('danger', errText(tr.error)) : (!txRows.length ? emptyState('layers', t('tdy_no_tx')) : el('div', { class: 'tdy-table-wrap' }, el('table', { class: 'tdy-table' }, [
-        el('thead', null, el('tr', null, [t('col_ref'), t('tdy_col_client'), t('tdy_col_bl'), t('col_port'), t('tdy_col_stage')].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
-        el('tbody', null, txRows.map(function (x) {
-          return el('tr', null, [
-            el('td', { class: 'tdy-nowrap' }, [el('a', { href: '#tx/' + x.id }, el('bdi', { dir: 'ltr', class: 'num', text: x.ref || '' })),
-              x.is_draft && !x.cancelled_at ? [' ', pillNode('warning', draftText())] : null]),   // a draft is marked as on the register
-            el('td', { text: (x.clients && x.clients.name_ar) || '—' }),
-            el('td', { class: 'tdy-nowrap' }, x.bl_number ? el('bdi', { dir: 'ltr', class: 'num', text: x.bl_number }) : '—'),
-            el('td', { class: 'tdy-nowrap', dir: 'ltr', text: x.port_code || '—' }),
-            el('td', null, el('span', { class: 'tdy-chip tdy-stage', text: lbl('operational_status', x.operational_status) }))
-          ]);
-        }))
-      ])));
-      out.appendChild(dCard(t('tdy_tx'), txBody, [el('a', { class: 'btn btn-sm btn-ghost', href: '#register', text: t('tdy_all_tx') })]));
-      return out;
+      // one stage list (owner review 2026-11-26): the stage column shows the owner step of each transaction's stage set
+      // (settings, per transaction kind; MarsaApi.txStageSteps), the internal stage stays in the tooltip
+      var stepsP = txRows.length && typeof api.txStageSteps === 'function' ? api.txStageSteps(txRows) : Promise.resolve({ data: {} });
+      return stepsP.then(function (sr) {
+        var SM = (sr && sr.data) || {};
+        var stageCell = function (x) {
+          var ST = api.stages, p = ST && typeof ST.position === 'function' ? ST.position(SM[x.id] || null, x) : null;
+          var internal = lbl('operational_status', x.operational_status);
+          return el('span', { class: 'tdy-chip tdy-stage', 'data-step': p && p.step ? p.step.code : null, title: p && p.step ? internal : null,
+            text: p && p.step ? ST.label(p.step) : internal });
+        };
+        var txBody = tr && tr.error ? dAlert('danger', errText(tr.error)) : (!txRows.length ? emptyState('layers', t('tdy_no_tx')) : el('div', { class: 'tdy-table-wrap' }, el('table', { class: 'tdy-table' }, [
+          el('thead', null, el('tr', null, [t('col_ref'), t('tdy_col_client'), t('tdy_col_bl'), t('col_port'), t('tdy_col_stage')].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
+          el('tbody', null, txRows.map(function (x) {
+            return el('tr', null, [
+              el('td', { class: 'tdy-nowrap' }, [el('a', { href: '#tx/' + x.id }, el('bdi', { dir: 'ltr', class: 'num', text: x.ref || '' })),
+                x.is_draft && !x.cancelled_at ? [' ', pillNode('warning', draftText())] : null]),   // a draft is marked as on the register
+              el('td', { text: (x.clients && x.clients.name_ar) || '—' }),
+              el('td', { class: 'tdy-nowrap' }, x.bl_number ? el('bdi', { dir: 'ltr', class: 'num', text: x.bl_number }) : '—'),
+              el('td', { class: 'tdy-nowrap', dir: 'ltr', text: x.port_code || '—' }),
+              el('td', null, stageCell(x))
+            ]);
+          }))
+        ])));
+        out.appendChild(dCard(t('tdy_tx'), txBody, [el('a', { class: 'btn btn-sm btn-ghost', href: '#register', text: t('tdy_all_tx') })]));
+        return out;
+      });
     });
   }
 
