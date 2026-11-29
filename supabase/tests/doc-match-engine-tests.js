@@ -997,7 +997,28 @@ section('26. check level (owner 2026-11-13): basic = numbers 100% + names / kind
     M.similarity('gulf horizon general', 'gulf horizen genral').ratio >= 0.6 && M.similarity('shanghai machinery', 'ningbo machinery').ratio < 0.6 || 'soft');
   eq('description: part of the other → basic match, strict mismatch', S3('goods_description', 'Brake pads for cars', 'brake pads'), ['match', 'match', 'mismatch']);
   eq('description: unrelated goods → mismatch', S3('goods_description', 'cotton shirts', 'steel pipes'), ['mismatch', 'mismatch', 'mismatch']);
-  eq('package type alias (CARTONS / CTNS) → basic match, strict mismatch', S3('package_type', 'CARTONS', 'CTNS'), ['match', 'match', 'mismatch']);
+  // owner 2026-11-29: a known package kind written two ways is the same kind in strict too («CTNS» / «CARTONS»)
+  eq('package type alias (CARTONS / CTNS) → match in every level (owner 2026-11-29)', S3('package_type', 'CARTONS', 'CTNS'), ['match', 'match', 'match']);
+  eq('strict (owner 2026-11-29): «Yangon» / «YANGON, MYANMAR» → match (a country added)', S3('port_of_loading', 'Yangon', 'YANGON, MYANMAR').slice(2), ['match']);
+  eq('strict (owner 2026-11-29): «MSC ACE II» / «MV. MSC ACE II» → match (the MV. prefix)', S3('vessel', 'MSC ACE II', 'MV. MSC ACE II').slice(2), ['match']);
+  eq('strict (owner 2026-11-29): «Ad Dammam, Saudi Arabia» / «RIYADH, K.S.A» stays a mismatch', S3('port_of_discharge', 'Ad Dammam, Saudi Arabia', 'RIYADH, K.S.A').slice(2), ['mismatch']);
+  eq('strict (owner 2026-11-29): «MSC ANNA» / «MSC ANA» stays a mismatch (a typo is not a prefix)', S3('vessel', 'MSC ANNA', 'MSC ANA').slice(2), ['mismatch']);
+  eq('strict (owner 2026-11-29): «YANGON, MYANMAR» / «YANGON, CHINA» stays a mismatch', S3('port_of_loading', 'YANGON, MYANMAR', 'YANGON, CHINA').slice(2), ['mismatch']);
+  // review 2026-11-29: two places of one country, a country before the comma, a port of another country stay different;
+  // a dash inside a name («AL-KHOBAR») is not a separator
+  eq('strict (review 2026-11-29): «SHUAIBA, KUWAIT» / «SHUWAIKH, KUWAIT» stays a mismatch', S3('port_of_loading', 'SHUAIBA, KUWAIT', 'SHUWAIKH, KUWAIT').slice(2), ['mismatch']);
+  eq('strict (review 2026-11-29): «SHUAIBA, KUWAIT» / «KUWAIT» stays a mismatch', S3('port_of_loading', 'SHUAIBA, KUWAIT', 'KUWAIT').slice(2), ['mismatch']);
+  eq('strict (review 2026-11-29): «MINA SALMAN, BAHRAIN» / «KHALIFA BIN SALMAN, BAHRAIN» stays a mismatch', S3('port_of_loading', 'MINA SALMAN, BAHRAIN', 'KHALIFA BIN SALMAN, BAHRAIN').slice(2), ['mismatch']);
+  eq('strict (review 2026-11-29): «OMAN» / «OMAN, JORDAN» stays a mismatch', S3('port_of_loading', 'OMAN', 'OMAN, JORDAN').slice(2), ['mismatch']);
+  eq('strict (review 2026-11-29): «JEDDAH» / «JEDDAH, U.A.E» stays a mismatch', S3('port_of_loading', 'JEDDAH', 'JEDDAH, U.A.E').slice(2), ['mismatch']);
+  eq('strict (review 2026-11-29): «JEDDAH» / «JEDDAH, K.S.A» → match', S3('port_of_loading', 'JEDDAH', 'JEDDAH, K.S.A').slice(2), ['match']);
+  eq('strict (review 2026-11-29): «AL-KHOBAR, SAUDI ARABIA» / «AL-KHOBAR» → match', S3('port_of_discharge', 'AL-KHOBAR, SAUDI ARABIA', 'AL-KHOBAR').slice(2), ['match']);
+  eq('strict (review 2026-11-29): «AL-KHOBAR» / «AL-KHOBAR - SAUDI ARABIA» → match', S3('port_of_discharge', 'AL-KHOBAR', 'AL-KHOBAR - SAUDI ARABIA').slice(2), ['match']);
+  eq('strict (review 2026-11-29): «YANGON، MYANMAR» (Arabic comma) / «Yangon» → match', S3('port_of_loading', 'YANGON، MYANMAR', 'Yangon').slice(2), ['match']);
+  check('strict (owner 2026-11-29): the detail names the country added / the vessel prefix / the package kind', () =>
+    /اسم الدولة «MYANMAR»/.test(row(C('port_of_loading', 'Yangon', 'YANGON, MYANMAR', 'strict'), 'port_of_loading').detail_ar)
+    && /MV\./.test(row(C('vessel', 'MSC ACE II', 'MV. MSC ACE II', 'strict'), 'vessel').detail_ar)
+    && /CTNS = CARTONS/.test(row(C('package_type', 'CARTONS', 'CTNS', 'strict'), 'package_type').detail_ar) || 'detail');
   eq('package type: two known kinds differ', S3('package_type', 'CARTONS', 'PALLETS'), ['mismatch', 'mismatch', 'mismatch']);
   eq('vessel typo (MSC ANNA / MSC ANA) → basic match', S3('vessel', 'MSC ANNA', 'MSC ANA'), ['mismatch', 'match', 'mismatch']);
   eq('port typo (Jeddah / Jedah port) → basic match', S3('port_of_loading', 'Jeddah', 'Jedah port'), ['mismatch', 'match', 'mismatch']);
@@ -1051,7 +1072,10 @@ section('26. check level (owner 2026-11-13): basic = numbers 100% + names / kind
       Object.keys(r.pairs).forEach(p => { if (r.pairs[p] !== 'match') return; const d = M.PAIRS[p], x = r.values[d[0]], y = r.values[d[1]];
         // 2026-11-15: a name + a place written after it (shipper / consignee) is the one other strict match
         const placed = (r.key === 'shipper' || r.key === 'consignee') && (M.placeAfter(x, y) || M.placeAfter(y, x));
-        if (!M.looseSame(x, y) && !placed) bad.push([i, r.key, p]); });
+        // 2026-11-29: a port + its country / the same known port, a vessel + "MV." / voyage, the same known package kind
+        const same = (r.key === 'port_of_loading' || r.key === 'port_of_discharge') ? M.strictPort(x, y).s === 'match'
+          : r.key === 'vessel' ? M.strictVessel(x, y).s === 'match' : r.key === 'package_type' ? M.strictPkg(x, y).s === 'match' : false;
+        if (!M.looseSame(x, y) && !placed && !same) bad.push([i, r.key, p]); });
     }));
     return textKeys.length === 9 && bad.length === 0 || J(bad.slice(0, 5)); });
   check('the levels are deterministic and never throw on the corpus (and with a packing list)', () => {

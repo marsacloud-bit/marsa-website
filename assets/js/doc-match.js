@@ -414,7 +414,13 @@
     ['PH', ['philippines', 'ph', 'phl', 'الفلبين']],
     ['NZ', ['new zealand', 'nz', 'nzl', 'نيوزيلندا']],
     ['AR', ['argentina', 'ar', 'arg', 'الارجنتين']],
-    ['UA', ['ukraine', 'ua', 'ukr', 'اوكرانيا']]
+    ['UA', ['ukraine', 'ua', 'ukr', 'اوكرانيا']],
+    // owner 2026-11-29 (a B/L «Yangon» against an invoice «YANGON, MYANMAR»)
+    ['MM', ['myanmar', 'burma', 'mm', 'mmr', 'ميانمار', 'بورما']],
+    ['KH', ['cambodia', 'kh', 'khm', 'كمبوديا']],
+    ['NP', ['nepal', 'np', 'npl', 'نيبال']],
+    ['ET', ['ethiopia', 'et', 'eth', 'اثيوبيا']],
+    ['KE', ['kenya', 'ke', 'ken', 'كينيا']]
   ];
   function normCountry(v) {
     var t = words(v).filter(function (x) { return ['made', 'in', 'origin', 'country', 'of', 'the', 'منشا', 'بلد', 'صنع', 'في'].indexOf(x) === -1 || false; }).join(' ');
@@ -710,6 +716,58 @@
     return { s: 'mismatch', why: 'lv_low', sim: m.ratio };
   }
   function strictText(a, b) { return looseSame(a, b) ? { s: 'match' } : { s: 'mismatch', why: 'strict' }; }
+  /* Strict check, ports / vessel / package type (owner, 2026-11-29: «Yangon» / «YANGON, MYANMAR», «MSC ACE II» /
+     «MV. MSC ACE II», «CTNS» / «CARTONS» were shown as differences). Still exact, with three readings of the same thing:
+       - a port: the same text once a COUNTRY written after it (after a comma / «،» / a spaced dash) is left out (why
+         'country_added', the country named in the detail), or the same text with the same country on both sides (why
+         'same_port'); a country before the comma ("OMAN, JORDAN"), a known port of another country ("JEDDAH, U.A.E") and two
+         different places of one country ("SHUAIBA, KUWAIT" / "SHUWAIKH, KUWAIT") stay mismatches;
+       - a vessel: the same name once a "MV." / "M/V" / "VESSEL" before it and a voyage after it are left out (why 'vessel_prefix');
+       - a package type: both sides the same KNOWN package kind ("CTNS" = "CARTONS" = «كراتين») (why 'pkg_same').
+     Anything else stays a strict mismatch (Ad Dammam / RIYADH stays a difference). */
+  // the last part of a place set off by a comma / «،» / a spaced dash ("AL-KHOBAR" keeps its own dash) when that part is a
+  // known COUNTRY and the part before it is not itself a country; a known port before a country of another country code
+  // (JEDDAH, U.A.E) is not "a country added" → { head, country, code } | null
+  function countryTail(v) {
+    var raw = typeof v === 'string' ? v : str(v);
+    var re = /\s*[,،]\s*|\s+[\-–]\s+|\s*–\s*/g, m, last = null;
+    while ((m = re.exec(raw)) !== null) { if (m[0].length === 0) { re.lastIndex++; continue; } last = m; }
+    if (!last) return null;
+    var head = raw.slice(0, last.index).trim(), tail = raw.slice(last.index + last[0].length).trim();
+    var t = words(tail.replace(/\b([a-z])\.(?=[a-z]\b)/gi, '$1').replace(/\./g, '')).join(' ');
+    if (!head || !t || !(inAliases(COUNTRIES, t) || inAliases(COUNTRIES, t.replace(/^ال/, '')))) return null;
+    var code = normCountry(t), hw = words(head).join(' ');
+    if (!codeIn(COUNTRIES, code)) code = '';
+    if (inAliases(COUNTRIES, hw) || inAliases(COUNTRIES, hw.replace(/^ال/, ''))) return null;   // "OMAN, JORDAN" is two countries
+    for (var i = 0; i < PORTS.length; i++) {
+      if (PORTS[i][1].indexOf(hw) !== -1 || PORTS[i][1].indexOf(hw.replace(/^al /, '')) !== -1) {
+        if (code && PORTS[i][0].slice(0, 2) !== code) return null;   // JEDDAH (SA…) with U.A.E
+        break;
+      }
+    }
+    return { head: head, country: tail.replace(/[\s.]+$/, ''), code: code };
+  }
+  function strictPort(a, b) {
+    if (looseSame(a, b)) return { s: 'match' };
+    var ta = countryTail(a), tb = countryTail(b);
+    if (ta && looseSame(ta.head, b)) return { s: 'match', why: 'country_added', place: ta.country, longer: 'a' };
+    if (tb && looseSame(a, tb.head)) return { s: 'match', why: 'country_added', place: tb.country, longer: 'b' };
+    // both name a country: the same place only when it is the same country (YANGON, MYANMAR / YANGON, BURMA)
+    if (ta && tb && ta.code && ta.code === tb.code && looseSame(ta.head, tb.head)) return { s: 'match', why: 'same_port' };
+    return { s: 'mismatch', why: 'strict' };
+  }
+  function strictVessel(a, b) {
+    if (looseSame(a, b)) return { s: 'match' };
+    var x = normVessel(a), y = normVessel(b);
+    if (x && x.replace(/ /g, '') === y.replace(/ /g, '')) return { s: 'match', why: 'vessel_prefix' };
+    return { s: 'mismatch', why: 'strict' };
+  }
+  function strictPkg(a, b) {
+    if (looseSame(a, b)) return { s: 'match' };
+    var x = normPackageType(a), y = normPackageType(b);
+    if (x && x === y && codeIn(PKG, x)) return { s: 'match', why: 'pkg_same' };
+    return { s: 'mismatch', why: 'strict' };
+  }
   /* Strict check, names (owner, 2026-11-15: «في البوليصة فقط أضاف مدينة الشاحن اللي هي دكا لكن اسم العميل كما هو»): the
      same name with a PLACE written after it in one document — "OVIJAT FOOD & BEVERAGE INDUSTRIES LTD." / "… LTD., DHAKA",
      "NAS AL SHARQ TRADING COMPANY LLC." / "… LLC., DAMMAM" — is a match (why 'place_added', the place is named in the
@@ -843,7 +901,13 @@
       if (d.key === 'container_numbers') return noPartial(d.cmp);
       return noPartial(d.cmp, 'id_exact');
     }
-    if (level === 'strict') return d.key === 'shipper' || d.key === 'consignee' ? strictName : strictText;
+    if (level === 'strict') {
+      if (d.key === 'shipper' || d.key === 'consignee') return strictName;
+      if (d.key === 'port_of_loading' || d.key === 'port_of_discharge') return strictPort;
+      if (d.key === 'vessel') return strictVessel;
+      if (d.key === 'package_type') return strictPkg;
+      return strictText;
+    }
     if (d.key === 'incoterms') {
       return function (a, b) {
         var r = d.cmp(a, b);
@@ -990,6 +1054,14 @@
       ar.push('الاسم نفسه؛ أُضيف بعده «' + r.place + '» (مدينة / مكان) في ' + DOC_AR[inDoc]);
       en.push('Same name; «' + r.place + '» (city / place) added after it in ' + DOC_EN[inDoc]);
     }
+    if (r.why === 'country_added') {
+      var inDoc2 = r.longer === 'a' ? A : B;
+      ar.push('المكان نفسه؛ أُضيف بعده اسم الدولة «' + r.place + '» في ' + DOC_AR[inDoc2]);
+      en.push('Same place; the country «' + r.place + '» added after it in ' + DOC_EN[inDoc2]);
+    }
+    if (r.why === 'same_port') { ar.push('الميناء نفسه مكتوبًا بطريقتين'); en.push('The same port written two ways'); }
+    if (r.why === 'vessel_prefix') { ar.push('السفينة نفسها؛ الفرق في «MV.» قبل الاسم أو رقم الرحلة فقط'); en.push('The same vessel; only «MV.» before the name or the voyage differs'); }
+    if (r.why === 'pkg_same') { ar.push('نوع الطرود نفسه (اختصار أو جمع، مثل CTNS = CARTONS)'); en.push('The same package type (abbreviation / plural, e.g. CTNS = CARTONS)'); }
     if (r.must === 'id_exact') { ar.push('الأرقام يجب أن تتطابق 100%'); en.push('Numbers must match 100%'); }
     if (r.must === 'hs_exact') { ar.push('رموز HS يجب أن تتطابق في أول 6 خانات'); en.push('HS codes must match on their first 6 digits'); }
     if (r.why === 'place') { ar.push('نفس الشرط بمكان تسليم مختلف'); en.push('Same term, different named place'); }
@@ -1340,7 +1412,7 @@
     DOC_LABELS: { ar: JSON.parse(JSON.stringify(DOC_AR)), en: JSON.parse(JSON.stringify(DOC_EN)) },
     PAIRS: (function () { var o = {}; PAIRS.forEach(function (p) { o[p[0]] = [p[1], p[2]]; }); return o; })(),
     FIELDS: F.map(function (d) { return { key: d.key, label_ar: d.ar, label_en: d.en, keys: d.keys, exp: d.exp.slice(), opt: d.opt.slice(), critical: d.crit, kind: d.kind }; }),
-    compare: compare, CHECK_MODES: CHECK_MODES.slice(), SIM_MIN: SIM_MIN, similarity: similarity, placeAfter: placeAfter,
+    compare: compare, CHECK_MODES: CHECK_MODES.slice(), SIM_MIN: SIM_MIN, similarity: similarity, placeAfter: placeAfter, strictPort: strictPort, strictVessel: strictVessel, strictPkg: strictPkg,
     // helpers (tests / UI)
     // the cmp* helpers are the lenient ones the rows use (case / spacing never differs: looseKey / looseSame)
     normName: normName, cmpName: lenient(cmpName), normPort: normPort, cmpPort: lenient(cmpPort), normCountry: normCountry, normCurrency: normCurrency,

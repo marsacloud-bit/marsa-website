@@ -197,7 +197,96 @@
       v = String(v).split(/\r?\n/)[0].replace(/^\s*(consignee|buyer|to)\s*[:：]\s*/i, '').trim();
       return v.slice(0, 300);
     }
-    return { BATCH_SLOT: BATCH_SLOT, isUuid: isUuid, parseMatchTx: parseMatchTx, matchTxLink: matchTxLink, pickReadings: pickReadings,
+    /* owner 2026-11-29 («الاسم بالعربي هو بالانجليزي»): the importer name on the documents in Latin letters
+       ("SEOV AL BAHAR FOOD TRADING EST.") is the same name as the chosen client's Arabic name («مؤسسة سيوف البحار
+       لتجارة الأغذية») or English name. Company-form words (EST / TRADING / CO / LLC …, مؤسسة / شركة / لتجارة …) and the
+       article (AL / EL, ال / لل) are left out and a few generic trade words are translated (الأغذية = FOOD). A Latin word
+       and an Arabic word are the same when the Latin letters spell the Arabic letters one by one (ف = F / V / PH, ي = Y / I
+       / E, و = W / O / U, ا = A / E …): a single Latin vowel between two consonants may stand for an unwritten short vowel (never at the
+       end of the word, never «EE» / «AU»), and a doubled Latin letter may stand for one Arabic letter — so SEOV = سيوف, BAHAR = بحار, but SAAD ≠ سعود,
+       HARBI ≠ حرب, MALIK ≠ مالكي. Latin against the English name: the same word or ≥ 85% alike letter by letter. The SAME
+       name = every word of each side has its word on the other side (≥ 2 words each). Used on the page only, and only
+       when the server listed this client as a close name or could not answer (it never teaches or links a name). */
+    var NM_LATIN_DROP = ['COMPANY', 'CO', 'LTD', 'LIMITED', 'LLC', 'ESTABLISHMENT', 'EST', 'ESTB', 'TRADING', 'TRADE', 'CORPORATION', 'CORP', 'INC',
+      'CONTRACTING', 'ENTERPRISE', 'ENTERPRISES', 'COMMERCIAL', 'GENERAL', 'SERVICES', 'SERVICE', 'INDUSTRIES', 'INDUSTRIAL', 'FACTORY', 'BRANCH',
+      'GROUP', 'FOR', 'AND', 'OF', 'THE', 'AL', 'EL', 'WLL', 'SPC', 'PJSC', 'JSC'];
+    var NM_LATIN_SAME = { FOODS: 'FOOD', FOODSTUFF: 'FOOD', FOODSTUFFS: 'FOOD', MATERIAL: 'MATERIALS' };
+    var NM_AR_DROP = ['شركه', 'مؤسسه', 'موسسه', 'مؤسسات', 'تجاره', 'التجاره', 'للتجاره', 'لتجاره', 'التجاريه', 'تجاريه', 'المحدوده', 'محدوده',
+      'شخص', 'واحد', 'فرع', 'مصنع', 'مصانع', 'العامه', 'عامه', 'للخدمات', 'خدمات', 'الصناعيه', 'مجموعه', 'المقاولات', 'للمقاولات', 'مقاولات',
+      'ذات', 'مسؤوليه', 'المسؤوليه', 'و'];
+    var NM_AR_SAME = { 'اغذيه': 'FOOD', 'غذائيه': 'FOOD', 'غذايه': 'FOOD', 'مواد': 'MATERIALS' };
+    // the Latin spellings of each Arabic letter ('' = may be silent)
+    var NM_AR_SPELL = { 'ا': ['A', 'AA', 'E'], 'ب': ['B', 'P'], 'ت': ['T'], 'ث': ['TH', 'T', 'S'], 'ج': ['J', 'G', 'DJ'], 'ح': ['H'], 'خ': ['KH', 'K'],
+      'د': ['D'], 'ذ': ['DH', 'Z', 'D'], 'ر': ['R'], 'ز': ['Z'], 'س': ['S'], 'ش': ['SH', 'CH'], 'ص': ['S'], 'ض': ['D', 'DH'], 'ط': ['T'],
+      'ظ': ['Z', 'DH'], 'ع': ['AA', 'AE', 'EA', 'A', 'E', 'O', 'I', ''], 'غ': ['GH', 'G'], 'ف': ['F', 'V', 'PH'], 'ق': ['Q', 'K', 'G'], 'ك': ['K', 'C', 'CK'],
+      'ل': ['L'], 'م': ['M'], 'ن': ['N'], 'ه': ['H'], 'و': ['WOO', 'WOU', 'WU', 'W', 'OU', 'OO', 'AW', 'AU', 'OW', 'O', 'U', 'V'], 'ي': ['Y', 'EE', 'II', 'AI', 'EI', 'AY', 'I', 'E', 'IE', 'EY'],
+      'ء': ['', 'A', 'E'], 'ئ': ['Y', 'I', 'E', ''], 'ؤ': ['W', 'O', 'U', ''] };
+    function nmStr(v) { return typeof v === 'string' ? v : ''; }
+    function nmLatinWords(v) {
+      return nmStr(v).toUpperCase().replace(/&/g, ' AND ').replace(/[^A-Z0-9]+/g, ' ').trim().split(' ')
+        .map(function (w) { return NM_LATIN_SAME[w] || w; })
+        .filter(function (w) { return w.length > 1 && NM_LATIN_DROP.indexOf(w) === -1; });
+    }
+    // Arabic words as letters (a translated generic word becomes its Latin word, marked with a leading '=')
+    function nmArabicWords(v) {
+      var t = nmStr(v).replace(/[ً-ٰٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي');
+      return t.replace(/[^ء-ي0-9]+/g, ' ').trim().split(' ')
+        .map(function (w) { return w.replace(/ة$/, 'ه'); })
+        .filter(function (w) { return w && NM_AR_DROP.indexOf(w) === -1; })
+        .map(function (w) {
+          if (w.length > 3 && w.indexOf('ال') === 0) w = w.slice(2); else if (w.length > 3 && w.indexOf('لل') === 0) w = w.slice(2);
+          return NM_AR_SAME[w] ? '=' + NM_AR_SAME[w] : w;
+        })
+        .filter(function (w) { return w.length > 1 && NM_AR_DROP.indexOf(w) === -1; });
+    }
+    var NM_VOWEL = 'AEIOU';
+    // does Latin word L spell Arabic word A letter by letter?
+    function nmSpells(L, A) {
+      if (A.charAt(0) === '=') return L === A.slice(1);
+      var memo = {};
+      function go(i, j) {
+        var k = i + ',' + j;
+        if (memo[k] !== undefined) return memo[k];
+        var ok = false;
+        if (j === A.length) ok = i === L.length;
+        else {
+          var c = A.charAt(j), opts = NM_AR_SPELL[c] || [];
+          var last = j === A.length - 1;
+          if (c === 'ه' && last) opts = ['AH', 'H', 'A', 'EH', 'E', ''];   // the ending ة / ه
+          for (var o = 0; o < opts.length && !ok; o++) {
+            var sp = opts[o];
+            if (L.substr(i, sp.length) === sp && (sp !== '' || true)) ok = go(i + sp.length, j + 1);
+          }
+          // an unwritten short vowel inside the word (never the last Latin letter)
+          // (a single vowel between two consonants: «EE» / «AU» are long vowels and must be written in Arabic)
+          if (!ok && i > 0 && i < L.length - 1 && NM_VOWEL.indexOf(L.charAt(i)) !== -1
+              && NM_VOWEL.indexOf(L.charAt(i - 1)) === -1 && NM_VOWEL.indexOf(L.charAt(i + 1)) === -1) ok = go(i + 1, j);
+          // a doubled Latin letter for one Arabic letter (shadda)
+          if (!ok && i > 0 && L.charAt(i) === L.charAt(i - 1) && NM_VOWEL.indexOf(L.charAt(i)) === -1) ok = go(i + 1, j);
+        }
+        memo[k] = ok;
+        return ok;
+      }
+      return L.length <= 30 && A.length <= 30 && go(0, 0);
+    }
+    function nmLev(a, b) {
+      var m = a.length, n = b.length, prev = [], cur, i, j;
+      for (j = 0; j <= n; j++) prev.push(j);
+      for (i = 1; i <= m; i++) { cur = [i]; for (j = 1; j <= n; j++) cur.push(Math.min(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))); prev = cur; }
+      return prev[n];
+    }
+    function nmLatinSame(a, b) { return a === b || (Math.min(a.length, b.length) >= 4 && 1 - nmLev(a, b) / Math.max(a.length, b.length) >= 0.85); }
+    function nmCovers(xs, ys, same) { return xs.every(function (x) { return ys.some(function (y) { return same(x, y); }); }); }
+    function sameName(src, ar, en) {
+      var s = nmLatinWords(src);
+      if (s.length < 2 || /[ء-ي]/.test(nmStr(src))) return false;
+      var e = nmLatinWords(en);
+      if (e.length >= 2 && nmCovers(s, e, nmLatinSame) && nmCovers(e, s, nmLatinSame)) return true;
+      var a = nmArabicWords(ar);
+      if (a.length < 2) return false;
+      return nmCovers(s, a, nmSpells) && nmCovers(a, s, function (x, y) { return nmSpells(y, x); });
+    }
+    return { BATCH_SLOT: BATCH_SLOT, isUuid: isUuid, sameName: sameName, parseMatchTx: parseMatchTx, matchTxLink: matchTxLink, pickReadings: pickReadings,
       parseMatchId: parseMatchId, matchLink: matchLink, noteOfSaved: noteOfSaved, savedMatchIds: savedMatchIds, savedDiff: savedDiff, savedSummary: savedSummary,
       readingOf: readingOf, draftNext: draftNext, draftPayload: draftPayload, draftKey: draftKey, importerName: importerName };
   })();
@@ -2513,19 +2602,24 @@
       if (!NT || !NT.clientId) return 'ok';
       if (!D || !D.matchName) return 'noname';
       var m = D.match;
-      if (!m) return D.matchFailed ? 'failed' : 'pending';
+      if (!m) return D.matchFailed ? (ntSameName(D) ? 'ok' : 'failed') : 'pending';
       var cands = Array.isArray(m.candidates) ? m.candidates : [];
       if (m.preselect === NT.clientId) return 'ok';
       if (m.preselect && m.preselect !== NT.clientId) return 'other';
-      return cands.some(function (c) { return c.client_id === NT.clientId; }) ? 'near' : 'none';
+      var near = cands.some(function (c) { return c.client_id === NT.clientId; });
+      // owner 2026-11-29: the documents' Latin name is the chosen client's Arabic / English name → no confirmation needed
+      // (only when the server listed this client among the close names; a name it did not find at all still asks)
+      if (near && ntSameName(D)) return 'ok';
+      return near ? 'near' : 'none';
     }
+    function ntSameName(D) { return !!(NT && NT.clientId && D && D.matchName && P.sameName(D.matchName, NT.name, NT.nameEn)); }
     function ntClientBlock(form, D) {
       var box = el('div', 'ocr-nt-client');
       box.appendChild(el('p', 'ocr-nt-client-name', T('nt_client_chosen', { name: NT.name || '' })));
       var st = ntMatchState(D), cands = D.match && Array.isArray(D.match.candidates) ? D.match.candidates : [];
       var other = st === 'other' ? cands.filter(function (c) { return c.client_id === D.match.preselect; })[0] : null;
       var tone = st === 'ok' ? 'alert-success' : st === 'other' ? 'alert-danger' : st === 'pending' ? 'alert-info' : 'alert-warning';
-      var msg = T('nt_match_' + st, { name: D.matchName || '', other: other ? (L(other, 'name') || other.name_ar || other.name_en || '') : '' });
+      var msg = T(st === 'ok' && ntSameName(D) && !(D.match && D.match.preselect === NT.clientId) ? 'nt_match_same' : 'nt_match_' + st, { name: D.matchName || '', other: other ? (L(other, 'name') || other.name_ar || other.name_en || '') : '' });
       var a = el('div', 'alert ' + tone + ' ocr-nt-match');
       a.setAttribute('role', st === 'other' ? 'alert' : 'note');
       a.appendChild(el('span', 'ocr-nt-mark', st === 'ok' ? '✓ ' : st === 'other' ? '✗ ' : st === 'pending' ? '' : '! '));
@@ -2593,6 +2687,8 @@
         if (S.running || S.saving || made) return;
         var o = sel.options[sel.selectedIndex];
         NT.clientId = sel.value || null; NT.name = sel.value && o ? String(o.textContent).split(' — ')[0] : '';
+        var picked = (NT.rows || []).filter(function (c) { return c.id === NT.clientId; })[0];
+        NT.name = picked && picked.name_ar ? picked.name_ar : NT.name; NT.nameEn = picked && picked.name_en ? picked.name_en : '';
         // a client changed after the reading: the draft panel starts again with the new client
         if (S.draft && !S.draft.txId) { S.draft.match = null; S.draft.matchFailed = false; S.draft.open = false; S.draft.autoOpened = false; S.draft.confirmClient = false; S.draft.clientSel = ''; S.draft.clientId = null; }
         renderNewTx(); syncRun();

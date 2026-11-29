@@ -123,7 +123,7 @@ check('drivers toggle: never guesses or forces a class — sends no driver_class
 });
 check('#new-tx: the importer check failing shows «failed» (ar + en), the client list gets the focus back', () => {
   const om = rd('assets/js/ocr-match.js'), io = rd('assets/i18n/ocr.js');
-  return (/if \(!m\) return D\.matchFailed \? 'failed' : 'pending';/.test(om) && /if \(!r \|\| r\.error \|\| !r\.data\) \{ D\.matchFailed = true; return; \}/.test(om)
+  return (/if \(!m\) return D\.matchFailed \? \(ntSameName\(D\) \? 'ok' : 'failed'\) : 'pending';/.test(om) && /if \(!r \|\| r\.error \|\| !r\.data\) \{ D\.matchFailed = true; return; \}/.test(om)
     && /var again = \$\('ocr-nt-client'\);/.test(om) && (io.match(/nt_match_failed:/g) || []).length === 2) || 'new-tx';
 });
 check('nav icons: every app-shell NAV icon exists in ICONS («السائقون» no longer falls back to info)', () => {

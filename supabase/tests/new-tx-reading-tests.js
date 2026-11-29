@@ -76,7 +76,7 @@ check('confirmDraft: a name not matching the chosen client needs the confirmatio
 
 // ntMatchState in a sandbox
 const src = fnBody('ntMatchState') + '\n    }';
-const box = { NT: null };
+const box = { NT: null, SAME: false, ntSameName: function () { return box.SAME; } };   // owner 2026-11-29: the Arabic / English same-name check (stubbed)
 vm.createContext(box);
 vm.runInContext(src + '\nthis.f = ntMatchState;', box);
 const C1 = 'c1', C2 = 'c2';
@@ -89,6 +89,15 @@ check('ntMatchState: the name is this client\'s (preselect) → ok', () => st({ 
 check('ntMatchState: the name is another client\'s → other', () => st({ clientId: C1 }, { matchName: 'ACME', match: { preselect: C2, candidates: [{ client_id: C2 }] } }) === 'other');
 check('ntMatchState: close names include this client → near', () => st({ clientId: C1 }, { matchName: 'ACME', match: { preselect: null, candidates: [{ client_id: C1 }] } }) === 'near');
 check('ntMatchState: not found at all → none', () => st({ clientId: C1 }, { matchName: 'ACME', match: { preselect: null, candidates: [] } }) === 'none');
+check('ntMatchState (owner 2026-11-29): the documents\' name is the client\'s own name in English → ok when the server listed this client (near) or could not answer (failed); a name it did not find (none) or another client\'s stays', () => {
+  box.SAME = true;
+  const r = [st({ clientId: C1 }, { matchName: 'ACME', match: { preselect: null, candidates: [{ client_id: C1 }] } }),
+    st({ clientId: C1 }, { matchName: 'ACME', match: { preselect: null, candidates: [] } }),
+    st({ clientId: C1 }, { matchName: 'ACME', matchFailed: true }),
+    st({ clientId: C1 }, { matchName: 'ACME', match: { preselect: C2, candidates: [{ client_id: C2 }] } })];
+  box.SAME = false;
+  return JSON.stringify(r) === JSON.stringify(['ok', 'none', 'ok', 'other']) || JSON.stringify(r);
+});
 
 // labels
 const I = rd('assets/i18n/ocr.js'), L = rd('assets/i18n/lrpt.js');

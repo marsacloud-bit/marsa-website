@@ -863,6 +863,26 @@ eq('importerName: the B/L consignee (first line, «CONSIGNEE:» dropped), else t
   [XP.importerName({ consignee: 'CONSIGNEE: TEST TRADING CO.\nP.O. BOX 1' }, { buyer_name: 'X' }), XP.importerName({}, { buyer_name: 'Buyer Co' }),
     XP.importerName({ consignee_name: 'شركة الاختبار' }, {}), XP.importerName({}, {})],
   ['TEST TRADING CO.', 'Buyer Co', 'شركة الاختبار', '']);
+eq('sameName (owner 2026-11-29): the documents\' Latin name = the chosen client\'s Arabic / English name; other names stay different',
+  [XP.sameName('SEOV AL BAHAR FOOD TRADING EST.', 'مؤسسة سيوف البحار لتجارة الأغذية', ''),
+    XP.sameName('SEOV AL BAHAR FOOD TRADING EST.', 'مؤسسة سيوف البحار لتجارة الأغذية', 'Seyouf Al Bahar Foodstuff Est.'),
+    XP.sameName('AL NAKHEEL IMPORT CO.', '', 'Al Nakheel Import Company'),
+    XP.sameName('KHALED AL OTAIBI TRADING EST', 'مؤسسة خالد العتيبي للتجارة', ''),
+    XP.sameName('SEOV AL BAHAR FOOD TRADING EST.', 'مؤسسة البحار للحديد', ''),
+    XP.sameName('SEOV AL BAHAR FOOD TRADING EST.', 'مؤسسة سيوف البحار لتجارة الأغذية والمشروبات', ''),
+    XP.sameName('AL RAYAN TRADING CO', 'شركة الريان', ''),
+    XP.sameName('مؤسسة سيوف البحار', 'مؤسسة سيوف البحار', ''),
+    XP.sameName('', 'مؤسسة سيوف البحار', ''),
+    // review 2026-11-29: different names that only sound alike stay different
+    XP.sameName('SAAD FOOD', 'سعود للأغذية', ''), XP.sameName('SAAD FOOD', 'سعيد للأغذية', ''), XP.sameName('HASSAN FOOD', 'حسين للأغذية', ''),
+    XP.sameName('OMAR FOOD', 'عامر للأغذية', ''), XP.sameName('AL MALIK FOOD', 'المالكي للأغذية', ''), XP.sameName('AL HARBI FOOD', 'الحرب للأغذية', ''),
+    XP.sameName('NOOR AL HUDA TRADING', 'نار الهادي', ''), XP.sameName('AHMED ALI TRADING', '', 'HAMED ALI TRADING'), XP.sameName('SAMI FOOD', '', 'SUMO FOOD'),
+    XP.sameName({}, {}, {}),
+    // and the same names written the usual ways still match
+    XP.sameName('SAAD FOOD', 'سعد للأغذية', ''), XP.sameName('OMAR FOOD', 'عمر للأغذية', ''), XP.sameName('AL HARBI FOOD', 'الحربي للأغذية', '')],
+  [true, true, true, true, false, false, false, false, false,
+    false, false, false, false, false, false, false, false, false, false,
+    true, true, true]);
 check('fasah-sheet readings draft with src.tx: strip «مسودة معاملة MRS-…», txId set (export log filters {transaction_id}); without: «مسودة — قبل إنشاء المعاملة»', () => {
   const docs = { bl: { fields: { bl_number: 'ABC1', consignee: 'X' }, items: [], containers: [] }, invoice: { fields: { invoice_number: 'I1' }, items: [], containers: [] } };
   const t = (k, v) => { let x = dctx.window.MarsaI18n.t('decl.' + k, v); return x === 'decl.' + k ? k : x; };
