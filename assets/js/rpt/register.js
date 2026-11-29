@@ -56,6 +56,9 @@
   // the dashboard tiles / admin.js redirect speak status / stage / daftra / branchId
   var ALIAS = { status: 'operational_status', stage: 'declaration_status', daftra: 'daftra_state', branchId: 'branch_id' };
   var DRAFT = ['only', 'approved'];   // ?draft= (client side, see the header)
+  // owner 2026-11-29: cancelled transactions are hidden by default (client side, on the loaded page);
+  // ?cancelled=show shows them with the others, ?cancelled=only shows only them (quick chip «الملغاة»)
+  var CANCEL = ['show', 'only'];
   var DRAFT_CAP = 500;                // listTransactions limit for the live drafts
   var ST = null, CF_STATE = null, ST_ORG = null;   // the filters belong to the org they were set in (ST_ORG)
 
@@ -71,6 +74,8 @@
     });
     var dr = q ? (Array.isArray(q.draft) ? q.draft[0] : q.draft) : '';
     if (DRAFT.indexOf(String(dr || '')) !== -1) { s.draft = String(dr); any = true; }
+    var cn = q ? (Array.isArray(q.cancelled) ? q.cancelled[0] : q.cancelled) : '';
+    if (CANCEL.indexOf(String(cn || '')) !== -1) { s.cancelled = String(cn); any = true; }
     if (q && q.offset) s.offset = K.Q.int(q.offset);
     return any ? s : null;
   }
@@ -82,6 +87,7 @@
       o[k === 'operational_status' ? 'status' : k === 'declaration_status' ? 'stage' : k] = v;
     });
     if (DRAFT.indexOf(S.draft) !== -1) o.draft = S.draft;
+    if (CANCEL.indexOf(S.cancelled) !== -1) o.cancelled = S.cancelled;
     if (S.offset) o.offset = S.offset;
     return o;
   }
@@ -90,6 +96,11 @@
   function draftFilter(list, mode, drafts) {
     if (DRAFT.indexOf(mode) === -1) return list;
     return (list || []).filter(function (x) { return mode === 'only' ? isDraftRow(x, drafts) : !isDraftRow(x, drafts); });
+  }
+  // the cancelled filter on loaded rows: '' hides cancelled (default), 'show' keeps all, 'only' keeps only cancelled
+  function cancelFilter(list, mode) {
+    if (mode === 'show') return list;
+    return (list || []).filter(function (x) { return mode === 'only' ? !!(x && x.cancelled_at) : !(x && x.cancelled_at); });
   }
   // «الحالة» boxes (owner stages): the selection per box → 'all' | 'some' (with the selected members) | 'none'
   function groupSel(members, sel) {
@@ -185,7 +196,8 @@
       { id: 'daftra_draft', key: 'daftra_state', value: 'draft', label: 'q_daftra_draft', fin: true },
       { id: 're_export', key: 'transaction_type', value: 're_export', label: 'q_re_export' },
       { id: 'roro', key: 'cargo_unit_type', value: 'roro', label: 'q_roro' },
-      { id: 'drafts', key: 'draft', value: 'only', label: 'q_drafts' }
+      { id: 'drafts', key: 'draft', value: 'only', label: 'q_drafts' },
+      { id: 'cancelled', key: 'cancelled', value: 'only', label: 'q_cancelled' }
     ];
     function drawQuick() {
       U.clear(quickBox);
@@ -226,6 +238,7 @@
         K.field(lt('f_tx_type'), K.select('transaction_type', [['', t('all')], ['normal', K.lab('transaction_type', 'normal', api)], ['re_export', K.lab('transaction_type', 're_export', api)]], S.transaction_type)));
       if (finRead) F.push(K.field(lt('f_daftra_state'), K.select('daftra_state', [['', t('all')]].concat(opt(DAFTRA_STATES, function (c) { return K.famLab('tx_daftra_state', 'lrpt', 'dft_state', c); })), S.daftra_state)));
       F.push(K.field(lt('f_draft'), K.select('draft', [['', t('all')], ['only', lt('f_draft_only')], ['approved', lt('f_draft_approved')]], S.draft)));
+      F.push(K.field(lt('f_cancelled'), K.select('cancelled', [['', lt('f_cancelled_hide')], ['show', lt('f_cancelled_show')], ['only', lt('f_cancelled_only')]], S.cancelled || '')));
       F.push(K.field(lt('f_attention'), K.select('attention', [['', t('all')]].concat(opt(ATTENTION, function (c) { return lt('att_filter_' + c); })), S.attention)),
         K.field(t('f_date_field'), K.select('date_field', opt(DATE_FIELDS, function (c) { return K.lab('search_date_field', c, api) !== c ? K.lab('search_date_field', c, api) : lt('sdf_' + c); }), S.date_field || 'created')),
         K.field(t('f_from'), K.input('from', S.from, { type: 'date' })),
@@ -301,6 +314,8 @@
         });
         var dv = E.draft ? String(E.draft.value || '') : (S.draft || '');
         s.draft = DRAFT.indexOf(dv) !== -1 ? dv : '';
+        var cv = E.cancelled ? String(E.cancelled.value || '') : (S.cancelled || '');
+        s.cancelled = CANCEL.indexOf(cv) !== -1 ? cv : '';
         var badCount = ['containers_min', 'containers_max'].filter(function (k) { var c = E[k]; return c && String(c.value || '').trim() && !s[k]; })[0];
         var msg = badCount ? lt('err_count') : validate(K, s);
         err.hidden = !msg; err.textContent = msg || '';
@@ -310,7 +325,7 @@
         load();
       });
       var open = ['client_code', 'client_category', 'port_code', 'vessel', 'operator_q', 'agent_q', 'employee_id', 'containers_min', 'containers_max', 'declaration_status', 'operational_status',
-        'from', 'to', 'q', 'declaration_no', 'bl_number', 'container_no', 'client_id', 'client_q', 'draft'].some(function (k) { var v = S[k]; return v != null && v !== '' && !(Array.isArray(v) && !v.length); });
+        'from', 'to', 'q', 'declaration_no', 'bl_number', 'container_no', 'client_id', 'client_q', 'draft', 'cancelled'].some(function (k) { var v = S[k]; return v != null && v !== '' && !(Array.isArray(v) && !v.length); });
       var det = el('details', { class: 'app-card ops-card lrpt-adv' }, [el('summary', { class: 'lrpt-adv-sum', text: lt('adv_filters') }), el('div', { class: 'app-card-body' }, form)]);
       det.open = !!open;
       formBox.appendChild(det);
@@ -586,29 +601,41 @@
       var def = K.defs.tx_followup;
       var countP = el('p', { class: 'rpt-count', 'aria-live': 'polite' });
       var clearCf = el('button', { type: 'button', class: 'btn btn-sm btn-ghost rpt-cf-clear', text: lt('cf_clear_all'), hidden: true });
+      var cancelNote = el('span', { class: 'lrpt-cancel-note' });
       clearCf.addEventListener('click', function (e) { e.preventDefault(); if (cf) cf.clearAll(); });
       var bar = K.exportBar({ api: api, def: def, ctx: { finRead: finRead }, total: total, getFilters: function () { return lastFilters; },
         getRowFilter: function () {
-          var dOn = DRAFT.indexOf(S.draft) !== -1, cOn = !!(cf && cf.active());
-          if (!dOn && !cOn) return null;
-          return function (list) { var l = draftFilter(list, S.draft, ctx.drafts); return cOn ? cf.apply(l) : l; };
+          var dOn = DRAFT.indexOf(S.draft) !== -1, cOn = !!(cf && cf.active()), kOn = S.cancelled !== 'show';
+          if (!dOn && !cOn && !kOn) return null;
+          return function (list) { var l = cancelFilter(draftFilter(list, S.draft, ctx.drafts), S.cancelled || ''); return cOn ? cf.apply(l) : l; };
         },
         getCriteria: function () {
           var c = cf && cf.active() ? cf.describe().map(function (p) { return [lt('cf_crit', { c: p[0] }), p[1]]; }) : [];
           if (DRAFT.indexOf(S.draft) !== -1) c.unshift([lt('f_draft'), lt('f_draft_' + S.draft)]);
+          if (S.cancelled !== 'show') c.unshift([lt('f_cancelled'), lt(S.cancelled === 'only' ? 'f_cancelled_only' : 'f_cancelled_hide')]);
           return c.length ? c : null;
         } });
-      body.appendChild(el('div', { class: 'rpt-result-head' }, [el('div', { class: 'rpt-count-box' }, [countP, clearCf]),
+      body.appendChild(el('div', { class: 'rpt-result-head' }, [el('div', { class: 'rpt-count-box' }, [countP, cancelNote, clearCf]),
         el('div', { class: 'lrpt-export' }, [el('span', { class: 'lrpt-export-title text-xs text-muted', text: lt('followup_export') }), bar])]));
       var tableBox = el('div', { class: 'lrpt-reg-table' });
       tableBox.addEventListener('click', onRowClick);
       body.appendChild(tableBox);
       function paint() {
         U.clear(tableBox);
-        var dOn = DRAFT.indexOf(S.draft) !== -1, base = draftFilter(items, S.draft, ctx.drafts);
-        var shown = cf ? cf.apply(base) : base, cOn = cf ? cf.active() : 0, on = cOn || dOn;
-        countP.textContent = cOn ? lt('cf_shown', { n: K.fmtNum(shown.length, 0), m: K.fmtNum(items.length, 0), total: K.fmtNum(total, 0) })
-          : dOn ? lt('draft_shown', { n: K.fmtNum(shown.length, 0), m: K.fmtNum(items.length, 0), total: K.fmtNum(total, 0) }) : t('results_n', { n: K.fmtNum(total, 0) });
+        var dOn = DRAFT.indexOf(S.draft) !== -1, kMode = S.cancelled || '';
+        var base = cancelFilter(draftFilter(items, S.draft, ctx.drafts), kMode);
+        var hiddenCancelled = kMode === '' ? items.filter(function (x) { return x && x.cancelled_at; }).length : 0;
+        var kOn = kMode === 'only' || hiddenCancelled > 0;
+        var shown = cf ? cf.apply(base) : base, cOn = cf ? cf.active() : 0, on = cOn || dOn || kOn;
+        var nums = { n: K.fmtNum(shown.length, 0), m: K.fmtNum(items.length, 0), total: K.fmtNum(total, 0) };
+        countP.textContent = cOn ? lt('cf_shown', nums) : dOn ? lt('draft_shown', nums)
+          : kMode === 'only' ? lt('cancelled_shown', nums) : hiddenCancelled ? lt('cancelled_hidden_n', { n: K.fmtNum(hiddenCancelled, 0) }) : t('results_n', { n: K.fmtNum(total, 0) });
+        U.clear(cancelNote);
+        if (hiddenCancelled) {
+          var showC = el('button', { type: 'button', class: 'btn btn-sm btn-ghost', 'data-act': 'show-cancelled', text: lt('cancelled_show_btn') });
+          showC.addEventListener('click', function (e) { e.preventDefault(); S.cancelled = 'only'; S.offset = 0; drawAll(); });
+          cancelNote.appendChild(showC);
+        }
         clearCf.hidden = !cOn;
         var totals = on ? [] : [{ ref: K.t('total_n', { n: K.fmtNum(tt.count != null ? tt.count : total, 0) }), unit_count: tt.units != null ? +tt.units : null,
           operational_status: lt('att_totals', { c: K.fmtNum((tt.attention || {}).critical || 0, 0), w: K.fmtNum((tt.attention || {}).warning || 0, 0) }) }];
@@ -634,6 +661,6 @@
     render: function (root, api) { return render(root, api); },
     // test hooks
     _state: function () { return ST; }, _reset: function () { ST = null; CF_STATE = null; ST_ORG = null; },
-    _pure: { fromQuery: fromQuery, toQuery: toQuery, toFilters: toFilters, SCHEMA: SCHEMA, ALIAS: ALIAS, draftFilter: draftFilter, groupSel: groupSel }
+    _pure: { fromQuery: fromQuery, toQuery: toQuery, toFilters: toFilters, SCHEMA: SCHEMA, ALIAS: ALIAS, draftFilter: draftFilter, cancelFilter: cancelFilter, groupSel: groupSel }
   };
 })();

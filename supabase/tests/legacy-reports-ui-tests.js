@@ -609,7 +609,7 @@ function rtApi(calls, rows) {
     });
     check('quick filters: all, late, critical, Daftra drafts (finance reader), re-export, Ro-Ro, drafts (review fix 2026-11-20); «الكل» pressed', () => {
       const q = root.querySelectorAll('[data-quick]').map(b => b.getAttribute('data-quick'));
-      return (J(q) === J(['all', 'late', 'critical', 'daftra_draft', 're_export', 'roro', 'drafts']) && root.querySelector('[data-quick="all"]').getAttribute('aria-pressed') === 'true') || J(q);
+      return (J(q) === J(['all', 'late', 'critical', 'daftra_draft', 're_export', 'roro', 'drafts', 'cancelled']) && root.querySelector('[data-quick="all"]').getAttribute('aria-pressed') === 'true') || J(q);
     });
     const trs = () => root.querySelectorAll('.lrpt-table-card tbody tr');
     check('table: 3 rows, stage row tones + the attention stripe class, the Daftra column for a finance reader, a totals row', () => {
@@ -877,6 +877,31 @@ function rtApi(calls, rows) {
         && J(P.draftFilter([{ id: 'a', is_draft: false }, { id: 'b' }], 'only', { a: true, b: true }).map(x => x.id)) === J(['b'])
         && P.draftFilter([{ id: 'a' }], '', {}).length === 1) || J(s);
     });
+    check('pure (owner 2026-11-29): cancelled hidden by default, ?cancelled=show | only kept in the address, never sent to the server', () => {
+      const L = [{ id: 'a' }, { id: 'b', cancelled_at: '2026-11-29T10:00:00Z' }];
+      const s = P.fromQuery(K, { cancelled: 'only' });
+      return (s && s.cancelled === 'only' && P.toQuery({ cancelled: 'show' }).cancelled === 'show' && !('cancelled' in P.toQuery({ cancelled: 'evil' }))
+        && !('cancelled' in P.toFilters({ cancelled: 'only' }, true))
+        && J(P.cancelFilter(L, '').map(x => x.id)) === J(['a']) && J(P.cancelFilter(L, 'only').map(x => x.id)) === J(['b'])
+        && P.cancelFilter(L, 'show').length === 2) || J(s);
+    });
+    // owner 2026-11-29: a cancelled transaction is hidden by default; «عرض الملغاة» / the «الملغاة» chip shows only those
+    const CROWS = ROWS.map((x, i) => i === 2 ? Object.assign({}, x, { cancelled_at: '2026-11-29T10:00:00Z' }) : x);
+    const Ac = Object.assign(rtApi(calls, CROWS), { listTransactions: o => ok([]) });
+    R._reset();
+    root = await show({}, Ac);
+    check('a cancelled row is hidden by default; the count says one cancelled transaction is hidden, with a «عرض الملغاة» button', () => {
+      const btn = root.querySelector('[data-act="show-cancelled"]');
+      return (trs(root).length === 2 && !root.querySelector('.lrpt-table-card tbody tr.is-cancelled') && btn && /عرض الملغاة/.test(btn.textContent)
+        && /أُخفيت 1 معاملة ملغاة/.test(root.querySelector('.rpt-count').textContent)) || [trs(root).length, root.querySelector('.rpt-count').textContent];
+    });
+    root.querySelector('[data-act="show-cancelled"]').click(); await settle(20);
+    check('«عرض الملغاة» shows only the cancelled row and presses the «الملغاة» chip', () =>
+      (trs(root).length === 1 && trs(root)[0].classList.contains('is-cancelled') && root.querySelector('[data-quick="cancelled"]').getAttribute('aria-pressed') === 'true') || trs(root).length);
+    R._reset();
+    root = await show({ cancelled: 'show' }, Ac);
+    check('?cancelled=show: all rows, the cancelled one included', () => trs(root).length === 3 || trs(root).length);
+    R._reset();
     const Abad = Object.assign(rtApi(calls), { listTransactions: () => err('MRS_NETWORK') });
     root = await show({ draft: 'only' }, Abad);
     check('the drafts list could not be read + ?draft=only: a clear warning (no silent empty table)', () =>
