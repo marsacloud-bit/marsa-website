@@ -529,3 +529,6 @@ html[lang="en"] .h-word small { direction: ltr; }
 .h-sk-name { width: 72%; margin-bottom: 6px; height: 9px; }
 .h-sk-ref { width: 42%; height: 7px; background: #F1EEE9; }
 .h-sk-av { background: #EFEBE4 !important; color: transparent !important; }
+/* owner: the journey card — no sample number or person name, grey placeholder boxes instead */
+.h-sk-scref { display: inline-block; width: 118px; height: 12px; border-radius: 4px; }
+.h-sk-who { width: 96px; height: 11px; margin-bottom: 6px; }

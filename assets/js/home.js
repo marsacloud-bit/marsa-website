@@ -410,7 +410,7 @@
     var card = q('[data-h-scene]');
     if (card) { card.classList.remove('is-swap'); void card.offsetWidth; if (!REDUCED) card.classList.add('is-swap'); }
     var ph = q('[data-h-person]'); if (ph) { ph.textContent = ''; ph.appendChild(personSvg(s.who)); }
-    var nm = q('[data-h-name]'); if (nm) nm.textContent = t(p.name);
+    // no person names: a grey placeholder line in the card (owner)
     var rl = q('[data-h-role]'); if (rl) rl.textContent = t(p.role);
     var stp = q('[data-h-step]'); if (stp) stp.textContent = t('jStep', { n: i + 1, t: n });
     var chip = q('[data-h-status]'); if (chip) { chip.textContent = t(s.st); chip.classList.toggle('is-final', i === n - 1); }
@@ -459,12 +459,11 @@
   function repaintJourney() { if (q('[data-h-track]')) { buildTrack(); if (J.i >= 0) show(J.i); paintPlay(); } }
 
   /* ---------------- the hero panel picture, alive (fake data in a loop; paused off-screen) ---------------- */
-  var LIVE = { on: false, timers: [], ref: 231, pool: 0, rows: null };
-  var POOL = [['mC4', 'mAv4'], ['mC5', 'mAv5'], ['mC6', 'mAv6'], ['mC1', 'mAv1'], ['mC2', 'mAv2'], ['mC3', 'mAv3']];
+  var LIVE = { on: false, timers: [], rows: null };
   var STATUS = { mS4: '', mS1: 'acc', mS2: 'warn', mS3: 'ok' };
   var NEXT = { mS4: 'mS1', mS1: 'mS2', mS2: 'mS3', mS3: 'mS3' };
   function liveRows() {
-    if (!LIVE.rows) LIVE.rows = [{ c: 'mC1', a: 'mAv1', ref: 231, s: 'mS1' }, { c: 'mC2', a: 'mAv2', ref: 230, s: 'mS2' }, { c: 'mC3', a: 'mAv3', ref: 229, s: 'mS3' }];
+    if (!LIVE.rows) LIVE.rows = [{ s: 'mS1' }, { s: 'mS2' }, { s: 'mS3' }];
     return LIVE.rows;
   }
   function rowNode(r, isNew) {
@@ -485,9 +484,8 @@
   function liveTick() {
     // a new transaction arrives at the top; the others move one stage on; the oldest leaves
     var rows = liveRows();
-    var p = POOL[LIVE.pool % POOL.length]; LIVE.pool++;
     rows.forEach(function (r) { r.s = NEXT[r.s]; });
-    rows.unshift({ c: p[0], a: p[1], ref: ++LIVE.ref, s: 'mS4' });
+    rows.unshift({ s: 'mS4' });
     rows.length = 3;
     drawRows(true);
     var box = doc.querySelector('[data-h-list]');
