@@ -36,6 +36,8 @@
     { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'attention_rules', 'audit', 'errors', 'legacy_import'] },
     { id: 'account', items: ['portal', 'request', 'tracking'] }
   ];
+  // owner 2026-11-29: «قراءة المستندات» sits inside «المعاملات» — a sub-item right under it (alone when «المعاملات» is not shown)
+  var CHILDREN = { register: ['ocr'] };
   var TOP_ONLY = { search: 1, help: 1, platform: 1 };   // in the top bar / the user menu, not in the office menu
   var OPEN_DEFAULT = { daily: true, account: true };
   // the platform panel (platform.html): its own sections, in the owner's order
@@ -160,16 +162,19 @@
       var byId = {}, used = {};
       items.forEach(function (it) { byId[it.id] = it; });
       var hasRegister = !!byId.register;
+      var childOf = {};
+      Object.keys(CHILDREN).forEach(function (pid) { if (byId[pid]) CHILDREN[pid].forEach(function (cid) { if (byId[cid]) childOf[cid] = pid; }); });
       var openSt = groupState();
       GROUPS.concat([{ id: 'more', items: items.map(function (it) { return it.id; }) }]).forEach(function (g) {
         var rows = g.items.filter(function (id) {
-          if (!byId[id] || used[id] || TOP_ONLY[id]) return false;
+          if (!byId[id] || used[id] || TOP_ONLY[id] || childOf[id]) return false;
           if (id === 'transactions' && hasRegister) return false;   // merged into «المعاملات»
           return true;
         }).map(function (id) { used[id] = true; return byId[id]; });
         if (!rows.length) return;
         var open = openSt[g.id] !== undefined ? !!openSt[g.id] : !!OPEN_DEFAULT[g.id];
-        if (rows.some(function (r) { return r.id === activeId(); })) open = true;
+        var act = activeId();
+        if (rows.some(function (r) { return r.id === act || (CHILDREN[r.id] || []).indexOf(act) !== -1; })) open = true;
         var list = el('ul', { class: 'pl-list', id: 'pl-grp-' + g.id });
         var btn = el('button', { class: 'pl-grp-btn', type: 'button', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': 'pl-grp-' + g.id },
           [el('span', { text: t('pl_grp_' + g.id) }), el('span', { class: 'pl-grp-count', hidden: true }), ico('chevron')]);
@@ -181,12 +186,17 @@
           var s = groupState(); s[g.id] = !now; store(GRP_KEY, JSON.stringify(s));
           groupCounts();
         });
-        rows.forEach(function (it) {
+        function link(it, sub) {
           var label = has('pnav_' + it.id) ? t('pnav_' + it.id) : it.label;
           var href = it.local && it.href.indexOf('#') !== -1 ? '#' + it.href.split('#')[1] : it.href;
-          var a = el('a', { class: 'pl-link', href: href, 'data-nav-id': it.id, title: label }, [ico(it.icon || 'info'), el('span', { text: label })]);
+          var a = el('a', { class: 'pl-link' + (sub ? ' pl-sublink' : ''), href: href, 'data-nav-id': it.id, title: label }, [ico(it.icon || 'info'), el('span', { text: label })]);
           a.addEventListener('click', function () { if (body.classList.contains('pl-open')) closeDrawer(); });
-          list.appendChild(el('li', null, [a]));
+          return a;
+        }
+        rows.forEach(function (it) {
+          var kids = (CHILDREN[it.id] || []).filter(function (cid) { return childOf[cid] === it.id && !used[cid]; });
+          kids.forEach(function (cid) { used[cid] = true; });
+          list.appendChild(el('li', null, [link(it), kids.length ? el('ul', { class: 'pl-sublist' }, kids.map(function (cid) { return el('li', null, [link(byId[cid], true)]); })) : null]));
         });
         nav.appendChild(grp);
       });

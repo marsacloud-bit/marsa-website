@@ -90,6 +90,11 @@ check('«الفريق» menu label in Arabic and English', () => {
   return (D.ar.nav_team === 'الفريق' && D.en.nav_team === 'Team') || JSON.stringify([D.ar.nav_team, D.en.nav_team]);
 });
 
+check('owner 2026-11-29: «قراءة المستندات» is a sub-item inside «المعاملات» (CHILDREN register → ocr, its own sub-list), in «daily» as the fallback', () => {
+  const daily = groups.find(g => g.id === 'daily');
+  return (/var CHILDREN = \{ register: \['ocr'\] \};/.test(chrome) && /class: 'pl-sublist'/.test(chrome) && /\.pl-sublist \{/.test(css)
+    && daily.items.indexOf('ocr') > daily.items.indexOf('register')) || 'children';
+});
 check('two panels: platform.html has its own menu (its sections), the office menu has no «platform» item', () => {
   const pf = read('platform.html');
   const ids = [...chrome.matchAll(/\['pf_[a-z]+', '(pf-[a-z]+-title)'/g)].map(m => m[1]);
