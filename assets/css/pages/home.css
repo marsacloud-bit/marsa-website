@@ -523,3 +523,9 @@ html[lang="en"] .h-word small { direction: ltr; }
 .h-scene-card { position: relative; }
 .h-sample-in { position: static; margin-block-end: 10px; box-shadow: none; }
 @media (max-width: 720px) { .h-shot .h-sample { position: relative; inset: auto; margin-block-end: 8px; } }
+
+/* owner: «آخر المعاملات» rows as grey placeholder lines (no sample names / numbers) */
+.h-sk { display: block; height: 8px; border-radius: 4px; background: #E9E5DE; }
+.h-sk-name { width: 72%; margin-bottom: 6px; height: 9px; }
+.h-sk-ref { width: 42%; height: 7px; background: #F1EEE9; }
+.h-sk-av { background: #EFEBE4 !important; color: transparent !important; }

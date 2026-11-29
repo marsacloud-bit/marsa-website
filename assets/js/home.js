@@ -469,8 +469,9 @@
   }
   function rowNode(r, isNew) {
     return el('div', { class: 'h-row' + (isNew ? ' is-new' : '') }, [
-      el('span', { class: 'h-av', text: t(r.a) }),
-      el('span', { class: 'who' }, [el('b', { text: t(r.c) }), el('small', { class: 'h-num', text: 'ABC-2026-' + String(r.ref).padStart(6, '0') })]),
+      // no names or numbers: grey placeholder lines only (owner)
+      el('span', { class: 'h-av h-sk-av' }),
+      el('span', { class: 'who' }, [el('i', { class: 'h-sk h-sk-name' }), el('i', { class: 'h-sk h-sk-ref' })]),
       el('span', { class: 'h-chip ' + (STATUS[r.s] || 'acc'), text: t(r.s) })
     ]);
   }
