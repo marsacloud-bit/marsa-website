@@ -470,7 +470,7 @@
   function rowNode(r, isNew) {
     return el('div', { class: 'h-row' + (isNew ? ' is-new' : '') }, [
       el('span', { class: 'h-av', text: t(r.a) }),
-      el('span', { class: 'who' }, [el('b', { text: t(r.c) }), el('small', { class: 'h-num', text: 'CC-2026-' + String(r.ref).padStart(6, '0') })]),
+      el('span', { class: 'who' }, [el('b', { text: t(r.c) }), el('small', { class: 'h-num', text: 'ABC-2026-' + String(r.ref).padStart(6, '0') })]),
       el('span', { class: 'h-chip ' + (STATUS[r.s] || 'acc'), text: t(r.s) })
     ]);
   }
