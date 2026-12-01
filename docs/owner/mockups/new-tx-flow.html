@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نموذج: المعاملة الجديدة</title>
+<!-- Mockup only (fake data). Not part of the site; no scripts load from the network. -->
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --line:#e6e1d7; --ink:#2a2a28; --mute:#7a766d; --acc:#2f6f62; --acc-soft:#e3efe9;
+          --ok:#2e8b57; --ok-bg:#e5f4ea; --warn:#b7860b; --warn-bg:#fdf3d6; --bad:#c0392b; --bad-bg:#fbe5e2; --off:#bdb8ad; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI",Tahoma,sans-serif; background:var(--bg); color:var(--ink); font-size:14px; }
+  .ltr { direction:ltr; unicode-bidi:isolate; font-family:Consolas,monospace; }
+  header.top { display:flex; align-items:center; gap:12px; padding:10px 18px; background:var(--card); border-bottom:1px solid var(--line); }
+  header.top b { font-size:16px; }
+  .switch { margin-inline-start:auto; display:flex; gap:6px; }
+  .switch button { border:1px solid var(--line); background:var(--card); padding:7px 14px; border-radius:20px; cursor:pointer; font:inherit; }
+  .switch button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .view { display:none; padding:16px 18px; } .view.on { display:block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  .btn { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:11px 22px; font:inherit; font-weight:600; cursor:pointer; }
+  .btn.ghost { background:transparent; color:var(--acc); border:1px solid var(--acc); }
+  .pill { display:inline-flex; align-items:center; gap:4px; padding:2px 9px; border-radius:20px; font-size:12px; font-weight:600; }
+  .pill.ok { background:var(--ok-bg); color:var(--ok); } .pill.warn { background:var(--warn-bg); color:var(--warn); } .pill.bad { background:var(--bad-bg); color:var(--bad); }
+  /* three panes */
+  .tx { display:grid; grid-template-columns:240px 1fr 260px; grid-template-rows:auto 1fr; gap:14px; min-height:calc(100vh - 90px); }
+  .tx-head { grid-column:1/-1; display:flex; align-items:center; gap:14px; padding:12px 16px; }
+  .tx-head h1 { font-size:18px; margin:0; }
+  .tx-head .sub { color:var(--mute); }
+  .steps { padding:10px; } .steps ol { list-style:none; margin:0; padding:0; }
+  .steps li { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:8px; cursor:pointer; }
+  .steps li.cur { background:var(--acc-soft); font-weight:700; }
+  .dot { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:12px; color:#fff; flex:none; }
+  .d-ok { background:var(--ok); } .d-warn { background:var(--warn); } .d-bad { background:var(--bad); } .d-off { background:var(--off); }
+  .steps small { color:var(--mute); margin-inline-start:auto; font-weight:400; }
+  .main { padding:18px 20px; display:flex; flex-direction:column; }
+  .main h2 { margin:0 0 4px; font-size:17px; }
+  .cmp { width:100%; border-collapse:collapse; margin:14px 0; }
+  .cmp th, .cmp td { text-align:start; padding:9px 10px; border-bottom:1px solid var(--line); }
+  .cmp th { color:var(--mute); font-weight:600; font-size:13px; }
+  .cmp tr.warn td { background:var(--warn-bg); }
+  .choose label { margin-inline-end:14px; }
+  .next { margin-top:auto; display:flex; align-items:center; gap:12px; border-top:1px solid var(--line); padding-top:14px; }
+  .next .hint { color:var(--mute); }
+  .docs { padding:12px; }
+  .drop { border:2px dashed var(--acc); background:var(--acc-soft); border-radius:10px; padding:18px 10px; text-align:center; color:var(--acc); font-weight:600; margin-bottom:12px; }
+  .thumbs { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .thumb { border:1px solid var(--line); border-radius:8px; padding:8px; font-size:12px; text-align:center; }
+  .thumb .pg { height:54px; background:repeating-linear-gradient(#fff 0 7px,#eee 7px 8px); border:1px solid var(--line); margin-bottom:6px; border-radius:4px; }
+  /* archive */
+  .bar { display:flex; gap:22px; align-items:center; padding:14px 18px; margin-bottom:14px; }
+  .bar .num { font-size:22px; font-weight:700; }
+  .prog { flex:1; height:10px; background:var(--line); border-radius:6px; overflow:hidden; }
+  .prog i { display:block; height:100%; width:52%; background:var(--acc); }
+  table.q { width:100%; border-collapse:collapse; }
+  table.q th, table.q td { padding:11px 12px; border-bottom:1px solid var(--line); text-align:start; }
+  table.q th { color:var(--mute); font-size:13px; position:sticky; top:0; background:var(--card); }
+  .chain { display:flex; gap:4px; }
+  .chain span { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:11px; color:#fff; }
+  .legend { display:flex; gap:16px; color:var(--mute); padding:10px 4px; font-size:13px; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:50%; vertical-align:middle; margin-inline-end:4px; }
+  .upload { display:flex; gap:14px; align-items:center; padding:16px 18px; margin-bottom:14px; }
+  .upload .drop { margin:0; flex:1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <b>نموذج مرئي — بيانات وهمية</b>
+  <div class="switch">
+    <button class="on" data-v="v-tx">معاملة جارية</button>
+    <button data-v="v-arch">المعاملات المنتهية (الأرشيف)</button>
+  </div>
+</header>
+
+<!-- ============ live transaction: three panes ============ -->
+<section class="view on" id="v-tx">
+  <div class="tx">
+    <div class="card tx-head">
+      <h1>معاملة <span class="ltr">CC-2026-000123</span></h1>
+      <span class="pill warn">⚠ تحتاج مراجعة</span>
+      <span class="sub">شركة الريف الأخضر (وهمي) · فرع جدة · استيراد بحري</span>
+    </div>
+
+    <aside class="card steps">
+      <ol>
+        <li><span class="dot d-ok">✓</span>أ — العميل</li>
+        <li><span class="dot d-ok">✓</span>ب — البوليصة</li>
+        <li><span class="dot d-ok">✓</span>ج — الفاتورة</li>
+        <li><span class="dot d-ok">✓</span>د — بيان التعبئة</li>
+        <li class="cur"><span class="dot d-warn">!</span>هـ — البيان الجمركي<small>الآن</small></li>
+        <li><span class="dot d-off">و</span>و — السدادات</li>
+        <li><span class="dot d-off">ز</span>ز — الفسح والتسليم</li>
+        <li><span class="dot d-off">ح</span>ح — الأرضيات</li>
+        <li><span class="dot d-off">ط</span>ط — الموعد والنقل</li>
+        <li><span class="dot d-off">ي</span>ي — إرجاع الفارغ</li>
+      </ol>
+    </aside>
+
+    <main class="card main">
+      <h2>هـ — البيان الجمركي</h2>
+      <div class="sub" style="color:var(--mute)">قُرئ البيان وطُوبق مع البوليصة والفاتورة. بند واحد يحتاج قرارك.</div>
+      <table class="cmp">
+        <tr><th>الحقل</th><th>البيان</th><th>البوليصة / الفاتورة</th><th></th></tr>
+        <tr><td>رقم البيان</td><td class="ltr">104523</td><td>—</td><td><span class="pill ok">✓</span></td></tr>
+        <tr><td>رقم البوليصة</td><td class="ltr">ABT0125147</td><td class="ltr">ABT0125147</td><td><span class="pill ok">✓ صُحّح الانقلاب</span></td></tr>
+        <tr><td>الحاوية</td><td class="ltr">CMAU 0498958</td><td class="ltr">CMAU 0498958</td><td><span class="pill ok">✓</span></td></tr>
+        <tr class="warn"><td>نوع الفاتورة</td><td class="ltr">CIF</td><td class="ltr">C&amp;F</td>
+          <td class="choose"><label><input type="radio" name="t"> CIF</label><label><input type="radio" name="t"> C&amp;F</label></td></tr>
+        <tr><td>قيمة الفاتورة</td><td class="ltr">28,252.50 USD</td><td class="ltr">28,252.50 USD</td><td><span class="pill ok">✓</span></td></tr>
+      </table>
+      <div class="next">
+        <button class="btn">اعتمد البيان وانتقل إلى السدادات ←</button>
+        <span class="hint">أسقط فاتورة السداد في مربع المستندات متى توفرت.</span>
+      </div>
+    </main>
+
+    <aside class="card docs">
+      <div class="drop">↓ أسقط أي مستند هنا<br><small style="font-weight:400">النظام يعرف نوعه ويضعه في خطوته</small></div>
+      <div class="thumbs">
+        <div class="thumb"><div class="pg"></div>البوليصة <span class="pill ok">ب</span></div>
+        <div class="thumb"><div class="pg"></div>الفاتورة <span class="pill ok">ج</span></div>
+        <div class="thumb"><div class="pg"></div>بيان التعبئة <span class="pill ok">د</span></div>
+        <div class="thumb"><div class="pg"></div>البيان <span class="pill warn">هـ</span></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ archive: completed transactions ============ -->
+<section class="view" id="v-arch">
+  <div class="card upload">
+    <div class="drop">↓ اسحب مجلدات المعاملات المنتهية أو ملفات PDF هنا — النظام يفصل الصفحات ويجمع كل معاملة وحدها</div>
+    <button class="btn ghost">إيقاف مؤقت</button>
+  </div>
+  <div class="card bar">
+    <div><div class="num">120</div>ملفًا مرفوعًا</div>
+    <div><div class="num">37</div>معاملة قُرئت</div>
+    <div><div class="num" style="color:var(--warn)">9</div>تحتاج مراجعة</div>
+    <div><div class="num" style="color:var(--ok)">25</div>اعتُمدت</div>
+    <div class="prog"><i></i></div>
+  </div>
+  <div class="card" style="padding:4px 10px">
+    <table class="q">
+      <tr><th>المعاملة</th><th>العميل</th><th>الحاوية</th><th>الخطوات من أ إلى ي</th><th>الحالة</th><th></th></tr>
+      <tr><td class="ltr">MSKU 9 / 2026-09-03</td><td>مؤسسة النخلة (وهمي)</td><td class="ltr">MSKU 1234565</td>
+        <td><div class="chain"><span class="d-ok">أ</span><span class="d-ok">ب</span><span class="d-ok">ج</span><span class="d-ok">د</span><span class="d-ok">هـ</span><span class="d-ok">و</span><span class="d-ok">ز</span><span class="d-off">ح</span><span class="d-ok">ط</span><span class="d-ok">ي</span></div></td>
+        <td><span class="pill ok">✓ جاهزة</span></td><td><button class="btn" style="padding:7px 14px">اعتماد كمنتهية</button></td></tr>
+      <tr><td class="ltr">SEGU / 2026-09-07</td><td>شركة الريف الأخضر (وهمي)</td><td class="ltr">SEGU 9702408</td>
+        <td><div class="chain"><span class="d-ok">أ</span><span class="d-ok">ب</span><span class="d-ok">ج</span><span class="d-off">د</span><span class="d-warn">هـ</span><span class="d-ok">و</span><span class="d-ok">ز</span><span class="d-ok">ح</span><span class="d-ok">ط</span><span class="d-warn">ي</span></div></td>
+        <td><span class="pill warn">⚠ خطوتان للمراجعة</span></td><td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
+      <tr><td class="ltr">CMAU / 2026-09-11</td><td>مؤسسة الواحة (وهمي)</td><td class="ltr">CMAU 0498958</td>
+        <td><div class="chain"><span class="d-bad">أ</span><span class="d-ok">ب</span><span class="d-ok">ج</span><span class="d-ok">د</span><span class="d-ok">هـ</span><span class="d-ok">و</span><span class="d-off">ز</span><span class="d-off">ح</span><span class="d-ok">ط</span><span class="d-ok">ي</span></div></td>
+        <td><span class="pill bad">✗ اسم المستورد لا يطابق العميل</span></td><td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
+    </table>
+    <div class="legend">
+      <span><i style="background:var(--ok)"></i>تمت من المستند</span>
+      <span><i style="background:var(--warn)"></i>تحتاج مراجعة</span>
+      <span><i style="background:var(--bad)"></i>متعارضة</span>
+      <span><i style="background:var(--off)"></i>لا يوجد مستند (لا يمنع الاعتماد)</span>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll('.switch button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.switch button, .view').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on'); document.getElementById(b.getAttribute('data-v')).classList.add('on');
+    });
+  });
+</script>
+</body>
+</html>
