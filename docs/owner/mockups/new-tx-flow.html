@@ -69,6 +69,7 @@
   <div class="switch">
     <button class="on" data-v="v-tx">معاملة جارية</button>
     <button data-v="v-arch">المعاملات المنتهية (الأرشيف)</button>
+    <button data-v="v-trans">كشف حركة النقل</button>
   </div>
 </header>
 
@@ -87,7 +88,7 @@
         <li><span class="dot d-ok">✓</span>ب — البوليصة</li>
         <li><span class="dot d-ok">✓</span>ج — الفاتورة</li>
         <li><span class="dot d-ok">✓</span>د — بيان التعبئة</li>
-        <li class="cur"><span class="dot d-warn">!</span>هـ — البيان الجمركي<small>الآن</small></li>
+        <li class="cur"><span class="dot d-warn">!</span>هـ — البيان التحضيري<small>الآن</small></li>
         <li><span class="dot d-off">و</span>و — السدادات</li>
         <li><span class="dot d-off">ز</span>ز — الفسح والتسليم</li>
         <li><span class="dot d-off">ح</span>ح — الأرضيات</li>
@@ -97,8 +98,8 @@
     </aside>
 
     <main class="card main">
-      <h2>هـ — البيان الجمركي</h2>
-      <div class="sub" style="color:var(--mute)">قُرئ البيان وطُوبق مع البوليصة والفاتورة. بند واحد يحتاج قرارك.</div>
+      <h2>هـ — البيان التحضيري</h2>
+      <div class="sub" style="color:var(--mute)">بيان من ميناء جدة: صُحّحت القيم المعكوسة. قُرئ البيان وطُوبق مع البوليصة والفاتورة. بند واحد يحتاج قرارك.</div>
       <table class="cmp">
         <tr><th>الحقل</th><th>البيان</th><th>البوليصة / الفاتورة</th><th></th></tr>
         <tr><td>رقم البيان</td><td class="ltr">104523</td><td>—</td><td><span class="pill ok">✓</span></td></tr>
@@ -161,10 +162,32 @@
   </div>
 </section>
 
+<!-- ============ transport statement from appointment cards ============ -->
+<section class="view" id="v-trans">
+  <div class="card bar">
+    <b style="font-size:16px">كشف حركة النقل</b>
+    <span class="sub" style="color:var(--mute)">من بطاقات الموعد المعتمدة</span>
+    <div class="switch" style="margin-inline-start:auto">
+      <button>اليوم</button><button class="on">هذا الأسبوع</button><button>هذا الشهر</button><button>من تاريخ إلى تاريخ</button>
+    </div>
+    <input placeholder="بحث: سائق، شاحنة، حاوية، بوليصة، بيان…" style="padding:8px 12px;border:1px solid var(--line);border-radius:8px;width:260px;font:inherit">
+    <button class="btn ghost" style="padding:7px 14px">تصدير إكسل</button>
+  </div>
+  <div class="card" style="padding:4px 10px">
+    <table class="q">
+      <tr><th>تاريخ الموعد ▾</th><th>رقم الشاحنة ▾</th><th>اسم السائق ▾</th><th>رقم البيان ▾</th><th>رقم الحاوية ▾</th><th>رقم البوليصة ▾</th><th>الميناء ▾</th><th>العميل / المعاملة ▾</th></tr>
+      <tr><td>2026-09-03<br><small style="color:var(--mute)">1448/03/21 هـ</small></td><td class="ltr">ب ن ر 4521</td><td>سائق وهمي 1</td><td class="ltr">104523</td><td class="ltr">MSKU 1234565</td><td class="ltr">MAEU 220145</td><td>ميناء جدة الإسلامي</td><td>مؤسسة النخلة (وهمي)<br><small class="ltr">CC-2026-000101</small></td></tr>
+      <tr><td>2026-09-07<br><small style="color:var(--mute)">1448/03/25 هـ</small></td><td class="ltr">ط ك د 7310</td><td>سائق وهمي 2</td><td class="ltr">104611</td><td class="ltr">SEGU 9702408</td><td class="ltr">ABT0125147</td><td>ميناء جدة الإسلامي</td><td>شركة الريف الأخضر (وهمي)<br><small class="ltr">CC-2026-000107</small></td></tr>
+      <tr style="background:var(--warn-bg)"><td>2026-09-11<br><small style="color:var(--mute)">1448/03/29 هـ</small></td><td class="ltr">ع س م 1188</td><td>سائق وهمي 3</td><td class="ltr">104702</td><td class="ltr">CMAU 0498958 <span class="pill warn">⚠ لا تطابق المعاملة</span></td><td class="ltr">CMDU 778812</td><td>ميناء الملك عبدالعزيز بالدمام</td><td>مؤسسة الواحة (وهمي)<br><small class="ltr">CC-2026-000112</small></td></tr>
+    </table>
+    <div class="legend">▾ فلتر في رأس كل عمود كما في إكسل · الأصفر: رقم في البطاقة يختلف عن المعاملة، والقرار للموظف</div>
+  </div>
+</section>
+
 <script>
-  document.querySelectorAll('.switch button').forEach(function (b) {
+  document.querySelectorAll('header .switch button').forEach(function (b) {
     b.addEventListener('click', function () {
-      document.querySelectorAll('.switch button, .view').forEach(function (x) { x.classList.remove('on'); });
+      document.querySelectorAll('header .switch button, .view').forEach(function (x) { x.classList.remove('on'); });
       b.classList.add('on'); document.getElementById(b.getAttribute('data-v')).classList.add('on');
     });
   });
