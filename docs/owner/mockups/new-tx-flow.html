@@ -61,6 +61,15 @@
   .legend i { display:inline-block; width:12px; height:12px; border-radius:50%; vertical-align:middle; margin-inline-end:4px; }
   .upload { display:flex; gap:14px; align-items:center; padding:16px 18px; margin-bottom:14px; }
   .upload .drop { margin:0; flex:1; }
+  .acts, .carry { margin-top:14px; display:flex; flex-direction:column; gap:8px; }
+  .carry { background:var(--warn-bg); border-radius:10px; padding:10px; }
+  .act { display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:var(--card); flex-wrap:wrap; }
+  .act .q { font-weight:600; min-width:170px; }
+  .act .ans button { border:1px solid var(--line); background:var(--card); border-radius:16px; padding:3px 11px; font:inherit; font-size:13px; cursor:pointer; margin-inline-start:3px; }
+  .act .ans button.sel { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .act small { margin-inline-start:auto; color:var(--mute); }
+  .act.bad { border-color:var(--bad); } .act.bad small { color:var(--bad); font-weight:600; }
+  .act.warn small { color:var(--warn); }
 </style>
 </head>
 <body>
@@ -78,42 +87,47 @@
   <div class="tx">
     <div class="card tx-head">
       <h1>معاملة <span class="ltr">CC-2026-000123</span></h1>
-      <span class="pill warn">⚠ تحتاج مراجعة</span>
+      <span class="pill warn">⚠ نشطة — إجراء متأخر</span>
       <span class="sub">شركة الريف الأخضر (وهمي) · فرع جدة · استيراد بحري</span>
     </div>
 
     <aside class="card steps">
       <ol>
-        <li><span class="dot d-ok">✓</span>العميل</li>
-        <li><span class="dot d-ok">✓</span>البوليصة</li>
-        <li><span class="dot d-ok">✓</span>الفاتورة</li>
-        <li><span class="dot d-ok">✓</span>بيان التعبئة</li>
-        <li class="cur"><span class="dot d-warn">!</span>البيان التحضيري<small>الآن</small></li>
-        <li><span class="dot d-off"></span>الفوترة</li>
-        <li><span class="dot d-off"></span>السدادات</li>
-        <li><span class="dot d-off"></span>الفسح والتسليم</li>
-        <li><span class="dot d-off"></span>الأرضيات</li>
-        <li><span class="dot d-off"></span>الموعد والنقل</li>
+        <li><span class="dot d-ok">✓</span>جديدة<small>2 من 3</small></li>
+        <li class="cur"><span class="dot d-warn">!</span>نشطة<small>الآن</small></li>
+        <li><span class="dot d-off"></span>منتهية تشغيليًا</li>
         <li><span class="dot d-off"></span>إرجاع الفارغ</li>
+        <li><span class="dot d-off"></span>تحت الفوترة</li>
+        <li><span class="dot d-off"></span>تمت الفوترة</li>
+        <li><span class="dot d-off"></span>متابعة التحصيل</li>
       </ol>
-      <p style="color:var(--mute);font-size:12px;margin:8px 10px 0">الخطوات من الإعدادات بحسب نوع المعاملة.</p>
+      <p style="color:var(--mute);font-size:12px;margin:8px 10px 0">المراحل وإجراءاتها من الإعدادات بحسب نوع المعاملة.</p>
     </aside>
 
     <main class="card main">
-      <h2>البيان التحضيري</h2>
-      <div class="sub" style="color:var(--mute)">بيان من ميناء جدة: صُحّحت القيم المعكوسة. قُرئ البيان وطُوبق مع البوليصة والفاتورة. بند واحد يحتاج قرارك.</div>
-      <table class="cmp">
-        <tr><th>الحقل</th><th>البيان</th><th>البوليصة / الفاتورة</th><th></th></tr>
-        <tr><td>رقم البيان</td><td class="ltr">104523</td><td>—</td><td><span class="pill ok">✓</span></td></tr>
-        <tr><td>رقم البوليصة</td><td class="ltr">ABT0125147</td><td class="ltr">ABT0125147</td><td><span class="pill ok">✓ صُحّح الانقلاب</span></td></tr>
-        <tr><td>الحاوية</td><td class="ltr">CMAU 0498958</td><td class="ltr">CMAU 0498958</td><td><span class="pill ok">✓</span></td></tr>
-        <tr class="warn"><td>نوع الفاتورة</td><td class="ltr">CIF</td><td class="ltr">C&amp;F</td>
-          <td class="choose"><label><input type="radio" name="t"> CIF</label><label><input type="radio" name="t"> C&amp;F</label></td></tr>
-        <tr><td>قيمة الفاتورة</td><td class="ltr">28,252.50 USD</td><td class="ltr">28,252.50 USD</td><td><span class="pill ok">✓</span></td></tr>
-      </table>
+      <h2>نشطة — إجراءات هذه المرحلة</h2>
+      <div class="sub" style="color:var(--mute)">دخلت المعاملة «نشطة» عند اعتماد البيان التحضيري <span class="ltr">104523</span> (صُحّحت قيم ميناء جدة المعكوسة)، وفُتحت مسودة الفاتورة في البرنامج المحاسبي.</div>
+
+      <div class="carry"><b>باقٍ من مرحلة «جديدة»</b>
+        <div class="act warn"><span class="dot d-warn">!</span><span class="q">ربط إذن التسليم بالبوليصة</span>
+          <span class="ans">هل تم الربط؟ <button>نعم</button><button class="sel">لا بعد</button></span><small>طُلب أمس</small></div>
+      </div>
+
+      <div class="acts">
+        <div class="act ok"><span class="dot d-ok">✓</span><span class="q">فاتورة الموانئ</span>
+          <span class="ans">سُددت؟ <button class="sel">نعم</button><button>لا</button> · من سدّد؟ <button>المكتب</button><button class="sel">العميل</button></span><small>📎 الإيصال · خالد (وهمي)، اليوم 10:20</small></div>
+        <div class="act ok"><span class="dot d-ok">✓</span><span class="q">فاتورة التفريغ</span>
+          <span class="ans">طُلبت؟ <button class="sel">نعم</button><button>لا</button></span><small>اليوم 10:25</small></div>
+        <div class="act bad"><span class="dot d-bad">!</span><span class="q">فاتورة التمديد</span>
+          <span class="ans">سُددت؟ <button>نعم</button><button class="sel">لا</button> · من سدّد؟ <button>المكتب</button><button>العميل</button></span><small>متأخرة يومين</small></div>
+        <div class="act off"><span class="dot d-off"></span><span class="q">رد الوكيل بعد سداد التمديد</span>
+          <span class="ans">وصل؟ <button>نعم</button><button>لا</button></span><small>بعد سداد التمديد</small></div>
+      </div>
+      <p style="color:var(--mute);font-size:12px;margin:6px 0 0">الإجراءات لا تمنع الانتقال: الناقص يبقى ظاهرًا أصفر، ويصير أحمر بعد المدة المحددة في الإعدادات.</p>
+
       <div class="next">
-        <button class="btn">اعتمد البيان — تصبح المعاملة «نشطة» وتُفتح مسودة الفاتورة ←</button>
-        <span class="hint">أسقط بطاقة الموعد في مربع المستندات متى توفرت.</span>
+        <button class="btn">أسقط بطاقة حجز الموعد — تصبح المعاملة «منتهية تشغيليًا» ←</button>
+        <span class="hint">تُستخرج منها بيانات النقل إلى «كشف حركة النقل».</span>
       </div>
     </main>
 
@@ -123,7 +137,8 @@
         <div class="thumb"><div class="pg"></div>البوليصة <span class="pill ok">✓</span></div>
         <div class="thumb"><div class="pg"></div>الفاتورة <span class="pill ok">✓</span></div>
         <div class="thumb"><div class="pg"></div>بيان التعبئة <span class="pill ok">✓</span></div>
-        <div class="thumb"><div class="pg"></div>البيان <span class="pill warn">!</span></div>
+        <div class="thumb"><div class="pg"></div>البيان التحضيري <span class="pill ok">✓</span></div>
+        <div class="thumb"><div class="pg"></div>إيصال الموانئ <span class="pill ok">✓</span></div>
       </div>
     </aside>
   </div>
@@ -150,7 +165,7 @@
         <td><span class="pill ok">✓ فاتورة صادرة — رُبطت</span></td>
         <td><button class="btn" style="padding:7px 14px">اعتماد كمنتهية</button></td></tr>
       <tr><td class="ltr">SEGU / 2026-09-07</td><td>شركة الريف الأخضر (وهمي)</td><td class="ltr">SEGU 9702408</td>
-        <td><span class="pill warn">⚠ تحتاج مراجعة</span></td><td>نوع الفاتورة مختلف بين البيان والفاتورة · لا يوجد بيان تعبئة</td>
+        <td><span class="pill warn">⚠ نشطة — إجراء متأخر</span></td><td>نوع الفاتورة مختلف بين البيان والفاتورة · لا يوجد بيان تعبئة</td>
         <td><span class="pill warn">⚠ مسودة موجودة — أكّد الربط</span></td>
         <td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
       <tr><td class="ltr">CMAU / 2026-11-11</td><td>مؤسسة الواحة (وهمي)</td><td class="ltr">CMAU 0498958</td>
