@@ -84,21 +84,23 @@
 
     <aside class="card steps">
       <ol>
-        <li><span class="dot d-ok">✓</span>أ — العميل</li>
-        <li><span class="dot d-ok">✓</span>ب — البوليصة</li>
-        <li><span class="dot d-ok">✓</span>ج — الفاتورة</li>
-        <li><span class="dot d-ok">✓</span>د — بيان التعبئة</li>
-        <li class="cur"><span class="dot d-warn">!</span>هـ — البيان التحضيري<small>الآن</small></li>
-        <li><span class="dot d-off">و</span>و — السدادات</li>
-        <li><span class="dot d-off">ز</span>ز — الفسح والتسليم</li>
-        <li><span class="dot d-off">ح</span>ح — الأرضيات</li>
-        <li><span class="dot d-off">ط</span>ط — الموعد والنقل</li>
-        <li><span class="dot d-off">ي</span>ي — إرجاع الفارغ</li>
+        <li><span class="dot d-ok">✓</span>العميل</li>
+        <li><span class="dot d-ok">✓</span>البوليصة</li>
+        <li><span class="dot d-ok">✓</span>الفاتورة</li>
+        <li><span class="dot d-ok">✓</span>بيان التعبئة</li>
+        <li class="cur"><span class="dot d-warn">!</span>البيان التحضيري<small>الآن</small></li>
+        <li><span class="dot d-off"></span>الفوترة</li>
+        <li><span class="dot d-off"></span>السدادات</li>
+        <li><span class="dot d-off"></span>الفسح والتسليم</li>
+        <li><span class="dot d-off"></span>الأرضيات</li>
+        <li><span class="dot d-off"></span>الموعد والنقل</li>
+        <li><span class="dot d-off"></span>إرجاع الفارغ</li>
       </ol>
+      <p style="color:var(--mute);font-size:12px;margin:8px 10px 0">الخطوات من الإعدادات بحسب نوع المعاملة.</p>
     </aside>
 
     <main class="card main">
-      <h2>هـ — البيان التحضيري</h2>
+      <h2>البيان التحضيري</h2>
       <div class="sub" style="color:var(--mute)">بيان من ميناء جدة: صُحّحت القيم المعكوسة. قُرئ البيان وطُوبق مع البوليصة والفاتورة. بند واحد يحتاج قرارك.</div>
       <table class="cmp">
         <tr><th>الحقل</th><th>البيان</th><th>البوليصة / الفاتورة</th><th></th></tr>
@@ -110,18 +112,18 @@
         <tr><td>قيمة الفاتورة</td><td class="ltr">28,252.50 USD</td><td class="ltr">28,252.50 USD</td><td><span class="pill ok">✓</span></td></tr>
       </table>
       <div class="next">
-        <button class="btn">اعتمد البيان وانتقل إلى السدادات ←</button>
-        <span class="hint">أسقط فاتورة السداد في مربع المستندات متى توفرت.</span>
+        <button class="btn">اعتمد البيان — تصبح المعاملة «نشطة» وتُفتح مسودة الفاتورة ←</button>
+        <span class="hint">أسقط بطاقة الموعد في مربع المستندات متى توفرت.</span>
       </div>
     </main>
 
     <aside class="card docs">
       <div class="drop">↓ أسقط أي مستند هنا<br><small style="font-weight:400">النظام يعرف نوعه ويضعه في خطوته</small></div>
       <div class="thumbs">
-        <div class="thumb"><div class="pg"></div>البوليصة <span class="pill ok">ب</span></div>
-        <div class="thumb"><div class="pg"></div>الفاتورة <span class="pill ok">ج</span></div>
-        <div class="thumb"><div class="pg"></div>بيان التعبئة <span class="pill ok">د</span></div>
-        <div class="thumb"><div class="pg"></div>البيان <span class="pill warn">هـ</span></div>
+        <div class="thumb"><div class="pg"></div>البوليصة <span class="pill ok">✓</span></div>
+        <div class="thumb"><div class="pg"></div>الفاتورة <span class="pill ok">✓</span></div>
+        <div class="thumb"><div class="pg"></div>بيان التعبئة <span class="pill ok">✓</span></div>
+        <div class="thumb"><div class="pg"></div>البيان <span class="pill warn">!</span></div>
       </div>
     </aside>
   </div>
@@ -142,25 +144,21 @@
   </div>
   <div class="card" style="padding:4px 10px">
     <table class="q">
-      <tr><th>المعاملة</th><th>العميل</th><th>الحاوية</th><th>الخطوات من أ إلى ي</th><th>دفترة</th><th>الحالة</th><th></th></tr>
-      <tr><td class="ltr">MSKU 9 / 2026-09-03</td><td>مؤسسة النخلة (وهمي)</td><td class="ltr">MSKU 1234565</td>
-        <td><div class="chain"><span class="d-ok">أ</span><span class="d-ok">ب</span><span class="d-ok">ج</span><span class="d-ok">د</span><span class="d-ok">هـ</span><span class="d-ok">و</span><span class="d-ok">ز</span><span class="d-off">ح</span><span class="d-ok">ط</span><span class="d-ok">ي</span></div></td>
+      <tr><th>المعاملة</th><th>العميل</th><th>الحاوية</th><th>الحالة</th><th>ما يحتاج انتباهك</th><th>البرنامج المحاسبي <small style="font-weight:400">(اسم البرنامج المربوط)</small></th><th></th></tr>
+      <tr><td class="ltr">MSKU / 2026-09-03</td><td>مؤسسة النخلة (وهمي)</td><td class="ltr">MSKU 1234565</td>
+        <td><span class="pill ok">✓ جاهزة</span></td><td style="color:var(--mute)">لا شيء — كل المستندات قُرئت وتطابقت</td>
         <td><span class="pill ok">✓ فاتورة صادرة — رُبطت</span></td>
-        <td><span class="pill ok">✓ جاهزة</span></td><td><button class="btn" style="padding:7px 14px">اعتماد كمنتهية</button></td></tr>
+        <td><button class="btn" style="padding:7px 14px">اعتماد كمنتهية</button></td></tr>
       <tr><td class="ltr">SEGU / 2026-09-07</td><td>شركة الريف الأخضر (وهمي)</td><td class="ltr">SEGU 9702408</td>
-        <td><div class="chain"><span class="d-ok">أ</span><span class="d-ok">ب</span><span class="d-ok">ج</span><span class="d-off">د</span><span class="d-warn">هـ</span><span class="d-ok">و</span><span class="d-ok">ز</span><span class="d-ok">ح</span><span class="d-ok">ط</span><span class="d-warn">ي</span></div></td>
-        <td><span class="pill warn">⚠ مسودة في دفترة — أكّد الربط</span></td>
-        <td><span class="pill warn">⚠ خطوتان للمراجعة</span></td><td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
-      <tr><td class="ltr">CMAU / 2026-09-11</td><td>مؤسسة الواحة (وهمي)</td><td class="ltr">CMAU 0498958</td>
-        <td><div class="chain"><span class="d-bad">أ</span><span class="d-ok">ب</span><span class="d-ok">ج</span><span class="d-ok">د</span><span class="d-ok">هـ</span><span class="d-ok">و</span><span class="d-off">ز</span><span class="d-off">ح</span><span class="d-ok">ط</span><span class="d-ok">ي</span></div></td>
+        <td><span class="pill warn">⚠ تحتاج مراجعة</span></td><td>نوع الفاتورة مختلف بين البيان والفاتورة · لا يوجد بيان تعبئة</td>
+        <td><span class="pill warn">⚠ مسودة موجودة — أكّد الربط</span></td>
+        <td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
+      <tr><td class="ltr">CMAU / 2026-11-11</td><td>مؤسسة الواحة (وهمي)</td><td class="ltr">CMAU 0498958</td>
+        <td><span class="pill bad">✗ متعارضة</span></td><td>اسم المستورد في البوليصة لا يطابق العميل المختار</td>
         <td><span class="pill" style="background:#eee;color:var(--mute)">لا فاتورة — تُفتح مسودة عند الاعتماد</span></td>
-        <td><span class="pill bad">✗ اسم المستورد لا يطابق العميل</span></td><td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
+        <td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
     </table>
-    <div class="legend">
-      <span><i style="background:var(--ok)"></i>تمت من المستند</span>
-      <span><i style="background:var(--warn)"></i>تحتاج مراجعة</span>
-      <span><i style="background:var(--bad)"></i>متعارضة</span>
-      <span><i style="background:var(--off)"></i>لا يوجد مستند (لا يمنع الاعتماد)</span>
+    <div class="legend">عنوان عمود البرنامج المحاسبي يُؤخذ من إعداد الربط، فإن تغيّر البرنامج تغيّر الاسم وحده.</div>
     </div>
   </div>
 </section>
