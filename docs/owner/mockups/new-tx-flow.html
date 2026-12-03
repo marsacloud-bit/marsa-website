@@ -142,15 +142,18 @@
   </div>
   <div class="card" style="padding:4px 10px">
     <table class="q">
-      <tr><th>المعاملة</th><th>العميل</th><th>الحاوية</th><th>الخطوات من أ إلى ي</th><th>الحالة</th><th></th></tr>
+      <tr><th>المعاملة</th><th>العميل</th><th>الحاوية</th><th>الخطوات من أ إلى ي</th><th>دفترة</th><th>الحالة</th><th></th></tr>
       <tr><td class="ltr">MSKU 9 / 2026-09-03</td><td>مؤسسة النخلة (وهمي)</td><td class="ltr">MSKU 1234565</td>
         <td><div class="chain"><span class="d-ok">أ</span><span class="d-ok">ب</span><span class="d-ok">ج</span><span class="d-ok">د</span><span class="d-ok">هـ</span><span class="d-ok">و</span><span class="d-ok">ز</span><span class="d-off">ح</span><span class="d-ok">ط</span><span class="d-ok">ي</span></div></td>
+        <td><span class="pill ok">✓ فاتورة صادرة — رُبطت</span></td>
         <td><span class="pill ok">✓ جاهزة</span></td><td><button class="btn" style="padding:7px 14px">اعتماد كمنتهية</button></td></tr>
       <tr><td class="ltr">SEGU / 2026-09-07</td><td>شركة الريف الأخضر (وهمي)</td><td class="ltr">SEGU 9702408</td>
         <td><div class="chain"><span class="d-ok">أ</span><span class="d-ok">ب</span><span class="d-ok">ج</span><span class="d-off">د</span><span class="d-warn">هـ</span><span class="d-ok">و</span><span class="d-ok">ز</span><span class="d-ok">ح</span><span class="d-ok">ط</span><span class="d-warn">ي</span></div></td>
+        <td><span class="pill warn">⚠ مسودة في دفترة — أكّد الربط</span></td>
         <td><span class="pill warn">⚠ خطوتان للمراجعة</span></td><td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
       <tr><td class="ltr">CMAU / 2026-09-11</td><td>مؤسسة الواحة (وهمي)</td><td class="ltr">CMAU 0498958</td>
         <td><div class="chain"><span class="d-bad">أ</span><span class="d-ok">ب</span><span class="d-ok">ج</span><span class="d-ok">د</span><span class="d-ok">هـ</span><span class="d-ok">و</span><span class="d-off">ز</span><span class="d-off">ح</span><span class="d-ok">ط</span><span class="d-ok">ي</span></div></td>
+        <td><span class="pill" style="background:#eee;color:var(--mute)">لا فاتورة — تُفتح مسودة عند الاعتماد</span></td>
         <td><span class="pill bad">✗ اسم المستورد لا يطابق العميل</span></td><td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
     </table>
     <div class="legend">
