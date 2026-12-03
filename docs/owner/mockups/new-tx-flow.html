@@ -79,6 +79,7 @@
     <button class="on" data-v="v-tx">معاملة جارية</button>
     <button data-v="v-arch">المعاملات المنتهية (الأرشيف)</button>
     <button data-v="v-trans">كشف حركة النقل</button>
+    <button data-v="v-fin">المالية: فواتير المعاملات وسداداتها</button>
   </div>
 </header>
 
@@ -197,6 +198,34 @@
       <tr style="background:var(--warn-bg)"><td>2026-09-11<br><small style="color:var(--mute)">1448/03/29 هـ</small></td><td class="ltr">ع س م 1188</td><td>سائق وهمي 3</td><td class="ltr">104702</td><td class="ltr">CMAU 0498958 <span class="pill warn">⚠ لا تطابق المعاملة</span></td><td class="ltr">CMDU 778812</td><td>ميناء الملك عبدالعزيز بالدمام</td><td>مؤسسة الواحة (وهمي)<br><small class="ltr">CC-2026-000112</small></td></tr>
     </table>
     <div class="legend">▾ فلتر في رأس كل عمود كما في إكسل · الأصفر: رقم في البطاقة يختلف عن المعاملة، والقرار للموظف</div>
+  </div>
+</section>
+
+<!-- ============ finance: transaction invoices and payments ============ -->
+<section class="view" id="v-fin">
+  <div class="card bar">
+    <b style="font-size:16px">فواتير المعاملات وسداداتها</b>
+    <span class="sub" style="color:var(--mute)">قسم المالية · تُسجَّل من صفحة المعاملة تلقائيًا</span>
+    <div class="switch" style="margin-inline-start:auto">
+      <button>اليوم</button><button>هذا الأسبوع</button><button class="on">هذا الشهر</button><button>من تاريخ إلى تاريخ</button>
+    </div>
+    <input placeholder="بحث: معاملة، عميل، رقم فاتورة، رقم سداد…" style="padding:8px 12px;border:1px solid var(--line);border-radius:8px;width:240px;font:inherit">
+    <button class="btn ghost" style="padding:7px 14px">تصدير إكسل</button>
+  </div>
+  <div class="card bar">
+    <div><div class="num ltr">18,640.00</div>سدّده المكتب عن العملاء</div>
+    <div><div class="num ltr">6,215.50</div>سدّده العملاء مباشرة</div>
+    <div><div class="num ltr" style="color:var(--bad)">3,480.00</div>لم يُسدَّد بعد</div>
+  </div>
+  <div class="card" style="padding:4px 10px">
+    <table class="q">
+      <tr><th>التاريخ ▾</th><th>المعاملة ▾</th><th>العميل ▾</th><th>نوع الفاتورة ▾</th><th>الجهة ▾</th><th>رقم الفاتورة ▾</th><th>رقم السداد ▾</th><th>المبلغ ▾</th><th>الحالة ▾</th><th>من سدّد ▾</th><th>الإثبات</th></tr>
+      <tr><td>2026-12-01</td><td class="ltr">CC-2026-000123</td><td>شركة الريف الأخضر (وهمي)</td><td>موانئ</td><td>جهة وهمية أ</td><td class="ltr">INV-55120</td><td class="ltr">0012 3345 6789</td><td class="ltr">4,125.00</td><td><span class="pill ok">✓ مسددة</span></td><td>العميل</td><td>📎</td></tr>
+      <tr><td>2026-12-01</td><td class="ltr">CC-2026-000123</td><td>شركة الريف الأخضر (وهمي)</td><td>تفريغ</td><td>جهة وهمية ب</td><td class="ltr">UL-8812</td><td class="ltr">—</td><td class="ltr">1,350.00</td><td><span class="pill ok">✓ مسددة</span></td><td>المكتب</td><td>📎</td></tr>
+      <tr style="background:var(--bad-bg)"><td>2026-11-29</td><td class="ltr">CC-2026-000123</td><td>شركة الريف الأخضر (وهمي)</td><td>تمديد</td><td>خط ملاحي وهمي</td><td class="ltr">EXT-3301</td><td class="ltr">—</td><td class="ltr">2,300.00</td><td><span class="pill bad">✕ غير مسددة — متأخرة يومين</span></td><td>—</td><td></td></tr>
+      <tr style="background:var(--warn-bg)"><td>2026-11-27</td><td class="ltr">CC-2026-000118</td><td>مؤسسة النخلة (وهمي)</td><td>إذن تسليم</td><td>خط ملاحي وهمي</td><td class="ltr">DO-7710</td><td class="ltr">—</td><td class="ltr">1,180.00</td><td><span class="pill warn">⚠ رقم المستورد لا يطابق العميل</span></td><td>المكتب</td><td>📎</td></tr>
+    </table>
+    <div class="legend">▾ فلتر في رأس كل عمود كما في إكسل · الضغط على سطر يفتح المعاملة · الأحمر: غير مسددة وتجاوزت المدة · الأصفر: القراءة تختلف عن المعاملة</div>
   </div>
 </section>
 
