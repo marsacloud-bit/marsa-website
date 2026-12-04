@@ -10,6 +10,9 @@
 صمّمتُ بديلًا، وهو مكتوب كاملًا في هذين الملفين على فرع `owner/ui-polish`:
 - **التصميم:** `docs/owner/new-tx-flow-redesign-2026-12-01.md`
 - **نموذج مرئي ببيانات وهمية:** `docs/owner/mockups/new-tx-flow.html`. يُفتح في المتصفح، وفيه أربع شاشات تختارها من الأزرار أعلاه.
+- **مخطط المشروع كاملًا:** `docs/owner/designs/platform-infographic.html`. فيه المنصة وأدوارها، والمكاتب المشتركة، وبوابتا الموظفين والعملاء، وسير المعاملة.
+  - أدوار «إدارة المنصة» و«موظفو المنصة» فيه تصوّر أولي.
+- **الفرع على GitHub:** https://github.com/marsacloud-bit/marsa-website/tree/owner/ui-polish
 
 ألخّص هنا قراراتي، والتفاصيل في الملف.
 
