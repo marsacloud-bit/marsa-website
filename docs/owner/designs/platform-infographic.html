@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مخطط المشروع كاملًا</title>
+<!-- Owner infographic (static, no network). Platform name intentionally generic: the name is temporary. -->
+<style>
+  :root{
+    --bg:#f6f4ef; --card:#fff; --line:#e3ddd1; --ink:#2a2a28; --mute:#77736a;
+    --acc:#2f6f62; --acc-soft:#e3efe9;          /* platform level */
+    --sand:#a8742f; --sand-soft:#f6ecdc;        /* offices level */
+    --clay:#9a5b4a; --clay-soft:#f5e6e1;        /* portals */
+    --olive:#5f6b2f; --olive-soft:#eef0df;      /* transaction flow */
+    --ok:#2e8b57; --warn:#b7860b; --bad:#c0392b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,sans-serif;font-size:14px;line-height:1.6}
+  .wrap{max-width:1320px;margin:0 auto;padding:22px 20px 40px}
+  h1{margin:0;font-size:26px}
+  .lead{color:var(--mute);margin:4px 0 0}
+  .head{display:flex;align-items:flex-end;gap:16px;margin-bottom:18px}
+  .head .note{margin-inline-start:auto;font-size:12px;color:var(--mute);background:var(--card);border:1px solid var(--line);border-radius:20px;padding:4px 12px}
+  .level{position:relative;border-radius:16px;padding:16px 18px 18px;margin-bottom:34px;border:1px solid var(--line);background:var(--card)}
+  .level::after{content:"";position:absolute;bottom:-30px;right:50%;width:2px;height:26px;background:var(--line)}
+  .level:last-child::after{display:none}
+  .tag{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:17px;margin-bottom:10px}
+  .tag .n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:14px}
+  .tag small{font-weight:400;color:var(--mute);font-size:13px}
+  .grid{display:grid;gap:12px}
+  .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)} .g2{grid-template-columns:1fr 1fr}
+  .box{border-radius:12px;padding:12px 14px;border:1px solid var(--line);background:var(--card)}
+  .box h3{margin:0 0 6px;font-size:15px;display:flex;align-items:center;gap:6px}
+  .box ul{margin:0;padding-inline-start:18px}
+  .box li{margin:2px 0}
+  .who{font-size:12px;color:var(--mute);margin:-2px 0 6px}
+  .ic{font-size:18px}
+  /* level colours */
+  .l1{border-color:#cfe0d8} .l1 .n{background:var(--acc)} .l1 .box{background:var(--acc-soft);border-color:#cfe0d8}
+  .l2{border-color:#ead9bd} .l2 .n{background:var(--sand)} .l2 .box{background:var(--sand-soft);border-color:#ead9bd}
+  .l3{border-color:#e7cfc7} .l3 .n{background:var(--clay)} .l3 .box{background:var(--clay-soft);border-color:#e7cfc7}
+  .l4{border-color:#dadfc0} .l4 .n{background:var(--olive)}
+  /* offices row */
+  .offices{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  .office{flex:1;min-width:160px;text-align:center;border:1px dashed var(--sand);border-radius:12px;padding:8px;background:#fffaf2;font-weight:600}
+  .office small{display:block;font-weight:400;color:var(--mute)}
+  .office.on{border-style:solid;background:var(--sand-soft)}
+  .shared{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap}
+  .chip{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:4px 12px;font-size:13px}
+  /* flow */
+  .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}
+  .step{position:relative;background:var(--olive-soft);border:1px solid #dadfc0;border-radius:12px;padding:10px 12px}
+  .step b{display:block;font-size:14px}
+  .step span{font-size:12.5px;color:var(--mute)}
+  .step:not(:last-child)::after{content:"←";position:absolute;left:-12px;top:50%;transform:translateY(-50%);color:var(--olive);font-weight:700}
+  .stages{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;counter-reset:s}
+  .stage{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--olive);border-radius:10px;padding:9px 10px;font-size:12.5px}
+  .stage b{display:block;font-size:14px;margin-bottom:2px}
+  .stage .in{display:inline-block;background:var(--olive-soft);border-radius:6px;padding:1px 6px;margin-bottom:4px;font-size:12px}
+  .stage ul{margin:0;padding-inline-start:16px;color:#4b4943}
+  .outs{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:14px}
+  .out{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fbfaf6;font-size:13px}
+  .out b{display:block}
+  .rules{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .rule{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px}
+  .rule b{display:block;margin-bottom:2px}
+  .dot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:middle;margin-inline-end:3px}
+  .sub-h{font-weight:700;margin:14px 0 8px;color:#4b4943}
+  .ltr{direction:ltr;unicode-bidi:isolate}
+  @media print{body{background:#fff}.level{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="head">
+    <div>
+      <h1>مخطط المشروع كاملًا</h1>
+      <p class="lead">من المنصة، إلى المكاتب المشتركة فيها، إلى بوابات كل مكتب، إلى طريقة سير المعاملة</p>
+    </div>
+    <span class="note">اسم المنصة مؤقت · ما لم يُبنَ بعد مكتوب كتصميم</span>
+  </div>
+
+  <!-- ================= Level 1: platform ================= -->
+  <section class="level l1">
+    <div class="tag"><span class="n">1</span>المنصة <small>مجمّع تشترك فيه مكاتب التخليص، مثل «سلة» للمتاجر. لا معاملات فيها؛ المعاملات داخل كل مكتب.</small></div>
+    <div class="grid g4">
+      <div class="box">
+        <h3><span class="ic">👑</span>مالك المنصة</h3>
+        <div class="who">صاحب القرار</div>
+        <ul>
+          <li>الباقات والأسعار</li>
+          <li>قبول المكاتب وإيقافها</li>
+          <li>مدة التجربة المجانية وعدد قراءاتها</li>
+          <li>مفاتيح الذكاء الاصطناعي العامة وحصص القراءة</li>
+          <li>اعتماد ما يُنشر من تحديثات</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3><span class="ic">🗂️</span>إدارة المنصة</h3>
+        <div class="who">تشغيل يومي</div>
+        <ul>
+          <li>متابعة المكاتب المشتركة واشتراكاتها</li>
+          <li>المكاتب في فترة التجربة والأيام الباقية</li>
+          <li>صحة النظام والأخطاء</li>
+          <li>استهلاك القراءات لكل مكتب</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3><span class="ic">🎧</span>موظفو المنصة</h3>
+        <div class="who">خدمة المشتركين</div>
+        <ul>
+          <li>الدعم الفني للمكاتب</li>
+          <li>مساعدة المكتب الجديد في «جهّز مكتبك»</li>
+          <li>الرد على طلبات الاشتراك</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3><span class="ic">🛠️</span>المطوّر</h3>
+        <div class="who">الدكتور أحمد</div>
+        <ul>
+          <li>البناء والمراجعة قبل الدمج</li>
+          <li>النشر على الموقع</li>
+          <li>النسخ الاحتياطية</li>
+          <li>التجربة على نسخة منفصلة أولًا</li>
+        </ul>
+      </div>
+    </div>
+    <div class="shared">
+      <b style="align-self:center">خدمات مشتركة لكل المكاتب:</b>
+      <span class="chip">🌐 موقع المنصة والاشتراك والتجربة المجانية</span>
+      <span class="chip">🤖 القراءة بالذكاء الاصطناعي (ترتيب المزوّدين إعداد)</span>
+      <span class="chip">🔗 طبقة الربط: محاسبة، تتبع، جهات حكومية، وكلاء</span>
+      <span class="chip">🔒 عزل كامل: لا يرى مكتب بيانات غيره</span>
+      <span class="chip">🌙 عربي وإنجليزي · ميلادي وهجري</span>
+    </div>
+  </section>
+
+  <!-- ================= Level 2: offices ================= -->
+  <section class="level l2">
+    <div class="tag"><span class="n">2</span>المكاتب المشتركة <small>شركات ومؤسسات تخليص؛ لكل مكتب مساحته المعزولة وإعداداته</small></div>
+    <div class="offices">
+      <div class="office on">مكتبكم<small>أول مكتب على المنصة</small></div>
+      <div class="office">مكتب تخليص (ب)<small>شركة</small></div>
+      <div class="office">مكتب تخليص (ج)<small>مؤسسة</small></div>
+      <div class="office">مكاتب أخرى…<small>تشترك لاحقًا</small></div>
+    </div>
+    <div class="grid g3">
+      <div class="box">
+        <h3><span class="ic">🏢</span>إدارة المكتب</h3>
+        <div class="who">مدير المكتب أو صاحبه</div>
+        <ul>
+          <li>بيانات المكتب واسمه وفروعه</li>
+          <li>الموظفون وصلاحياتهم</li>
+          <li>العملاء وأنواعهم: شركات، مؤسسات، أفراد</li>
+          <li>المراحل والإجراءات والمدد بحسب نوع المعاملة</li>
+          <li>الربط المحاسبي واسم البرنامج المربوط</li>
+          <li>ربط الإيميل والواتس وجوجل درايف</li>
+          <li>مفتاح ذكاء اصطناعي خاص (اختياري)</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3><span class="ic">🌐</span>موقع المكتب للزوار</h3>
+        <div class="who">واجهة المكتب أمام الناس</div>
+        <ul>
+          <li>من نحن والخدمات</li>
+          <li>طلب خدمة وتواصل</li>
+          <li>حاسبة تقديرية</li>
+          <li>تتبع الشحنة</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3><span class="ic">🧾</span>المحاسب</h3>
+        <div class="who">داخل المكتب</div>
+        <ul>
+          <li>مراجعة مسودة فاتورة التخليص واعتمادها</li>
+          <li>كشف فواتير المعاملات وسداداتها</li>
+          <li>متابعة التحصيل وعهدة العملاء</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Level 3: portals ================= -->
+  <section class="level l3">
+    <div class="tag"><span class="n">3</span>بوابتا كل مكتب <small>كل شخص يدخل ويرى ما يخصه فقط</small></div>
+    <div class="grid g2">
+      <div class="box">
+        <h3><span class="ic">👥</span>بوابة الموظفين</h3>
+        <div class="who">موظفو المكتب، كلٌّ بصلاحيته</div>
+        <ul>
+          <li><b>الوارد اليوم:</b> مستندات وصلت تنتظر التأكيد</li>
+          <li><b>المعاملات:</b> شاشة واحدة لكل معاملة بثلاثة أعمدة</li>
+          <li><b>الكشوف:</b> المعاملات، والسدادات، وحركة النقل</li>
+          <li><b>المالية:</b> الفواتير، والسدادات، والعهدة</li>
+          <li><b>التقارير والمراسلات</b> مع التصدير إلى إكسل</li>
+          <li><b>مظهري:</b> كل موظف يختار ألوانه</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3><span class="ic">🙋</span>بوابة العملاء</h3>
+        <div class="who">عملاء المكتب، كلٌّ يرى معاملاته فقط</div>
+        <ul>
+          <li>معاملاته ومرحلة كل واحدة</li>
+          <li>مستنداته وفواتيره</li>
+          <li>رصيد عهدته</li>
+          <li>الرسائل مع المكتب</li>
+          <li>استلام ملف المعاملة النهائي مع الفاتورة</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Level 4: transaction flow ================= -->
+  <section class="level l4">
+    <div class="tag"><span class="n">4</span>طريقة سير المعاملة <small>من وصول المستند إلى التحصيل</small></div>
+
+    <div class="sub-h">أ) وصول المستندات ومعالجتها</div>
+    <div class="flow">
+      <div class="step"><b>📥 الوارد</b><span>يدويًا: سحب وإفلات، لصق، مشاركة من الجوال · تلقائيًا لاحقًا: إيميل، واتس، جوجل درايف</span></div>
+      <div class="step"><b>🔎 الفرز والقراءة</b><span>يعرف النظام نوع كل مستند ويقرأ الأساسية، والباقي يُحفظ مرفقًا</span></div>
+      <div class="step"><b>🔗 الربط بالمعاملة</b><span>بالحاوية، ثم البوليصة، ثم رقم المستورد؛ أو يقترح معاملة جديدة</span></div>
+      <div class="step"><b>✅ تأكيد الموظف</b><span>لا شيء يُحفظ دون تأكيد بشري، وكل تعديل مسجّل باسم صاحبه</span></div>
+      <div class="step"><b>📊 التحديث</b><span>تتقدم المرحلة وتتحدث الكشوف وحدها</span></div>
+    </div>
+
+    <div class="sub-h">ب) مراحل المعاملة السبع وإجراءاتها</div>
+    <div class="stages">
+      <div class="stage"><b>1. جديدة</b><span class="in">البوليصة + الفاتورة (+ التعبئة)</span>
+        <ul><li>أصل أم تلكس؟</li><li>فاتورة إذن التسليم: سُددت؟ من سدّد؟</li><li>ربط إذن التسليم بالبوليصة</li></ul></div>
+      <div class="stage"><b>2. نشطة</b><span class="in">البيان التحضيري</span>
+        <ul><li>تُفتح مسودة فاتورة التخليص</li><li>فاتورة الموانئ</li><li>فاتورة التفريغ</li><li>التمديد ورد الوكيل</li></ul></div>
+      <div class="stage"><b>3. منتهية تشغيليًا</b><span class="in">بطاقة حجز الموعد</span>
+        <ul><li>الشاحنة والسائق وجواله</li><li>البيان والحاوية والبوليصة والميناء</li></ul></div>
+      <div class="stage"><b>4. إرجاع الفارغ</b><span class="in">إثبات تسليم الفارغ</span>
+        <ul><li>طلبه وقراءته</li><li>تنبيه متصاعد حتى يُسجَّل</li></ul></div>
+      <div class="stage"><b>5. تحت الفوترة</b><span class="in">مسودة الفاتورة</span>
+        <ul><li>مراجعة المحاسب</li><li>لا تكرار للفواتير</li></ul></div>
+      <div class="stage"><b>6. تمت الفوترة</b><span class="in">اعتماد الفاتورة</span>
+        <ul><li>دمج الفاتورة مع المستندات</li><li>إرسالها للعميل بعد موافقة</li></ul></div>
+      <div class="stage"><b>7. متابعة التحصيل</b><span class="in">إرسال الفاتورة</span>
+        <ul><li>متابعة السداد حتى التحصيل</li></ul></div>
+    </div>
+
+    <div class="sub-h">ج) ما يخرج من المعاملة</div>
+    <div class="outs">
+      <div class="out"><b>📋 كشف المعاملات</b>كل معاملة ومرحلتها وما ينقصها</div>
+      <div class="out"><b>💳 كشف الفواتير والسدادات</b>من سدّد، وكم، والإيصال</div>
+      <div class="out"><b>🚚 كشف حركة النقل</b>من بطاقات المواعيد</div>
+      <div class="out"><b>🧮 البرنامج المحاسبي</b>المسودة ثم الفاتورة، بلا تكرار</div>
+      <div class="out"><b>📁 نسخة جوجل درايف</b>شركات / مؤسسات / أفراد ← العميل ← المعاملة</div>
+    </div>
+  </section>
+
+  <!-- ================= rules ================= -->
+  <section class="level" style="border-color:var(--line)">
+    <div class="tag"><span class="n" style="background:#6d6a62">★</span>قواعد ثابتة في كل مكان</div>
+    <div class="rules">
+      <div class="rule"><b>التأكيد البشري</b>القراءة الآلية تقترح، والموظف يعتمد</div>
+      <div class="rule"><b>التنبيه بدل المنع</b>عند تعارض مستندين تُعرض القيمتان والقرار للموظف</div>
+      <div class="rule"><b>ألوان المعنى ثابتة</b><span class="dot" style="background:var(--ok)"></span>مؤكد <span class="dot" style="background:var(--warn)"></span>يحتاج مراجعة <span class="dot" style="background:var(--bad)"></span>متأخر أو متعارض</div>
+      <div class="rule"><b>كل شيء من الإعدادات</b>المراحل والإجراءات وأنواع العملاء والمدد، بحسب نوع المعاملة: بحري، جوي، بري، صادر، عبور</div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>
