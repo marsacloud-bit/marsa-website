@@ -903,6 +903,35 @@
     }
     return a;
   }
+  // the three-pane transaction screen (ops/tx-view.js, #txv/<id>, owner design 2026-12-01) mounts the same sections,
+  // by id, in its middle pane: mount(host, ids, tx) renders each registered section once, in the order given, with the
+  // same txOpsApi (no tabs there: revealInTab just scrolls the node into view)
+  // hooks (optional) = { refresh, uploadShortcut(kind), classifyShortcut(docId), reveal(node) }: the screen's own versions of
+  // what the old page does with its tabs / forms (a section's save then refreshes the screen, not the whole route)
+  OPS.txHost = {
+    mount: function (host, ids, tx, hooks) {
+      var reg = {};
+      (Array.isArray(OPS.txSections) ? OPS.txSections : []).forEach(function (s) { if (s && s.id && typeof s.render === 'function' && !reg[s.id]) reg[s.id] = s; });
+      (Array.isArray(ids) ? ids : []).forEach(function (sid) {
+        var s = reg[sid];
+        if (!s) return;
+        var box = el('div', { class: 'ops-tx-section', 'data-section': s.id });
+        host.appendChild(box);
+        var a = txOpsApi(tx), h = hooks || {};
+        a.revealInTab = function (node) {
+          if (typeof h.reveal === 'function') return h.reveal(node);
+          try { if (node && node.scrollIntoView) node.scrollIntoView({ block: 'center' }); } catch (e) { /* old browsers */ } return !!node;
+        };
+        if (typeof h.refresh === 'function') a.refresh = h.refresh;
+        if (typeof h.uploadShortcut === 'function') a.uploadShortcut = h.uploadShortcut;
+        if (typeof h.classifyShortcut === 'function') a.classifyShortcut = h.classifyShortcut;
+        try {
+          var p = s.render(box, tx, a);
+          if (p && typeof p.then === 'function') p.then(null, function (e) { box.appendChild(dAlert('danger', errText(e))); });
+        } catch (e) { box.appendChild(dAlert('danger', errText(e))); }
+      });
+    }
+  };
   // transaction detail sections, sorted by order; each fails on its own
   // top: only the sections with placement 'top' (rendered above admin.js' own cards: the readiness banner); else the rest
   function renderTxSections(host, tx, top) {
@@ -1126,6 +1155,7 @@
     var links = {};   // item id → <a>
     allowedViews().forEach(function (v) {
       if (v.id === 'transactions' && merged) return;
+      if (v.ops && v.ops.nav === false) return;   // a detail-only view (#txv/<id>): routable, never a menu item
       links[v.id] = el('a', { class: 'adm-nav-link', href: '#' + v.id, 'data-view': v.id, 'data-nav-id': v.id, text: navLabel(v.id) });
     });
     var items = [];
@@ -2768,7 +2798,8 @@
         var LX = legacyTx(), cancelled = !!t.cancelled_at, roro = t.cargo_unit_type === 'roro';
         // a cancelled transaction is read-only (every write RPC answers MRS_BAD_TRANSITION cancelled)
         var canOps = canAt(t.branch_id, R.opsWriter) && !cancelled, canTr = canAt(t.branch_id, R.transportWriter) && !cancelled;
-        var actions = '';
+        // the new three-pane screen of this transaction (ops/tx-view.js), next to this page while it settles
+        var actions = OPS.views && OPS.views.txv ? '<a class="btn btn-sm btn-secondary" href="#txv/' + esc(t.id) + '" data-act="tx-new-view">' + esc(tl('txv_open_new')) + '</a>' : '';
         if (canOps) {
           actions += '<button class="btn btn-sm btn-ghost" type="button" data-act="tx-edit" data-id="' + esc(t.id) + '">تعديل البيانات</button>';
           actions += '<button class="btn btn-sm btn-ghost" type="button" data-act="tx-token" data-id="' + esc(t.id) + '">إصدار رمز تتبع</button>';

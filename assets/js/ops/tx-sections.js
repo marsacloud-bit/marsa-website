@@ -504,6 +504,8 @@
      15 — document checklist per stage (+ upload / classify shortcuts)
      ================================================================== */
   function uploadShortcut(api, kind) {
+    // the three-pane screen (#txv, ops/tx-view.js) has no upload form: it hands its own drop box in (owner design 2026-12-01)
+    if (typeof api.uploadShortcut === 'function') { api.uploadShortcut(kind); return; }
     var form = document.querySelector('[data-form="doc-upload"]');
     if (!form) { api.toast(api.t('opstx.chk_no_upload'), 'warning'); return; }
     // the form sits in the «المستندات» tab, folded under «إضافة مستند آخر»: that tab opens, then the fold, then the focus
@@ -516,6 +518,7 @@
     var f = form.querySelector('[name=file]'); if (f) f.focus();
   }
   function classifyShortcut(api, docId) {
+    if (typeof api.classifyShortcut === 'function') { api.classifyShortcut(docId); return; }
     var b = docId && UUID_RE.test(docId) ? document.querySelector('[data-act="doc-classify"][data-id="' + docId + '"]') : null;
     if (b) { b.click(); return; }
     var form = document.querySelector('[data-form="doc-upload"]');
