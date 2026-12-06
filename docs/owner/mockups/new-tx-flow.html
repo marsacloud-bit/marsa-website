@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نموذج: المعاملة الجديدة</title>
+<!-- Mockup only (fake data). Not part of the site; no scripts load from the network. -->
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --line:#e6e1d7; --ink:#2a2a28; --mute:#7a766d; --acc:#2f6f62; --acc-soft:#e3efe9;
+          --ok:#2e8b57; --ok-bg:#e5f4ea; --warn:#b7860b; --warn-bg:#fdf3d6; --bad:#c0392b; --bad-bg:#fbe5e2; --off:#bdb8ad; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI",Tahoma,sans-serif; background:var(--bg); color:var(--ink); font-size:14px; }
+  .ltr { direction:ltr; unicode-bidi:isolate; font-family:Consolas,monospace; }
+  header.top { display:flex; align-items:center; gap:12px; padding:10px 18px; background:var(--card); border-bottom:1px solid var(--line); }
+  header.top b { font-size:16px; }
+  .switch { margin-inline-start:auto; display:flex; gap:6px; }
+  .switch button { border:1px solid var(--line); background:var(--card); padding:7px 14px; border-radius:20px; cursor:pointer; font:inherit; }
+  .switch button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .view { display:none; padding:16px 18px; } .view.on { display:block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  .btn { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:11px 22px; font:inherit; font-weight:600; cursor:pointer; }
+  .btn.ghost { background:transparent; color:var(--acc); border:1px solid var(--acc); }
+  .pill { display:inline-flex; align-items:center; gap:4px; padding:2px 9px; border-radius:20px; font-size:12px; font-weight:600; }
+  .pill.ok { background:var(--ok-bg); color:var(--ok); } .pill.warn { background:var(--warn-bg); color:var(--warn); } .pill.bad { background:var(--bad-bg); color:var(--bad); }
+  /* three panes */
+  .tx { display:grid; grid-template-columns:240px 1fr 260px; grid-template-rows:auto 1fr; gap:14px; min-height:calc(100vh - 90px); }
+  .tx-head { grid-column:1/-1; display:flex; align-items:center; gap:14px; padding:12px 16px; }
+  .tx-head h1 { font-size:18px; margin:0; }
+  .tx-head .sub { color:var(--mute); }
+  .steps { padding:10px; } .steps ol { list-style:none; margin:0; padding:0; }
+  .steps li { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:8px; cursor:pointer; }
+  .steps li.cur { background:var(--acc-soft); font-weight:700; }
+  .dot { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:12px; color:#fff; flex:none; }
+  .d-ok { background:var(--ok); } .d-warn { background:var(--warn); } .d-bad { background:var(--bad); } .d-off { background:var(--off); }
+  .steps small { color:var(--mute); margin-inline-start:auto; font-weight:400; }
+  .main { padding:18px 20px; display:flex; flex-direction:column; }
+  .main h2 { margin:0 0 4px; font-size:17px; }
+  .cmp { width:100%; border-collapse:collapse; margin:14px 0; }
+  .cmp th, .cmp td { text-align:start; padding:9px 10px; border-bottom:1px solid var(--line); }
+  .cmp th { color:var(--mute); font-weight:600; font-size:13px; }
+  .cmp tr.warn td { background:var(--warn-bg); }
+  .choose label { margin-inline-end:14px; }
+  .next { margin-top:auto; display:flex; align-items:center; gap:12px; border-top:1px solid var(--line); padding-top:14px; }
+  .next .hint { color:var(--mute); }
+  .docs { padding:12px; }
+  .drop { border:2px dashed var(--acc); background:var(--acc-soft); border-radius:10px; padding:18px 10px; text-align:center; color:var(--acc); font-weight:600; margin-bottom:12px; }
+  .thumbs { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .thumb { border:1px solid var(--line); border-radius:8px; padding:8px; font-size:12px; text-align:center; }
+  .thumb .pg { height:54px; background:repeating-linear-gradient(#fff 0 7px,#eee 7px 8px); border:1px solid var(--line); margin-bottom:6px; border-radius:4px; }
+  /* archive */
+  .bar { display:flex; gap:22px; align-items:center; padding:14px 18px; margin-bottom:14px; }
+  .bar .num { font-size:22px; font-weight:700; }
+  .prog { flex:1; height:10px; background:var(--line); border-radius:6px; overflow:hidden; }
+  .prog i { display:block; height:100%; width:52%; background:var(--acc); }
+  table.q { width:100%; border-collapse:collapse; }
+  table.q th, table.q td { padding:11px 12px; border-bottom:1px solid var(--line); text-align:start; }
+  table.q th { color:var(--mute); font-size:13px; position:sticky; top:0; background:var(--card); }
+  .chain { display:flex; gap:4px; }
+  .chain span { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:11px; color:#fff; }
+  .legend { display:flex; gap:16px; color:var(--mute); padding:10px 4px; font-size:13px; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:50%; vertical-align:middle; margin-inline-end:4px; }
+  .upload { display:flex; gap:14px; align-items:center; padding:16px 18px; margin-bottom:14px; }
+  .upload .drop { margin:0; flex:1; }
+  .acts, .carry { margin-top:14px; display:flex; flex-direction:column; gap:8px; }
+  .carry { background:var(--warn-bg); border-radius:10px; padding:10px; }
+  .act { display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:var(--card); flex-wrap:wrap; }
+  .act .q { font-weight:600; min-width:170px; }
+  .act .ans button { border:1px solid var(--line); background:var(--card); border-radius:16px; padding:3px 11px; font:inherit; font-size:13px; cursor:pointer; margin-inline-start:3px; }
+  .act .ans button.sel { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .act small { margin-inline-start:auto; color:var(--mute); }
+  .act.bad { border-color:var(--bad); } .act.bad small { color:var(--bad); font-weight:600; }
+  .act.warn small { color:var(--warn); }
+</style>
+</head>
+<body>
+<header class="top">
+  <b>نموذج مرئي — بيانات وهمية</b>
+  <div class="switch">
+    <button class="on" data-v="v-tx">معاملة جارية</button>
+    <button data-v="v-arch">المعاملات المنتهية (الأرشيف)</button>
+    <button data-v="v-trans">كشف حركة النقل</button>
+    <button data-v="v-fin">المالية: فواتير المعاملات وسداداتها</button>
+  </div>
+</header>
+
+<!-- ============ live transaction: three panes ============ -->
+<section class="view on" id="v-tx">
+  <div class="tx">
+    <div class="card tx-head">
+      <h1>معاملة <span class="ltr">CC-2026-000123</span></h1>
+      <span class="pill warn">⚠ نشطة — إجراء متأخر</span>
+      <span class="sub">شركة الريف الأخضر (وهمي) · فرع جدة · استيراد بحري</span>
+    </div>
+
+    <aside class="card steps">
+      <ol>
+        <li><span class="dot d-ok">✓</span>جديدة<small>2 من 3</small></li>
+        <li class="cur"><span class="dot d-warn">!</span>نشطة<small>الآن</small></li>
+        <li><span class="dot d-off"></span>منتهية تشغيليًا</li>
+        <li><span class="dot d-off"></span>إرجاع الفارغ</li>
+        <li><span class="dot d-off"></span>تحت الفوترة</li>
+        <li><span class="dot d-off"></span>تمت الفوترة</li>
+        <li><span class="dot d-off"></span>متابعة التحصيل</li>
+      </ol>
+      <p style="color:var(--mute);font-size:12px;margin:8px 10px 0">المراحل وإجراءاتها من الإعدادات بحسب نوع المعاملة.</p>
+    </aside>
+
+    <main class="card main">
+      <h2>نشطة — إجراءات هذه المرحلة</h2>
+      <div class="sub" style="color:var(--mute)">دخلت المعاملة «نشطة» عند اعتماد البيان التحضيري <span class="ltr">104523</span> (صُحّحت قيم ميناء جدة المعكوسة)، وفُتحت مسودة الفاتورة في البرنامج المحاسبي.</div>
+
+      <div class="carry"><b>باقٍ من مرحلة «جديدة»</b>
+        <div class="act warn"><span class="dot d-warn">!</span><span class="q">ربط إذن التسليم بالبوليصة</span>
+          <span class="ans">هل تم الربط؟ <button>نعم</button><button class="sel">لا بعد</button></span><small>طُلب أمس</small></div>
+      </div>
+
+      <div class="acts">
+        <div class="act ok"><span class="dot d-ok">✓</span><span class="q">فاتورة الموانئ</span>
+          <span class="ans">سُددت؟ <button class="sel">نعم</button><button>لا</button> · من سدّد؟ <button>المكتب</button><button class="sel">العميل</button></span><small>📎 الإيصال · خالد (وهمي)، اليوم 10:20</small></div>
+        <div class="act ok"><span class="dot d-ok">✓</span><span class="q">فاتورة التفريغ</span>
+          <span class="ans">طُلبت؟ <button class="sel">نعم</button><button>لا</button></span><small>اليوم 10:25</small></div>
+        <div class="act bad"><span class="dot d-bad">!</span><span class="q">فاتورة التمديد</span>
+          <span class="ans">سُددت؟ <button>نعم</button><button class="sel">لا</button> · من سدّد؟ <button>المكتب</button><button>العميل</button></span><small>متأخرة يومين</small></div>
+        <div class="act off"><span class="dot d-off"></span><span class="q">رد الوكيل بعد سداد التمديد</span>
+          <span class="ans">وصل؟ <button>نعم</button><button>لا</button></span><small>بعد سداد التمديد</small></div>
+      </div>
+      <p style="color:var(--mute);font-size:12px;margin:6px 0 0">الإجراءات لا تمنع الانتقال: الناقص يبقى ظاهرًا أصفر، ويصير أحمر بعد المدة المحددة في الإعدادات.</p>
+
+      <div class="next">
+        <button class="btn">أسقط بطاقة حجز الموعد — تصبح المعاملة «منتهية تشغيليًا» ←</button>
+        <span class="hint">تُستخرج منها بيانات النقل إلى «كشف حركة النقل».</span>
+      </div>
+    </main>
+
+    <aside class="card docs">
+      <div class="drop">↓ أسقط أي مستند هنا<br><small style="font-weight:400">النظام يعرف نوعه ويضعه في خطوته</small></div>
+      <div class="thumbs">
+        <div class="thumb"><div class="pg"></div>البوليصة <span class="pill ok">✓</span></div>
+        <div class="thumb"><div class="pg"></div>الفاتورة <span class="pill ok">✓</span></div>
+        <div class="thumb"><div class="pg"></div>بيان التعبئة <span class="pill ok">✓</span></div>
+        <div class="thumb"><div class="pg"></div>البيان التحضيري <span class="pill ok">✓</span></div>
+        <div class="thumb"><div class="pg"></div>إيصال الموانئ <span class="pill ok">✓</span></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ archive: completed transactions ============ -->
+<section class="view" id="v-arch">
+  <div class="card upload">
+    <div class="drop">↓ اسحب مجلدات المعاملات المنتهية أو ملفات PDF هنا — النظام يفصل الصفحات ويجمع كل معاملة وحدها</div>
+    <button class="btn ghost">إيقاف مؤقت</button>
+  </div>
+  <div class="card bar">
+    <div><div class="num">120</div>ملفًا مرفوعًا</div>
+    <div><div class="num">37</div>معاملة قُرئت</div>
+    <div><div class="num" style="color:var(--warn)">9</div>تحتاج مراجعة</div>
+    <div><div class="num" style="color:var(--ok)">25</div>اعتُمدت</div>
+    <div class="prog"><i></i></div>
+  </div>
+  <div class="card" style="padding:4px 10px">
+    <table class="q">
+      <tr><th>المعاملة</th><th>العميل</th><th>الحاوية</th><th>الحالة</th><th>ما يحتاج انتباهك</th><th>البرنامج المحاسبي <small style="font-weight:400">(اسم البرنامج المربوط)</small></th><th></th></tr>
+      <tr><td class="ltr">MSKU / 2026-09-03</td><td>مؤسسة النخلة (وهمي)</td><td class="ltr">MSKU 1234565</td>
+        <td><span class="pill ok">✓ جاهزة</span></td><td style="color:var(--mute)">لا شيء — كل المستندات قُرئت وتطابقت</td>
+        <td><span class="pill ok">✓ فاتورة صادرة — رُبطت</span></td>
+        <td><button class="btn" style="padding:7px 14px">اعتماد كمنتهية</button></td></tr>
+      <tr><td class="ltr">SEGU / 2026-09-07</td><td>شركة الريف الأخضر (وهمي)</td><td class="ltr">SEGU 9702408</td>
+        <td><span class="pill warn">⚠ نشطة — إجراء متأخر</span></td><td>نوع الفاتورة مختلف بين البيان والفاتورة · لا يوجد بيان تعبئة</td>
+        <td><span class="pill warn">⚠ مسودة موجودة — أكّد الربط</span></td>
+        <td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
+      <tr><td class="ltr">CMAU / 2026-11-11</td><td>مؤسسة الواحة (وهمي)</td><td class="ltr">CMAU 0498958</td>
+        <td><span class="pill bad">✗ متعارضة</span></td><td>اسم المستورد في البوليصة لا يطابق العميل المختار</td>
+        <td><span class="pill" style="background:#eee;color:var(--mute)">لا فاتورة — تُفتح مسودة عند الاعتماد</span></td>
+        <td><button class="btn ghost" style="padding:7px 14px">راجِع</button></td></tr>
+    </table>
+    <div class="legend">عنوان عمود البرنامج المحاسبي يُؤخذ من إعداد الربط، فإن تغيّر البرنامج تغيّر الاسم وحده.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ transport statement from appointment cards ============ -->
+<section class="view" id="v-trans">
+  <div class="card bar">
+    <b style="font-size:16px">كشف حركة النقل</b>
+    <span class="sub" style="color:var(--mute)">من بطاقات الموعد المعتمدة</span>
+    <div class="switch" style="margin-inline-start:auto">
+      <button>اليوم</button><button class="on">هذا الأسبوع</button><button>هذا الشهر</button><button>من تاريخ إلى تاريخ</button>
+    </div>
+    <input placeholder="بحث: سائق، شاحنة، حاوية، بوليصة، بيان…" style="padding:8px 12px;border:1px solid var(--line);border-radius:8px;width:260px;font:inherit">
+    <button class="btn ghost" style="padding:7px 14px">تصدير إكسل</button>
+  </div>
+  <div class="card" style="padding:4px 10px">
+    <table class="q">
+      <tr><th>تاريخ الموعد ▾</th><th>رقم الشاحنة ▾</th><th>اسم السائق ▾</th><th>جوال السائق ▾</th><th>رقم البيان ▾</th><th>رقم الحاوية ▾</th><th>رقم البوليصة ▾</th><th>الميناء ▾</th><th>العميل / المعاملة ▾</th></tr>
+      <tr><td>2026-09-03<br><small style="color:var(--mute)">1448/03/21 هـ</small></td><td class="ltr">ب ن ر 4521</td><td>سائق وهمي 1</td><td class="ltr">0551234501</td><td class="ltr">104523</td><td class="ltr">MSKU 1234565</td><td class="ltr">MAEU 220145</td><td>ميناء جدة الإسلامي</td><td>مؤسسة النخلة (وهمي)<br><small class="ltr">CC-2026-000101</small></td></tr>
+      <tr><td>2026-09-07<br><small style="color:var(--mute)">1448/03/25 هـ</small></td><td class="ltr">ط ك د 7310</td><td>سائق وهمي 2</td><td class="ltr">0551234502</td><td class="ltr">104611</td><td class="ltr">SEGU 9702408</td><td class="ltr">ABT0125147</td><td>ميناء جدة الإسلامي</td><td>شركة الريف الأخضر (وهمي)<br><small class="ltr">CC-2026-000107</small></td></tr>
+      <tr style="background:var(--warn-bg)"><td>2026-09-11<br><small style="color:var(--mute)">1448/03/29 هـ</small></td><td class="ltr">ع س م 1188</td><td>سائق وهمي 3</td><td class="ltr">0551234503</td><td class="ltr">104702</td><td class="ltr">CMAU 0498958 <span class="pill warn">⚠ لا تطابق المعاملة</span></td><td class="ltr">CMDU 778812</td><td>ميناء الملك عبدالعزيز بالدمام</td><td>مؤسسة الواحة (وهمي)<br><small class="ltr">CC-2026-000112</small></td></tr>
+    </table>
+    <div class="legend">▾ فلتر في رأس كل عمود كما في إكسل · العميل يُعرف من المعاملة برقم البيان ثم البوليصة ثم الحاوية · الأصفر: رقم في البطاقة يختلف عن المعاملة، والقرار للموظف</div>
+  </div>
+</section>
+
+<!-- ============ finance: transaction invoices and payments ============ -->
+<section class="view" id="v-fin">
+  <div class="card bar">
+    <b style="font-size:16px">فواتير المعاملات وسداداتها</b>
+    <span class="sub" style="color:var(--mute)">قسم المالية · تُسجَّل من صفحة المعاملة تلقائيًا</span>
+    <div class="switch" style="margin-inline-start:auto">
+      <button>اليوم</button><button>هذا الأسبوع</button><button class="on">هذا الشهر</button><button>من تاريخ إلى تاريخ</button>
+    </div>
+    <input placeholder="بحث: معاملة، عميل، رقم فاتورة، رقم سداد…" style="padding:8px 12px;border:1px solid var(--line);border-radius:8px;width:240px;font:inherit">
+    <button class="btn ghost" style="padding:7px 14px">تصدير إكسل</button>
+  </div>
+  <div class="card bar">
+    <div><div class="num ltr">18,640.00</div>سدّده المكتب عن العملاء</div>
+    <div><div class="num ltr">6,215.50</div>سدّده العملاء مباشرة</div>
+    <div><div class="num ltr" style="color:var(--bad)">3,480.00</div>لم يُسدَّد بعد</div>
+  </div>
+  <div class="card" style="padding:4px 10px">
+    <table class="q">
+      <tr><th>التاريخ ▾</th><th>المعاملة ▾</th><th>العميل ▾</th><th>نوع الفاتورة ▾</th><th>الجهة ▾</th><th>رقم الفاتورة ▾</th><th>رقم السداد ▾</th><th>المبلغ ▾</th><th>الحالة ▾</th><th>من سدّد ▾</th><th>الإثبات</th></tr>
+      <tr><td>2026-12-01</td><td class="ltr">CC-2026-000123</td><td>شركة الريف الأخضر (وهمي)</td><td>موانئ</td><td>جهة وهمية أ</td><td class="ltr">INV-55120</td><td class="ltr">0012 3345 6789</td><td class="ltr">4,125.00</td><td><span class="pill ok">✓ مسددة</span></td><td>العميل</td><td>📎</td></tr>
+      <tr><td>2026-12-01</td><td class="ltr">CC-2026-000123</td><td>شركة الريف الأخضر (وهمي)</td><td>تفريغ</td><td>جهة وهمية ب</td><td class="ltr">UL-8812</td><td class="ltr">—</td><td class="ltr">1,350.00</td><td><span class="pill ok">✓ مسددة</span></td><td>المكتب</td><td>📎</td></tr>
+      <tr style="background:var(--bad-bg)"><td>2026-11-29</td><td class="ltr">CC-2026-000123</td><td>شركة الريف الأخضر (وهمي)</td><td>تمديد</td><td>خط ملاحي وهمي</td><td class="ltr">EXT-3301</td><td class="ltr">—</td><td class="ltr">2,300.00</td><td><span class="pill bad">✕ غير مسددة — متأخرة يومين</span></td><td>—</td><td></td></tr>
+      <tr style="background:var(--warn-bg)"><td>2026-11-27</td><td class="ltr">CC-2026-000118</td><td>مؤسسة النخلة (وهمي)</td><td>إذن تسليم</td><td>خط ملاحي وهمي</td><td class="ltr">DO-7710</td><td class="ltr">—</td><td class="ltr">1,180.00</td><td><span class="pill warn">⚠ رقم المستورد لا يطابق العميل</span></td><td>المكتب</td><td>📎</td></tr>
+    </table>
+    <div class="legend">▾ فلتر في رأس كل عمود كما في إكسل · الضغط على سطر يفتح المعاملة · الأحمر: غير مسددة وتجاوزت المدة · الأصفر: القراءة تختلف عن المعاملة</div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll('header .switch button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('header .switch button, .view').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on'); document.getElementById(b.getAttribute('data-v')).classList.add('on');
+    });
+  });
+</script>
+</body>
+</html>
