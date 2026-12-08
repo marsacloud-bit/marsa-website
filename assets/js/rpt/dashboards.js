@@ -331,7 +331,7 @@
     G.forEach(function (g) { idx[g.code] = g; out[g.code] = g.codes.reduce(function (a, c) { return a + (num(m[c]) || 0); }, 0); });
     return { map: out, order: G.map(function (g) { return g.code; }), group: function (c) { return idx[c] || null; } };
   }
-  var OPS_ORDER = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'closed'];
+  var OPS_ORDER = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'collection', 'closed'];
   function paintOps(api, box, d) {
     var tx = obj(d.transactions), ap = obj(d.appointments), today = obj(ap.today), tr0 = obj(d.transport), trs = obj(tr0.by_status);
     var ct = obj(d.containers), al = obj(d.alerts), rq = d.requests && typeof d.requests === 'object' ? d.requests : null;

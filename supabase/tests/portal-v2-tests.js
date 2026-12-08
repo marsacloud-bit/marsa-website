@@ -140,7 +140,7 @@ check('helper: a stage-keyed rule shows the owner step, the internal name only w
 });
 (async () => {
   const r = await MA.txStageSteps([{ id: 't1', operational_status: 'new' }, { id: 't2', operational_status: 'closed' }], { client: true });
-  const ok = r.error === null && r.data.t1.length === 7 && r.data.t2[6].code === 'o_closed';
+  const ok = r.error === null && r.data.t1.length === 7 && r.data.t2[6].code === 'o_collection';   // 20261216010100: «متابعة التحصيل» = [collection, closed]
   if (ok) { nPass++; if (!QUIET) console.log('PASS  helper: txStageSteps → defaults offline'); } else { nFail++; fails.push('txStageSteps offline — ' + JSON.stringify(r).slice(0, 200)); }
   finish();
 })();

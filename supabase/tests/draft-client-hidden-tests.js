@@ -255,7 +255,7 @@ async function secFile() {
       && /app\.is_bl_client from\s+(--\s+)?20261103000100/.test(s)) || 'is_bl_client body / down-path';
   });
   // later phases (each has its own suite) follow it, in order
-  const LATER_PHASES = ['20261204000100_tx_stage_sets.sql', '20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql'];
+  const LATER_PHASES = ['20261204000100_tx_stage_sets.sql', '20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql', '20261216010100_collection_stage.sql'];
   await check('this file is the latest migration (later phases excepted)', () => {
     const later = migFiles().filter(f => f > MIG);
     return (migFiles().includes(MIG) && J(later) === J(LATER_PHASES)) || 'later ' + J(later);
@@ -562,7 +562,9 @@ async function main() {
   section('load shim + migrations + seed + fixtures');
   db = new PGlite();
   await db.exec(fs.readFileSync(path.join(SUPA, 'tests', 'shim.sql'), 'utf8'));
-  for (const f of migFiles()) await db.exec(fs.readFileSync(path.join(MIG_DIR, f), 'utf8'));
+  // 20261216010100_collection_stage re-creates public_track after this file (stage_total from the settings): it is left
+  // out here so the re-run of this file compares like with like (its own suite covers it)
+  for (const f of migFiles().filter(f => f !== '20261216010100_collection_stage.sql')) await db.exec(fs.readFileSync(path.join(MIG_DIR, f), 'utf8'));
   await db.exec(fs.readFileSync(path.join(SUPA, 'seed.sql'), 'utf8'));
   await db.exec(FIXTURES);
   pass('database ready');

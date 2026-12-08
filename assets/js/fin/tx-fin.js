@@ -240,7 +240,7 @@
   var TX_ADJ_KINDS = ['empty_fee', 'washing', 'repair', 'other'];   // amendment / duplicate_invoice start from an invoice
   var ACC_DECISIONS = ['accept', 'keep_open', 'accept_new_amount', 'keep_amount'];
   var CURRENCIES = ['SAR', 'USD', 'EUR', 'AED'];
-  var LATE_STAGES = ['under_billing', 'billed', 'closed'];
+  var LATE_STAGES = ['under_billing', 'billed', 'collection', 'closed'];
   var TONES = {
     fin_accrual_status: { open: 'info', matched: 'success', variance: 'warning', void: 'neutral' },
     fin_alloc_status: { proposed: 'warning', approved: 'success', rejected: 'neutral', reversed: 'neutral' },

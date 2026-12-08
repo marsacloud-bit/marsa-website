@@ -78,7 +78,7 @@
       // label fallbacks
       operational_status_new: 'جديدة', operational_status_in_progress: 'قيد التنفيذ', operational_status_customs_declaration: 'البيان الجمركي', operational_status_appointment: 'موعد الميناء',
       operational_status_transport: 'النقل', operational_status_empty_return: 'إرجاع الفارغ', operational_status_operationally_complete: 'مكتملة تشغيليًا', operational_status_under_billing: 'قيد الفوترة',
-      operational_status_billed: 'مفوترة', operational_status_closed: 'مغلقة',
+      operational_status_billed: 'مفوترة', operational_status_collection: 'متابعة التحصيل', operational_status_closed: 'مغلقة',
       container_return_status_pending: 'بانتظار الإرجاع', container_return_status_evidence_submitted: 'دليل مرفوع بانتظار التحقق', container_return_status_returned_verified: 'أُرجعت (موثّق)',
       container_return_status_disputed: 'مراجعة بشرية', container_return_status_waived: 'لا يلزم إرجاع',
       container_state_expected: 'متوقعة', container_state_at_port: 'في الميناء', container_state_released: 'مفسوحة', container_state_gated_out: 'خرجت من الميناء', container_state_delivered: 'سُلِّمت للعميل', container_state_empty_returned: 'أُعيدت فارغة',
@@ -150,7 +150,7 @@
 
       operational_status_new: 'New', operational_status_in_progress: 'In progress', operational_status_customs_declaration: 'Customs declaration', operational_status_appointment: 'Port appointment',
       operational_status_transport: 'Transport', operational_status_empty_return: 'Empty return', operational_status_operationally_complete: 'Operationally complete', operational_status_under_billing: 'Under billing',
-      operational_status_billed: 'Billed', operational_status_closed: 'Closed',
+      operational_status_billed: 'Billed', operational_status_collection: 'Collection follow-up', operational_status_closed: 'Closed',
       container_return_status_pending: 'Pending return', container_return_status_evidence_submitted: 'Evidence submitted', container_return_status_returned_verified: 'Returned (verified)',
       container_return_status_disputed: 'Human review', container_return_status_waived: 'Waived',
       container_state_expected: 'Expected', container_state_at_port: 'At port', container_state_released: 'Released', container_state_gated_out: 'Gated out', container_state_delivered: 'Delivered', container_state_empty_returned: 'Empty returned',

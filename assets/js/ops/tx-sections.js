@@ -234,7 +234,7 @@
   /* ------------------------------------------------------------------
      Codes (mirror the CHECK constraints of the G3 migrations)
      ------------------------------------------------------------------ */
-  var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'closed'];
+  var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'collection', 'closed'];
   // + the Fasah stages (20261117000100): accepted, cco_review_done, awaiting_duty_payment, release_ready
   var DEC_STATUS = ['draft', 'submitted', 'accepted', 'under_inspection', 'cco_review_done', 'awaiting_duty_payment', 'release_ready', 'released', 'cancelled', 'replaced'];
   var DEC_SETTABLE = ['draft', 'submitted', 'accepted', 'under_inspection', 'cco_review_done', 'awaiting_duty_payment', 'release_ready', 'released'];

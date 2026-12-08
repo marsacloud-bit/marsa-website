@@ -78,8 +78,8 @@
         roro_card: 'المركبة (Ro-Ro)', roro_card_hint: 'معاملة Ro-Ro لا تحمل حاويات ولا يلزمها إرجاع فارغ.',
         // stepper
         lc_draft: 'مسودة', lc_draft_title: 'معاملة مسودة: تُعتمد بعد البيان الجمركي ومطابقته مع الفاتورة والبوليصة',
-        lc_o_new: 'جديدة', lc_o_active: 'نشطة', lc_o_opdone: 'منتهية تشغيليًا', lc_o_empty: 'إرجاع الحاوية الفارغة', lc_o_under_billing: 'تحت الفوترة',
-        lc_o_billed: 'تمت الفوترة', lc_o_closed: 'منتهية',
+        lc_o_new: 'جديدة', lc_o_active: 'نشطة', lc_o_opdone: 'منتهية تشغيليًا', lc_o_empty: 'إرجاع الفارغ', lc_o_under_billing: 'تحت الفوترة',
+        lc_o_billed: 'تمت الفوترة', lc_o_collection: 'متابعة التحصيل', lc_o_closed: 'منتهية',
         lc_title: 'مراحل المعاملة', lc_auto: 'تلقائي', lc_na: 'لا تنطبق', lc_na_title: 'لا تنطبق على معاملة Ro-Ro', lc_reached: 'منذ {d}', lc_failed: 'تعذّر تحميل المراحل: {e}',
         lc_next: 'المرحلة التالية: {s}', lc_next_manual: 'تُنقل يدويًا من بطاقة «الحالة»؛ لا تتقدم تلقائيًا.',
         lc_next_auto: 'تتقدم تلقائيًا عند الإجراء المناسب، ويمكن نقلها يدويًا من بطاقة «الحالة».',
@@ -189,8 +189,8 @@
         k_terminal: 'Terminal operator', k_mode: 'Transport mode', k_order: 'Transport order', k_transport_party: 'Transport company', k_decl_notes: 'Declaration notes',
         roro_card: 'Vehicle (Ro-Ro)', roro_card_hint: 'A Ro-Ro transaction carries no containers and needs no empty return.',
         lc_draft: 'Draft', lc_draft_title: 'Draft transaction: approved after the customs declaration and its match with the invoice and the B/L',
-        lc_o_new: 'New', lc_o_active: 'Active', lc_o_opdone: 'Operationally complete', lc_o_empty: 'Empty container return', lc_o_under_billing: 'Under billing',
-        lc_o_billed: 'Billed', lc_o_closed: 'Finished',
+        lc_o_new: 'New', lc_o_active: 'Active', lc_o_opdone: 'Operationally complete', lc_o_empty: 'Empty return', lc_o_under_billing: 'Under billing',
+        lc_o_billed: 'Billed', lc_o_collection: 'Collection follow-up', lc_o_closed: 'Finished',
         lc_title: 'Transaction stages', lc_auto: 'Automatic', lc_na: 'N/A', lc_na_title: 'Does not apply to a Ro-Ro transaction', lc_reached: 'since {d}', lc_failed: 'The stages could not be loaded: {e}',
         lc_next: 'Next stage: {s}', lc_next_manual: 'Moved by hand from the "Status" card; never automatic.',
         lc_next_auto: 'Moves automatically on the matching action, or by hand from the "Status" card.',
@@ -264,7 +264,7 @@
   /* ------------------------------------------------------------------
      Codes (mirror the CHECK constraints of 20261117000100 / 20261118000100)
      ------------------------------------------------------------------ */
-  var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'closed'];
+  var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'collection', 'closed'];
   var TX_TYPES = ['normal', 're_export'];
   var UNITS = ['container', 'roro'];   // fallback only: the offered units come from unitCodes() (the settings dictionary)
   var MODES = ['driver', 'carrier_order'];
@@ -417,7 +417,8 @@
     // step م2 (20261204000100): operationally_complete follows the server's manual flag (an older database sends
     // manual = true for a container transaction). Owner decision 2026-11-20: «تحت الفوترة» (under_billing) and «مغلقة»
     // (closed) are ALWAYS moved by hand, whatever a database says, so «تتقدم تلقائيًا» is never shown for them.
-    return !!n.manual || n.code === 'in_progress' || n.code === 'under_billing' || n.code === 'closed';
+    // Phase 2 of the new flow (2026-12-01): «متابعة التحصيل» (collection) is moved by hand too.
+    return !!n.manual || n.code === 'in_progress' || n.code === 'under_billing' || n.code === 'collection' || n.code === 'closed';
   }
 
   // why the cancel button is missing (null = allowed): can(roles) answers for the transaction's branch
@@ -426,7 +427,7 @@
     if (!tx || tx.cancelled_at) return 'hidden';
     if (!can(OPS_WRITER)) return 'hidden';
     if (tx.operational_status === 'closed') return 'closed';
-    if (tx.operational_status === 'under_billing' || tx.operational_status === 'billed'
+    if (tx.operational_status === 'under_billing' || tx.operational_status === 'billed' || tx.operational_status === 'collection'
         || ['draft_pending', 'invoiced', 'settled'].indexOf(tx.financial_status) !== -1) return 'billed';
     if (STAGES.indexOf(tx.operational_status) > STAGES.indexOf('customs_declaration') && !can(SENIOR)) return 'senior';
     return null;
@@ -806,8 +807,10 @@
     return [{ code: 'draft', label_ar: 'مسودة', label_en: 'Draft', state: 'draft' }].concat(list);
   }
   /* Owner decision 2026-11-19 (docs/owner/transaction-stages-request.md, step م1): the timeline shows the owner's
-     stages, each grouping one or more of the 10 server stages (tx_lifecycle keeps the detail; nothing changes in the
-     database): جديدة · نشطة · منتهية تشغيليًا · إرجاع الحاوية الفارغة · تحت الفوترة · تمت الفوترة · منتهية.
+     stages, each grouping one or more of the server stages (tx_lifecycle keeps the detail; nothing changes in the
+     database): جديدة · نشطة · منتهية تشغيليًا · إرجاع الفارغ · تحت الفوترة · تمت الفوترة · متابعة التحصيل.
+     Phase 2 of the new flow (2026-12-01): the 7th step o_collection holds collection and closed (it replaces o_closed;
+     lc_o_closed stays for older rows).
      A later step (م2) moves the stage list into per-transaction-type settings; this map is then read from there. */
   // The owner's own order (request stages 3 → 4): the exit appointment / transport are «منتهية تشغيليًا», BEFORE the
   // empty return. Same grouping as app.default_stage_steps() (20261204000100). The register's «الحالة» column and
@@ -820,7 +823,7 @@
     { code: 'o_empty', members: ['empty_return'] },
     { code: 'o_under_billing', members: ['operationally_complete', 'under_billing'] },
     { code: 'o_billed', members: ['billed'] },
-    { code: 'o_closed', members: ['closed'] }
+    { code: 'o_collection', members: ['collection', 'closed'] }
   ];
   function ownerStepOf(code) {
     for (var i = 0; i < OWNER_STEPS.length; i++) if (OWNER_STEPS[i].members.indexOf(code) !== -1) return OWNER_STEPS[i];

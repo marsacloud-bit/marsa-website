@@ -1423,7 +1423,7 @@
           grid.appendChild(F.field(t('f_service'), svc));
           box.appendChild(grid);
           if (tg.err) box.appendChild(el('p', { class: 'form-hint', text: t('costs_unavailable', { msg: U.errMsg(tg.err, api) }) }));
-          var late = ['under_billing', 'billed', 'closed'].indexOf(tg.tx.operational_status) !== -1;
+          var late = ['under_billing', 'billed', 'collection', 'closed'].indexOf(tg.tx.operational_status) !== -1;
           if (late) box.appendChild(U.alertBox('warning', t('late_target')));
           box.appendChild(el('div', { class: 'fin-lines-tools' }, U.btn(t('target_remove'), 'btn-subtle', function () { targets.splice(i, 1); drawTargets(); })));
           listBox.appendChild(box);

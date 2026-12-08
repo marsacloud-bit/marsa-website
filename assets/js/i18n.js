@@ -251,12 +251,15 @@
   // organisation applies or the settings cannot be read (MarsaApi.stages, supa.js). A set's own steps carry their names.
   register('stage', {
     ar: {
-      o_new: 'جديدة', o_active: 'نشطة', o_opdone: 'منتهية تشغيليًا', o_empty: 'إرجاع الحاوية الفارغة',
-      o_under_billing: 'تحت الفوترة', o_billed: 'تمت الفوترة', o_closed: 'منتهية'
+      o_new: 'جديدة', o_active: 'نشطة', o_opdone: 'منتهية تشغيليًا', o_empty: 'إرجاع الفارغ',
+      o_under_billing: 'تحت الفوترة', o_billed: 'تمت الفوترة', o_collection: 'متابعة التحصيل',
+      // o_closed: the former 7th step (before o_collection) — kept for sets that still carry it
+      o_closed: 'منتهية'
     },
     en: {
-      o_new: 'New', o_active: 'Active', o_opdone: 'Operationally complete', o_empty: 'Empty container return',
-      o_under_billing: 'Under billing', o_billed: 'Billed', o_closed: 'Finished'
+      o_new: 'New', o_active: 'Active', o_opdone: 'Operationally complete', o_empty: 'Empty return',
+      o_under_billing: 'Under billing', o_billed: 'Billed', o_collection: 'Collection follow-up',
+      o_closed: 'Finished'
     }
   });
 

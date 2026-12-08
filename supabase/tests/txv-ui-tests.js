@@ -121,11 +121,13 @@ function mkApi(ctx, A, roles, over) {
 const STEP = (code, ar, stages, state, extra) => Object.assign({ code, label_ar: ar, label_en: code, stages, state, reached_at: state === 'done' || state === 'current' ? '2026-12-01T09:00:00Z' : null }, extra || {});
 function lifecycle(cur, o) {
   o = o || {};
-  const order = ['o_new', 'o_active', 'o_opdone', 'o_empty', 'o_under_billing', 'o_billed', 'o_closed'];
+  const order = ['o_new', 'o_active', 'o_opdone', 'o_empty', 'o_under_billing', 'o_billed', 'o_collection'];
   const defs = { o_new: ['جديدة', ['new', 'in_progress']], o_active: ['نشطة', ['customs_declaration']], o_opdone: ['منتهية تشغيليًا', ['appointment', 'transport']],
-    o_empty: ['إرجاع الحاوية الفارغة', ['empty_return']], o_under_billing: ['تحت الفوترة', ['operationally_complete', 'under_billing']], o_billed: ['تمت الفوترة', ['billed']], o_closed: ['منتهية', ['closed']] };
+    o_empty: ['إرجاع الحاوية الفارغة', ['empty_return']], o_under_billing: ['تحت الفوترة', ['operationally_complete', 'under_billing']], o_billed: ['تمت الفوترة', ['billed']], o_collection: ['متابعة التحصيل', ['collection', 'closed']] };
+  const stages = [['new', 'جديدة'], ['in_progress', 'قيد العمل'], ['customs_declaration', 'البيان الجمركي'], ['appointment', 'الموعد'], ['transport', 'النقل'], ['empty_return', 'إعادة الحاوية الفارغة'],
+    ['operationally_complete', 'منتهية تشغيليًا'], ['under_billing', 'تحت الفوترة'], ['billed', 'تمت الفوترة'], ['collection', 'متابعة التحصيل'], ['closed', 'مغلقة']].map(x => ({ code: x[0], label_ar: x[1] }));
   const ci = order.indexOf(cur);
-  return { transaction_id: TX, cancelled: !!o.cancelled, next: o.next === undefined ? null : o.next,
+  return { transaction_id: TX, cancelled: !!o.cancelled, next: o.next === undefined ? null : o.next, stages,
     steps: order.map((c, i) => STEP(c, defs[c][0], defs[c][1], i < ci ? 'done' : i === ci ? 'current' : 'todo', c === 'o_active' && i <= ci ? { cause: 'declaration' } : {})) };
 }
 function txRow(o) { return Object.assign({ id: TX, ref: 'CC-2026-000123', branch_id: BR, is_draft: false, cancelled_at: null, operational_status: 'customs_declaration', operation: 'import',
@@ -165,7 +167,7 @@ const P = context().w.MarsaOps.views.txv._pure;
   section('pure helpers');
   const steps = P.stepsOf(lifecycle('o_active'), false);
   eq('stepsOf: the 7 owner steps with their states (no «مسودة» stage)', steps.map(s => s.code + ':' + s.state),
-    ['o_new:done', 'o_active:current', 'o_opdone:todo', 'o_empty:todo', 'o_under_billing:todo', 'o_billed:todo', 'o_closed:todo']);
+    ['o_new:done', 'o_active:current', 'o_opdone:todo', 'o_empty:todo', 'o_under_billing:todo', 'o_billed:todo', 'o_collection:todo']);
   eq('currentStep / stepOfStage', [P.currentStep(steps).code, P.stepOfStage(steps, 'transport').code, P.stepOfStage(steps, 'x')], ['o_active', 'o_opdone', null]);
   eq('sectionsFor: the union of the step\'s stages, in order, only registered ones', P.sectionsFor(steps[2], [{ id: 'appointment_cards' }, { id: 'trips' }, { id: 'readiness' }]),
     ['readiness', 'appointment_cards', 'trips']);
@@ -180,7 +182,7 @@ const P = context().w.MarsaOps.views.txv._pure;
   eq('nextAction: a manual next stage → move with the next step\'s name', [mv.kind, mv.to, mv.label, mv.inside], ['move', 'operationally_complete', 'تحت الفوترة', false]);
   const S6 = P.stepsOf(lifecycle('o_under_billing'), false);
   eq('nextAction: under_billing is always manual (owner, 20 Nov 2026), even if the server said auto', P.nextAction(txRow(), lifecycle('o_opdone', { next: { code: 'under_billing', manual: false } }), S6).kind, 'move');
-  eq('nextAction: cancelled → none; last stage → none', [P.nextAction(txRow({ cancelled_at: 'x' }), lifecycle('o_new'), S2).kind, P.nextAction(txRow(), lifecycle('o_closed', { next: null }), S2).why], ['none', 'last']);
+  eq('nextAction: cancelled → none; last stage → none', [P.nextAction(txRow({ cancelled_at: 'x' }), lifecycle('o_new'), S2).kind, P.nextAction(txRow(), lifecycle('o_collection', { next: null }), S2).why], ['none', 'last']);
   eq('kindFromName: B/L, invoice, packing, declaration, appointment, EIR, unknown',
     ['MSC BL 123.pdf', 'Commercial Invoice.pdf', 'packing list.pdf', 'بيان جمركي.pdf', 'TASTO appointment.jpg', 'EIR scan.png', 'scan001.pdf'].map(P.kindFromName),
     ['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'appointment', 'empty_return_receipt', null]);
@@ -264,6 +266,37 @@ const P = context().w.MarsaOps.views.txv._pure;
   });
   v = await show({ tx: txRow({ cancelled_at: '2026-12-01' }), lc: lifecycle('o_active', { cancelled: true }) });
   check('cancelled: «ملغاة» pill, the view-only note, no main button', () => (/ملغاة/.test(txt(v.root.querySelector('.txv-pills'))) && /للعرض فقط/.test(txt(v.root)) && !v.root.querySelector('.txv-next .btn')) || txt(v.root));
+
+  // phase 2 (20261216010100): «متابعة التحصيل» and closing; the move button follows the roles the server accepts
+  v = await show({ tx: txRow({ operational_status: 'billed' }), lc: lifecycle('o_billed', { next: { code: 'collection', manual: true, docs_missing: [] } }) }, ['clearance_staff']);
+  check('billed → «متابعة التحصيل»: shown to clearance staff but disabled, with «هذا الانتقال لصلاحية أخرى»', () => {
+    const b = v.root.querySelector('[data-act="txv-move"]');
+    return (!!b && /انقل المعاملة إلى «متابعة التحصيل»/.test(txt(b)) && b.disabled === true && /لصلاحية أخرى/.test(txt(v.root.querySelector('.txv-next')))) || txt(v.root.querySelector('.txv-next'));
+  });
+  v = await show({ tx: txRow({ operational_status: 'billed' }), lc: lifecycle('o_billed', { next: { code: 'collection', manual: true, docs_missing: [] } }) }, ['accountant']);
+  await acheck('the accountant moves billed → «متابعة التحصيل» (setTransactionStatus collection)', async () => {
+    const b = v.root.querySelector('[data-act="txv-move"]');
+    if (!b || b.disabled) return 'disabled';
+    v.st.lc = lifecycle('o_collection', { next: { code: 'closed', manual: true } });
+    b.click(); await settle(12);
+    const call = v.rc.filter(c => c[0] === 'setTransactionStatus')[0];
+    return (call && call[2] === 'collection' && /متابعة التحصيل/.test(txt(v.root.querySelector('.txv-step.is-shown')))) || J(v.rc);
+  });
+  check('in «متابعة التحصيل» the main button CLOSES with its own words (not «انتقل إلى «متابعة التحصيل»»); the accountant may not close', () => {
+    const b = v.root.querySelector('[data-act="txv-move"]');
+    return (!!b && /أغلق المعاملة — تم التحصيل/.test(txt(b)) && !/متابعة التحصيل/.test(txt(b)) && b.disabled === true) || txt(v.root.querySelector('.txv-next'));
+  });
+  v = await show({ tx: txRow({ operational_status: 'collection' }), lc: lifecycle('o_collection', { next: { code: 'closed', manual: true } }) }, ['admin']);
+  await acheck('the admin closes: the close confirmation, setTransactionStatus closed, «أُغلقت المعاملة.»', async () => {
+    let asked = null;
+    v.api.confirm = o => { asked = o; return Promise.resolve(true); };
+    const b = v.root.querySelector('[data-act="txv-move"]'); b.click(); await settle(12);
+    const call = v.rc.filter(c => c[0] === 'setTransactionStatus')[0];
+    return (call && call[2] === 'closed' && v.log.toasts.some(x => x[0] === 'أُغلقت المعاملة.')) || J({ rc: v.rc, toasts: v.log.toasts });
+  });
+  eq('nextAction: closing inside «متابعة التحصيل» → close, labelled by the internal stage «مغلقة», closing roles only',
+    (a => [a.kind, a.to, a.close, a.inside, a.label, J(a.roles)])(P.nextAction(txRow({ operational_status: 'collection' }), lifecycle('o_collection', { next: { code: 'closed', manual: true } }), P.stepsOf(lifecycle('o_collection'), false))),
+    ['move', 'closed', true, true, 'مغلقة', J(['accounts_manager', 'supervisor', 'admin'])]);
 
   section('the drop box (no reading: the type from the name, confirmed by the staff)');
   v = await show({ tx: txRow(), lc: lifecycle('o_active', { next: { code: 'appointment' } }), docs: [] });

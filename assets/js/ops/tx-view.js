@@ -33,6 +33,7 @@
     operationally_complete: ['empty_return', 'bill-invoices', 'fin-payments', 'fin-costs'],
     under_billing: ['bill-invoices', 'fin-payments', 'fin-costs'],
     billed: ['bill-invoices', 'fin-payments', 'fin-margin'],
+    collection: ['bill-invoices', 'fin-payments', 'fin-margin'],
     closed: ['fin-margin', 'exceptions']
   };
   // always at the foot of the middle pane, folded (mounted when opened)
@@ -47,6 +48,12 @@
   // the kinds offered when a file is dropped (all valid documents.kind values)
   var KINDS = ['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'delivery_order', 'appointment',
     'container_delivery_eir', 'empty_return_receipt', 'operator_invoice', 'certificate_of_origin', 'saber_certificate', 'other'];
+  // who may move a transaction INTO a stage by hand (mirror of public.set_transaction_status: admin.js STATUS_ROLES);
+  // the button is shown to everyone, enabled only for these roles at the transaction's branch (the server decides anyway)
+  var OPS_W = ['clearance_staff', 'operations_manager', 'branch_manager', 'supervisor', 'admin'];
+  var FIN = ['accountant', 'accounts_manager', 'admin'];
+  var MOVE_ROLES = { in_progress: OPS_W, operationally_complete: OPS_W, under_billing: FIN, billed: FIN, collection: FIN,
+    closed: ['accounts_manager', 'supervisor', 'admin'] };
   var MAX_FILE = 25 * 1024 * 1024, MAX_DROP = 10;
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -83,9 +90,18 @@
     var next = lc.next;
     if (!next || !next.code) return { kind: 'none', why: 'last' };
     var to = stepOfStage(steps, next.code), cur = currentStep(steps);
-    // «تحت الفوترة» and «مغلقة» are always moved by hand (owner, 20 Nov 2026), whatever the server says
-    var manual = !!next.manual || ['in_progress', 'under_billing', 'closed'].indexOf(next.code) !== -1;
-    if (manual) return { kind: 'move', to: next.code, label: to ? to.label : next.code, inside: !!(to && cur && to.code === cur.code), docs: next.docs_missing || [] };
+    // «تحت الفوترة», «متابعة التحصيل» and «مغلقة» are always moved by hand (owner, 20 Nov 2026 / 1 Dec 2026), whatever
+    // the server says
+    var manual = !!next.manual || ['in_progress', 'under_billing', 'collection', 'closed'].indexOf(next.code) !== -1;
+    if (manual) {
+      var inside = !!(to && cur && to.code === cur.code);
+      // inside the current step the step's own name would mislead («انتقل إلى «متابعة التحصيل»» while closing it): the
+      // internal stage's label is used there; closing has its own words
+      var st = (lc.stages || []).filter(function (x) { return x && x.code === next.code; })[0];
+      var stLabel = st ? (st.label_ar || st.code) : next.code;
+      return { kind: 'move', to: next.code, label: inside ? stLabel : (to ? to.label : next.code), inside: inside, close: next.code === 'closed',
+        roles: MOVE_ROLES[next.code] || OPS_W, docs: next.docs_missing || [] };
+    }
     var id = encodeURIComponent(tx.id);
     if (next.code === 'customs_declaration') return { kind: 'link', href: 'ocr.html#decl-tx=' + id, key: 'txv_go_decl' };
     if (next.code === 'appointment' || next.code === 'transport') return { kind: 'link', href: 'ocr.html#appt-tx=' + id, key: 'txv_go_appt' };
@@ -302,9 +318,11 @@
         btn = U.btn(t('txv_approve'), 'btn-primary', function () { focusSection('draft_approval'); }, { 'data-act': 'txv-approve' });
         hint = t('txv_approve_hint');
       } else if (a.kind === 'move') {
-        btn = U.btn(t(a.inside ? 'txv_move_inside' : 'txv_move', { to: a.label }), 'btn-primary', function (b) { move(a, b); }, { 'data-act': 'txv-move' });
-        if (!canWrite()) btn.disabled = true;
-        hint = a.docs && a.docs.length ? t('txv_docs_missing', { list: a.docs.map(kindLabel).join('، ') }) : t('txv_move_hint');
+        btn = U.btn(a.close ? t('txv_close') : t(a.inside ? 'txv_move_inside' : 'txv_move', { to: a.label }), 'btn-primary', function (b) { move(a, b); }, { 'data-act': 'txv-move' });
+        var mayMove = canMove(a);
+        if (!mayMove) btn.disabled = true;
+        hint = a.docs && a.docs.length ? t('txv_docs_missing', { list: a.docs.map(kindLabel).join('، ') })
+          : !mayMove && !S.tx.cancelled_at ? t('txv_move_role') : t(a.close ? 'txv_close_hint' : 'txv_move_hint');
       } else if (a.kind === 'link') {
         btn = el('a', { class: 'btn btn-sm btn-primary', href: a.href, 'data-act': 'txv-link', text: t(a.key) });
         hint = t('txv_auto_hint');
@@ -330,11 +348,16 @@
       if (f) { try { f.focus(); } catch (e) { /* noop */ } }
     }
 
+    function canMove(a) {
+      if (!S.tx || S.tx.cancelled_at || typeof api.can !== 'function') return false;
+      return !!api.can(a.roles || OPS_W, S.tx.branch_id || undefined);
+    }
     function move(a, b) {
-      if (S.busy || !canWrite()) return;
+      if (S.busy || !canMove(a)) return;
       S.busy = true; b.disabled = true;
       var key = typeof api.newIdemKey === 'function' ? api.newIdemKey() : undefined;   // one key per confirmed move
-      U.confirm(api, { title: t('txv_move_confirm_t'), body: t('txv_move_confirm', { to: a.label }), okText: t('txv_move_ok') }).then(function (yes) {
+      U.confirm(api, a.close ? { title: t('txv_close'), body: t('txv_close_confirm'), okText: t('txv_close_ok') }
+        : { title: t('txv_move_confirm_t'), body: t('txv_move_confirm', { to: a.label }), okText: t('txv_move_ok') }).then(function (yes) {
         if (!yes || !sc.alive()) { S.busy = false; b.disabled = false; return; }
         return U.call(api, 'setTransactionStatus', S.tx.id, a.to, '', key).then(function (r) {
           S.busy = false;
@@ -344,7 +367,7 @@
             U.toast(api, U.errCode(r.error) === 'MRS_DOCS_MISSING' ? t('txv_move_docs') : U.errMsg(r.error, api), 'danger');
             return;
           }
-          U.toast(api, t('txv_moved', { to: a.label }), 'success');
+          U.toast(api, a.close ? t('txv_closed') : t('txv_moved', { to: a.label }), 'success');
           S.shown = null;   // the new current stage is shown
           return refresh();
         });

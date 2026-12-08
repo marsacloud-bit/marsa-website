@@ -19,7 +19,7 @@
 
   var PAGE = 50;
   var LEVELS = ['confirmed', 'estimated', 'unknown'];
-  var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'closed'];
+  var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'collection', 'closed'];
   var GROUPS = ['transaction', 'client', 'supplier', 'service', 'branch', 'level'];
   var MF = { tab: 'margin', branch_id: '', client_id: '', from: '', to: '', operational_status: '', level: '', currency: '', offset: 0 };
   var CF = { group_by: 'transaction', branch_id: '', client_id: '', supplier_id: '', service_code: '', from: '', to: '', level: '', currency: '', include_overhead: true };

@@ -1178,7 +1178,7 @@ async function secRequirements() {
   await expectErr('unknown document kind refused', () => as('adminA',
     `INSERT INTO public.document_requirements (org_id, document_kind, required_for_stage) VALUES ($1, 'selfie', 'transport')`, [A]), /check constraint|violates/);
   await expectErr('stage "new" is not a requirement stage', () => as('adminA',
-    `INSERT INTO public.document_requirements (org_id, document_kind, required_for_stage) VALUES ($1, 'other', 'new')`, [A]), /check constraint|violates/);
+    `INSERT INTO public.document_requirements (org_id, document_kind, required_for_stage) VALUES ($1, 'other', 'new')`, [A]), /check constraint|violates|MRS_INVALID required_for_stage/);   // 20261216010100: a settings trigger instead of the CHECK list
   await expectErr('duplicate rule refused', () => as('adminA',
     `INSERT INTO public.document_requirements (org_id, operation, mode, document_kind, required_for_stage) VALUES ($1, 'import', 'sea', 'packing_list', 'customs_declaration')`, [A]), /document_requirements_rule_uidx|duplicate/);
   await expectErr('no DELETE on rules (deactivate instead)', () => as('adminA', `DELETE FROM public.document_requirements WHERE id = $1`, [S.reqPort]), /permission denied/);

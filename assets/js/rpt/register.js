@@ -252,7 +252,7 @@
         K.checks('declaration_status', opt(DECL, function (c) { return K.lab('declaration_status', c, api); }), [].concat(S.declaration_status || []))]));
       // owner note 2026-11-19: the «الحالة» filter lists the owner's stages (as the timeline and the status column), each
       // box standing for its internal stages (value "a,b", split on submit); a stage is ticked when all its stages are.
-      // Without ops/tx-legacy.js the 10 internal stages show, as before.
+      // Without ops/tx-legacy.js the internal stages show, as before.
       var LXo = window.MarsaOps && window.MarsaOps.legacyTx, OWN = LXo && Array.isArray(LXo.ownerSteps) ? LXo.ownerSteps : null;
       // A deep link with a single internal status (#register?status=transport, a dashboard tile / bar) is kept as it is:
       // its owner box shows partly ticked (indeterminate, data-partial = the exact codes) with a «حالة محددة: …» chip;
@@ -420,7 +420,7 @@
     function countNode(x) { var n = x.unit_count != null ? x.unit_count : x.container_count; return U.ltr(K.fmtNum(n == null ? 0 : n, 0)); }
     // «حالة المعاملة» + the late / critical badge under it (the legacy statement)
     // owner decision 2026-11-19 (transaction-stages-request.md, م1): the status shows the owner's stage (جديدة · نشطة ·
-    // إرجاع الحاوية الفارغة · منتهية تشغيليًا · تحت الفوترة · تمت الفوترة · منتهية) from ops/tx-legacy.js; the server
+    // إرجاع الفارغ · منتهية تشغيليًا · تحت الفوترة · تمت الفوترة · متابعة التحصيل) from ops/tx-legacy.js; the server
     // stage stays in the tooltip. Without that module the server stage label shows, as before.
     // one stage list (owner review 2026-11-26): with the organisation's stage sets read (MarsaApi.listStageSets), a row
     // shows the owner step of ITS set (by operation / mode / transaction type / cargo unit, as the server picks it)

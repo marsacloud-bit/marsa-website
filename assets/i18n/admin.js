@@ -536,7 +536,7 @@
       lbl_operational_status_new: 'New', lbl_operational_status_in_progress: 'In progress', lbl_operational_status_customs_declaration: 'Customs declaration',
       lbl_operational_status_appointment: 'Appointment', lbl_operational_status_transport: 'Transport', lbl_operational_status_empty_return: 'Empty return',
       lbl_operational_status_operationally_complete: 'Operationally complete', lbl_operational_status_under_billing: 'Under billing',
-      lbl_operational_status_billed: 'Billed', lbl_operational_status_closed: 'Closed',
+      lbl_operational_status_billed: 'Billed', lbl_operational_status_collection: 'Collection follow-up', lbl_operational_status_closed: 'Closed',
       lbl_financial_status_not_started: 'Not started', lbl_financial_status_estimate_only: 'Estimate only', lbl_financial_status_draft_pending: 'Draft pending',
       lbl_financial_status_invoiced: 'Invoiced (outside the system)', lbl_financial_status_settled: 'Settled',
       lbl_request_status_new: 'New', lbl_request_status_under_review: 'Under review', lbl_request_status_converted: 'Converted', lbl_request_status_rejected: 'Rejected',

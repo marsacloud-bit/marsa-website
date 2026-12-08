@@ -143,7 +143,7 @@
       op_import: 'استيراد', op_export: 'تصدير', mode_sea: 'بحري', mode_air: 'جوي', mode_land: 'بري',
       stage_new: 'جديدة', stage_in_progress: 'قيد العمل', stage_customs_declaration: 'البيان الجمركي', stage_appointment: 'الموعد',
       stage_transport: 'النقل', stage_empty_return: 'إعادة الحاوية الفارغة', stage_operationally_complete: 'منتهية تشغيليًا',
-      stage_under_billing: 'تحت الفوترة', stage_billed: 'تمت الفوترة', stage_closed: 'مغلقة',
+      stage_under_billing: 'تحت الفوترة', stage_billed: 'تمت الفوترة', stage_collection: 'متابعة التحصيل', stage_closed: 'مغلقة',
       doc_bill_of_lading: 'بوليصة الشحن', doc_commercial_invoice: 'الفاتورة التجارية', doc_packing_list: 'قائمة التعبئة',
       doc_certificate_of_origin: 'شهادة المنشأ', doc_saber_certificate: 'شهادة سابر', doc_customs_declaration: 'البيان الجمركي',
       doc_delivery_order: 'إذن التسليم', doc_appointment: 'الموعد', doc_container_delivery_eir: 'EIR الخروج من الميناء (ليس إثباتًا للإرجاع)',
@@ -202,7 +202,9 @@
       txv_drop_ro: 'الرفع لمن يملك صلاحية العمليات في فرع المعاملة.', txv_drop_note: 'النوع يُقترح من اسم الملف — تأكد منه ثم احفظ. لا قراءة آلية هنا.',
       txv_read_not: 'لم يُقرأ بعد', txv_dl_save: 'احفظ في المعاملة', txv_dl_drop: 'إلغاء', txv_dl_preset: 'النوع من قائمة المستندات المطلوبة — احفظ',
       txv_dl_guess: 'النوع مقترح من اسم الملف — تأكد منه ثم احفظ', txv_dl_pick: 'اختر نوع المستند ثم احفظ', txv_dl_dup: 'هذا الملف محفوظ في المعاملة من قبل.',
-      txv_dl_saved: 'حُفظ: {kind}'
+      txv_dl_saved: 'حُفظ: {kind}',
+      txv_close: 'أغلق المعاملة — تم التحصيل', txv_close_confirm: 'إغلاق المعاملة بعد تحصيل الفاتورة؟ إعادتها بعد الإغلاق للمدير فقط.', txv_close_ok: 'أغلق',
+      txv_closed: 'أُغلقت المعاملة.', txv_close_hint: 'الإغلاق يدوي بعد تحصيل الفاتورة.', txv_move_role: 'هذا الانتقال لصلاحية أخرى (المحاسبة أو الإدارة).'
     },
     en: {
       nav_group: 'Operations', nav_alerts: 'Alerts', nav_schedule: 'Daily schedule', nav_exceptions: 'Exceptions',
@@ -328,7 +330,7 @@
       op_import: 'Import', op_export: 'Export', mode_sea: 'Sea', mode_air: 'Air', mode_land: 'Land',
       stage_new: 'New', stage_in_progress: 'In progress', stage_customs_declaration: 'Customs declaration', stage_appointment: 'Appointment',
       stage_transport: 'Transport', stage_empty_return: 'Empty container return', stage_operationally_complete: 'Operationally complete',
-      stage_under_billing: 'Under billing', stage_billed: 'Billed', stage_closed: 'Closed',
+      stage_under_billing: 'Under billing', stage_billed: 'Billed', stage_collection: 'Collection follow-up', stage_closed: 'Closed',
       doc_bill_of_lading: 'Bill of lading', doc_commercial_invoice: 'Commercial invoice', doc_packing_list: 'Packing list',
       doc_certificate_of_origin: 'Certificate of origin', doc_saber_certificate: 'SABER certificate', doc_customs_declaration: 'Customs declaration',
       doc_delivery_order: 'Delivery order', doc_appointment: 'Appointment', doc_container_delivery_eir: 'Gate-out EIR from the port (not proof of return)',
@@ -387,7 +389,9 @@
       txv_drop_ro: 'Uploading is for ops staff of the transaction\'s branch.', txv_drop_note: 'The type is suggested from the file name — check it, then save. Nothing is read automatically here.',
       txv_read_not: 'not read yet', txv_dl_save: 'Save to the transaction', txv_dl_drop: 'Cancel', txv_dl_preset: 'Type from the required documents list — save',
       txv_dl_guess: 'Type suggested from the file name — check it, then save', txv_dl_pick: 'Choose the document type, then save', txv_dl_dup: 'This file is already saved in the transaction.',
-      txv_dl_saved: 'Saved: {kind}'
+      txv_dl_saved: 'Saved: {kind}',
+      txv_close: 'Close the transaction — collected', txv_close_confirm: 'Close the transaction after its invoice is collected? Only an admin can reopen it.', txv_close_ok: 'Close',
+      txv_closed: 'The transaction was closed.', txv_close_hint: 'Closing is by hand after the invoice is collected.', txv_move_role: 'This move belongs to another role (accounts or management).'
     }
   };
   window.MarsaOpsDict = DICT;

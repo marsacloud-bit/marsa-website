@@ -71,7 +71,7 @@
   // code order of the fallback lists (labels come from the dictionary: portal.lbl.<domain>.<code>)
   var FALLBACK = {
     operational_status: ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return',
-      'operationally_complete', 'under_billing', 'billed', 'closed'],
+      'operationally_complete', 'under_billing', 'billed', 'collection', 'closed'],
     request_status: ['new', 'under_review', 'converted', 'rejected'],
     container_return_status: ['pending', 'evidence_submitted', 'returned_verified', 'disputed', 'waived'],
     document_kind: ['bill_of_lading', 'commercial_invoice', 'packing_list', 'certificate_of_origin', 'saber_certificate', 'government_doc', 'other'],
@@ -307,7 +307,7 @@
   }
   var BADGE = {
     request_status: { new: 'badge-blue', under_review: 'badge-warning', converted: 'badge-success', rejected: 'badge-danger' },
-    operational_status: { operationally_complete: 'badge-success', under_billing: 'badge-teal', billed: 'badge-teal', closed: 'badge-navy' },
+    operational_status: { operationally_complete: 'badge-success', under_billing: 'badge-teal', billed: 'badge-teal', collection: 'badge-teal', closed: 'badge-navy' },
     container_return_status: { pending: 'badge-warning', evidence_submitted: 'badge-blue', returned_verified: 'badge-success', disputed: 'badge-danger', waived: 'badge-teal' },
     portal_payment_status: { unpaid: 'badge-warning', partial: 'badge-blue', paid: 'badge-success', unknown: 'badge-muted' }
   };

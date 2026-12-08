@@ -189,7 +189,7 @@ async function secFile() {
   await check('no value list for transaction kinds: operation / mode / transaction_type / cargo_unit_type are format checks only', () =>
     (/operation\s+text CHECK \(operation ~ '\^\[a-z\]/.test(s) && /cargo_unit_type\s+text CHECK \(cargo_unit_type ~ /.test(s)
       && !/operation IN \(/.test(s.replace(/^--.*$/gm, ''))) || 'value list found');
-  const LATER_PHASES = ['20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql'];
+  const LATER_PHASES = ['20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql', '20261216010100_collection_stage.sql'];
   await check('this file is the latest migration (later phases excepted)', () => J(migFiles().filter(f => f > MIG)) === J(LATER_PHASES) || 'later ' + J(migFiles().filter(f => f > MIG)));
   const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
   await check('all_migrations.sql: appended verbatim under its header (followed only by the later phases); the paste note names it', () => {
@@ -234,7 +234,8 @@ async function secDefaults() {
     const steps = await q(`SELECT x.code, x.label_ar, x.internal_codes FROM public.tx_stage_steps x JOIN public.tx_stage_sets s ON s.id = x.set_id
                             WHERE s.org_id = $1 ORDER BY x.sort_order`, [A]);
     return (sets.length >= 2 && sets.every(r => Number(r.n) === 1)
-      && J(steps.map(x => x.code)) === J(['o_new', 'o_active', 'o_opdone', 'o_empty', 'o_under_billing', 'o_billed', 'o_closed'])
+      && J(steps.map(x => x.code)) === J(['o_new', 'o_active', 'o_opdone', 'o_empty', 'o_under_billing', 'o_billed', 'o_collection'])   // 20261216010100: «متابعة التحصيل» = [collection, closed]
+      && J(steps[6].internal_codes) === J(['collection', 'closed']) && steps[3].label_ar === 'إرجاع الفارغ'
       && steps[2].label_ar === 'منتهية تشغيليًا' && J(steps[2].internal_codes) === J(['appointment', 'transport'])
       && J(steps[4].internal_codes) === J(['operationally_complete', 'under_billing'])) || J({ sets, steps });
   });
@@ -276,7 +277,7 @@ async function secSteps() {
     const t = await mkTx('jed', { bl_number: 'STG-1' });
     const r = await lifecycle('jed', t);
     return (r.steps.length === 7 && r.steps[0].code === 'o_new' && r.steps[0].state === 'current' && r.steps[0].detail.code === 'new'
-      && r.steps.slice(1).every(x => x.state === 'todo') && r.stage_set && r.stage_set.name_ar === 'المراحل الافتراضية' && r.stages.length === 10) || J(r.steps);
+      && r.steps.slice(1).every(x => x.state === 'todo') && r.stage_set && r.stage_set.name_ar === 'المراحل الافتراضية' && r.stages.length === 11) || J(r.steps);
   });
   await check('a more specific active set wins (Ro-Ro set for org A); other kinds keep the default', async () => {
     const s = (await as('admin', `INSERT INTO public.tx_stage_sets (org_id, name_ar, cargo_unit_type) VALUES ($1, 'رورو', 'roro') RETURNING id`, [A]))[0].id;
@@ -388,11 +389,14 @@ async function secBilling() {
     const cc = (await lifecycle('jed', t)).next;
     await q(`UPDATE public.transactions SET operational_status = 'billed' WHERE id = $1`, [t]);
     const e = (await lifecycle('jed', t)).next;
+    // 20261216010100: after «تمت الفوترة» comes «متابعة التحصيل» (collection), moved by hand; then closed, by hand
+    await q(`UPDATE public.transactions SET operational_status = 'collection' WHERE id = $1`, [t]);
+    const e2 = (await lifecycle('jed', t)).next;
     const ro = await mkTx('jed', { bl_number: 'BILL-RORO', cargo_unit_type: 'roro', chassis_no: 'VINBILL01' });
     await q(`UPDATE public.transactions SET operational_status = 'operationally_complete' WHERE id = $1`, [ro]);
     const d = (await lifecycle('jed', ro)).next;
     return (a.code === 'in_progress' && a.manual && b.code === 'operationally_complete' && b.manual && b2.code === 'operationally_complete' && b2.manual
-      && cc.code === 'under_billing' && cc.manual && d.code === 'under_billing' && d.manual && e.code === 'closed' && e.manual) || J({ a, b, b2, cc, d, e });
+      && cc.code === 'under_billing' && cc.manual && d.code === 'under_billing' && d.manual && e.code === 'collection' && e.manual && e2.code === 'closed' && e2.manual) || J({ a, b, b2, cc, d, e, e2 });
   });
   await check('next.manual Ro-Ro: operationally_complete automatic while the release is still to come, manual once released (nothing moves it any more)', async () => {
     const ro = await mkTx('jed', { bl_number: 'BILL-RORO2', cargo_unit_type: 'roro', chassis_no: 'VINBILL02' });

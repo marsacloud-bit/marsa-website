@@ -605,7 +605,7 @@
   function clientName(x) { return (isEn() && x.client_name_en) || x.client_name || x.client_name_en || ''; }
 
   // ---- report definitions (columns = file columns; totals rows = <tfoot> = file totals) ----------
-  var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'closed'];
+  var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'collection', 'closed'];
   var RETURN_STATUSES = ['pending', 'evidence_submitted', 'returned_verified', 'disputed', 'waived'];
   var OPEN_RETURNS = ['pending', 'evidence_submitted', 'disputed'];
   var CONTAINER_STATES = ['expected', 'at_port', 'released', 'gated_out', 'delivered', 'empty_returned'];

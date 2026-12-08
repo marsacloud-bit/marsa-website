@@ -81,7 +81,7 @@
 
   // fallback labels (DB status_labels override these when loaded)
   var FALLBACK = {
-    operational_status: { new: 'جديدة', in_progress: 'قيد العمل', customs_declaration: 'البيان الجمركي', appointment: 'الموعد', transport: 'النقل', empty_return: 'إعادة الحاوية الفارغة', operationally_complete: 'منتهية تشغيليًا', under_billing: 'تحت الفوترة', billed: 'تمت الفوترة', closed: 'مغلقة' },
+    operational_status: { new: 'جديدة', in_progress: 'قيد العمل', customs_declaration: 'البيان الجمركي', appointment: 'الموعد', transport: 'النقل', empty_return: 'إعادة الحاوية الفارغة', operationally_complete: 'منتهية تشغيليًا', under_billing: 'تحت الفوترة', billed: 'تمت الفوترة', collection: 'متابعة التحصيل', closed: 'مغلقة' },
     financial_status: { not_started: 'لم تبدأ', estimate_only: 'تقدير غير ضريبي فقط', draft_pending: 'مسودة قيد الإعداد', invoiced: 'صدرت الفاتورة (خارج النظام)', settled: 'مسددة' },
     request_status: { new: 'جديد', under_review: 'قيد المراجعة', converted: 'تحوّل إلى معاملة', rejected: 'مرفوض' },
     container_return_status: { pending: 'بانتظار الإرجاع', evidence_submitted: 'دليل مرفوع بانتظار التحقق', returned_verified: 'أُرجعت (دليل استلام موثّق)', disputed: 'دليل غامض — مراجعة بشرية', waived: 'لا يلزم إرجاع (استثناء موثّق)' },
@@ -181,7 +181,7 @@
   var LABELS = JSON.parse(JSON.stringify(FALLBACK));
   var LABELS_EN = {};   // status_labels.label_en per domain (filled by loadLabels)
   var ORDER = {
-    operational_status: ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'closed']
+    operational_status: ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'collection', 'closed']
   };
 
   /* ------------------------------------------------------------------
@@ -221,7 +221,7 @@
   var STATUS_ROLES = {
     new: R.opsWriter, in_progress: R.opsWriter, customs_declaration: R.opsWriter,
     appointment: R.transportWriter, transport: R.transportWriter, empty_return: R.transportWriter,
-    operationally_complete: R.opsWriter, under_billing: R.finance, billed: R.finance,
+    operationally_complete: R.opsWriter, under_billing: R.finance, billed: R.finance, collection: R.finance,
     closed: ['accounts_manager', 'supervisor', 'admin']
   };
   var ROLE_RANK = ['client', 'clearance_staff', 'transport_staff', 'accountant', 'accounts_manager', 'operations_manager', 'branch_manager', 'supervisor', 'admin'];
@@ -358,7 +358,7 @@
 
   var BADGE = {
     request_status: { new: 'blue', under_review: 'warning', converted: 'success', rejected: 'danger' },
-    operational_status: { new: 'blue', in_progress: 'teal', customs_declaration: 'teal', appointment: 'teal', transport: 'teal', empty_return: 'warning', operationally_complete: 'success', under_billing: 'navy', billed: 'navy', closed: 'success' },
+    operational_status: { new: 'blue', in_progress: 'teal', customs_declaration: 'teal', appointment: 'teal', transport: 'teal', empty_return: 'warning', operationally_complete: 'success', under_billing: 'navy', billed: 'navy', collection: 'navy', closed: 'success' },
     financial_status: { not_started: 'blue', estimate_only: 'blue', draft_pending: 'warning', invoiced: 'navy', settled: 'success' },
     container_return_status: { pending: 'warning', evidence_submitted: 'blue', returned_verified: 'success', disputed: 'danger', waived: 'navy' },
     classification_status: { unreviewed: 'warning', confirmed: 'success', reclassified: 'teal', ambiguous: 'danger' },
@@ -960,7 +960,7 @@
     shipment_docs: 'docs', containers: 'containers', storage: 'containers', appointments: 'transport', appointment_cards: 'transport',
     driver_classify: 'transport', movements: 'transport', carrier_order: 'transport', trips: 'transport', empty_return: 'return', exceptions: 'log',
     'fin-payments': 'finance', 'fin-pay-docs': 'docs', 'fin-costs': 'finance', 'fin-margin': 'finance', 'bill-invoices': 'finance', 'msg-thread': 'log', 'audit-trail': 'log' };
-  var TX_TAB_OF_STAGE = { 'new': 'docs', in_progress: 'docs', customs_declaration: 'docs', appointment: 'transport', transport: 'transport', empty_return: 'return' };
+  var TX_TAB_OF_STAGE = { 'new': 'docs', in_progress: 'docs', customs_declaration: 'docs', appointment: 'transport', transport: 'transport', empty_return: 'return', collection: 'finance' };
   function txTabStore(id, v) {
     var k = 'mrs.txtab.' + id;
     try { if (v === undefined) return window.sessionStorage.getItem(k); window.sessionStorage.setItem(k, v); } catch (e) { /* private mode: no memory */ }
@@ -1890,8 +1890,8 @@
       ]));
 
       // the latest open transactions (the office's, as the caller may see them); operationally finished ones
-      // (complete / billing / billed / closed) are not today's work
-      var TDY_DONE = { operationally_complete: 1, under_billing: 1, billed: 1, closed: 1 };
+      // (complete / billing / billed / collection / closed) are not today's work
+      var TDY_DONE = { operationally_complete: 1, under_billing: 1, billed: 1, collection: 1, closed: 1 };
       var txRows = tr && !tr.error ? rowsOf(tr.data).filter(function (x) { return x && !TDY_DONE[x.operational_status]; }).slice(0, 8) : [];
       // one stage list (owner review 2026-11-26): the stage column shows the owner step of each transaction's stage set
       // (settings, per transaction kind; MarsaApi.txStageSteps), the internal stage stays in the tooltip

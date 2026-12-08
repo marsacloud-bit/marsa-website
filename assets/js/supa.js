@@ -2122,7 +2122,7 @@
   function txLifecycle(id) { return rpc('tx_lifecycle', { p_tx: id }); }
 
   /* ------------------------------------------------------------------
-     One stage list everywhere (owner review 2026-11-26). The 10 internal stages (operational_status) are the engine;
+     One stage list everywhere (owner review 2026-11-26). The 11 internal stages (operational_status) are the engine;
      a user sees the OWNER step that holds the internal stage, from the transaction's stage set (tx_stage_sets /
      tx_stage_steps, 20261204000100: per org and transaction kind) — the same list as the #tx timeline
      (tx_lifecycle.steps). Shared by «مهامي اليوم», the follow-up / document rules, the #tx checklist and the client page.
@@ -2137,7 +2137,7 @@
     { code: 'o_empty', sort: 4, stages: ['empty_return'] },
     { code: 'o_under_billing', sort: 5, stages: ['operationally_complete', 'under_billing'] },
     { code: 'o_billed', sort: 6, stages: ['billed'] },
-    { code: 'o_closed', sort: 7, stages: ['closed'] }
+    { code: 'o_collection', sort: 7, stages: ['collection', 'closed'] }
   ];
   function stgT(key) {
     var I = window.MarsaI18n, k = 'stage.' + key;
@@ -5087,7 +5087,7 @@
 
   var DASH_REQ = ['new', 'under_review', 'converted', 'rejected'];
   var DASH_TX = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return',
-    'operationally_complete', 'under_billing', 'billed', 'closed'];
+    'operationally_complete', 'under_billing', 'billed', 'collection', 'closed'];
   var DASH_OPEN_RETURN = ['pending', 'evidence_submitted', 'disputed'];
   // Parallel HEAD counts for the active org (or orgId).
   // → { data: { org_id, requests: {<status>: n}, transactions: {<operational_status>: n, open: n},

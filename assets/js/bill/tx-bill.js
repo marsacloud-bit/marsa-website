@@ -146,7 +146,7 @@
      ------------------------------------------------------------------ */
   var PURPOSES = ['final', 'interim', 'supplementary'];
   var CURRENCIES = ['SAR', 'USD', 'EUR', 'AED'];
-  var COMPLETE_STAGES = ['operationally_complete', 'under_billing', 'billed', 'closed'];
+  var COMPLETE_STAGES = ['operationally_complete', 'under_billing', 'billed', 'collection', 'closed'];
   var TONES = {
     bill_intent_status: { open: 'info', draft: 'brand', issued: 'success', cancelled: 'neutral' },
     bill_sync_state: { idle: 'neutral', pending: 'warning', in_flight: 'info', synced: 'success', unknown: 'warning', conflict: 'danger', error: 'danger' },

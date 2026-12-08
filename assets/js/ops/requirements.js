@@ -18,7 +18,7 @@
   var Ops = window.MarsaOps = window.MarsaOps || { views: {}, txSections: [] };
   Ops.views = Ops.views || {};
 
-  var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'closed'];
+  var STAGES = ['new', 'in_progress', 'customs_declaration', 'appointment', 'transport', 'empty_return', 'operationally_complete', 'under_billing', 'billed', 'collection', 'closed'];
   var GATED = STAGES.slice(1);   // a rule gates the move INTO a stage; nothing moves into "new"
   var OPERATIONS = ['import', 'export'];
   var MODES = ['sea', 'air', 'land'];
