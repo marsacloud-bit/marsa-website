@@ -18,13 +18,20 @@
     to the queue and the batch pauses (pause reason quota / budget). Closing the page loses nothing: an unfinished lease
     expires and the file is queued again. Groups are rebuilt every 10 results and at the end.
 
+  Adapter (owner phase 8, «الوارد اليوم»: one pipeline for every source): ingest / retry / run / pause accept
+  opts.adapter = {key?, register(scope, files), upload(path, file), markStored(id), blob(path), claim(scope, n),
+  result(id, payload), regroup?(scope), pause?(scope)} with the same answers as the archive calls (register rows may carry
+  item_id instead of file_id, and a 'known' state = the bytes are already a document: never uploaded, never read). Without
+  an adapter the archive calls are used exactly as before. A claim answer {files:[], reason:'quota'|'budget'} pauses the run.
+  Runs with an adapter key are tracked apart from the archive run (stop(key) / isRunning(key)).
+
   Pure helpers (tests): folderOf, kindHint, normMime, errorAction, errorCode, resultPayload, progressParts, b64FromBytes.
   Comments in English; no UI text here (arc-entry.js uses assets/i18n/arc.js).
 */
 (function () {
   'use strict';
 
-  var VERSION = 'arc-queue-1';
+  var VERSION = 'arc-queue-2';
   // the kinds the archive reads (= status_labels archive_read_kind); a name hint is never accepted for them
   var READ_KINDS = ['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'appointment'];
   // the kinds a file name may suggest (never read: stored as attachments, no AI request)
@@ -143,6 +150,23 @@
     var rowFn = opts.extractionRow || (typeof window !== 'undefined' && window.MarsaDocBatch && window.MarsaDocBatch.pure ? window.MarsaDocBatch.pure.extractionRow : null);
     return { api: api, extractionRow: rowFn };
   }
+  // the calls the queue makes: an adapter (the inbox) or the archive calls of the API (the default, unchanged)
+  function adapterOf(opts, API) {
+    var a = opts && opts.adapter;
+    if (a && typeof a === 'object') return a;
+    if (!API) return null;
+    return {
+      key: null,
+      register: function (scope, files) { return API.archiveRegisterFiles(scope, files); },
+      upload: function (path, file) { return API.archiveUploadBytes(path, file); },
+      markStored: function (id) { return API.archiveMarkStored(id); },
+      blob: function (path) { return API.archiveFileBlob(path); },
+      claim: function (scope, n) { return API.archiveClaim(scope, n); },
+      result: function (id, payload) { return API.archiveFileResult(id, payload); },
+      regroup: typeof API.archiveRegroup === 'function' ? function (scope) { return API.archiveRegroup(scope); } : null,
+      pause: typeof API.archivePause === 'function' ? function (scope) { return API.archivePause(scope); } : null
+    };
+  }
   function toBytes(blob) {
     if (!blob) return Promise.reject(new Error('no bytes'));
     if (blob instanceof Uint8Array) return Promise.resolve(blob);
@@ -168,14 +192,14 @@
   //   failed: n}>. opts = {api?, kindFromName?, onRow(row)?}. Nothing is read here.
   function ingest(batchId, entries, opts) {
     opts = opts || {};
-    var D = deps(opts), API = D.api;
+    var D = deps(opts), API = D.api, A = adapterOf(opts, API);
     var list = (Array.isArray(entries) ? entries : []).filter(function (e) { return e && e.file; });
     var rows = list.map(function (e, i) {
       return { client_key: 'k' + i, file: e.file, name: String(e.file.name || 'file').slice(0, 255), folder: folderOf(e),
         size: Number(e.file.size) || 0, mime: normMime(e.file), status: 'new' };
     });
     var emit = function (r) { if (typeof opts.onRow === 'function') { try { opts.onRow(publicRow(r)); } catch (e) { /* the screen's problem */ } } };
-    if (!API) return Promise.resolve({ rows: rows.map(publicRow), failed: rows.length });
+    if (!API || !A) return Promise.resolve({ rows: rows.map(publicRow), failed: rows.length });
     rows.forEach(function (r) {
       if (r.size < 1) { r.status = 'rejected'; r.reason = 'empty'; emit(r); }
       else if (r.size > MAX_BYTES) { r.status = 'rejected'; r.reason = 'too_large'; emit(r); }
@@ -195,17 +219,23 @@
             if (h) x.kind_hint = h;
             return x;
           });
-          return API.archiveRegisterFiles(batchId, payload).then(function (res) {
+          return A.register(batchId, payload).then(function (res) {
             if (errOf(res)) { chunk.forEach(function (r) { r.status = 'failed'; r.reason = codeOf(res.error); emit(r); }); return; }
             var byKey = {};
             (Array.isArray(res.data) ? res.data : []).forEach(function (x) { if (x && x.client_key) byKey[x.client_key] = x; });
             return pool(chunk, UPLOAD_PARALLEL, function (r) {
               var x = byKey[r.client_key];
               if (!x) { r.status = 'failed'; r.reason = 'register'; emit(r); return null; }
-              r.file_id = x.file_id; r.storage_path = x.storage_path; r.state = x.state;
-              if (x.state === 'duplicate') { r.status = 'duplicate'; emit(r); return null; }
-              if (x.stored) { r.status = 'stored'; emit(r); return null; }
-              return store(API, r).then(function () { emit(r); });
+              r.file_id = x.file_id || x.item_id; r.storage_path = x.storage_path; r.state = x.state;
+              if (x.dup_of) r.dup_of = x.dup_of;
+              if (x.known) r.known = x.known;
+              if (x.reused) r.reused = x.reused;
+              if (x.again) r.again = true;
+              // the same bytes again: a pointer row only (never uploaded, never read again)
+              if (x.state === 'duplicate') { r.status = 'duplicate'; r.file = null; emit(r); return null; }
+              if (x.state === 'known') { r.status = 'known'; r.file = null; emit(r); return null; }
+              if (x.stored) { r.status = 'stored'; r.file = null; emit(r); return null; }
+              return store(A, r).then(function () { emit(r); });
             });
           });
         });
@@ -215,35 +245,41 @@
     });
   }
   // upload the bytes, then archive_mark_stored. The File stays on the row until it is stored.
-  function store(API, r) {
-    return API.archiveUploadBytes(r.storage_path, r.file).then(function (u) {
+  var NOT_STORED = ['MRS_ARCHIVE_NOT_STORED', 'MRS_INBOX_NOT_STORED'];
+  function store(A, r) {
+    return Promise.resolve().then(function () { return A.upload(r.storage_path, r.file); }).then(function (u) {
       if (errOf(u) && !alreadyStored(u.error)) { r.status = 'failed'; r.reason = 'upload'; return; }
-      return API.archiveMarkStored(r.file_id).then(function (m) {
-        if (errOf(m)) { r.status = 'failed'; r.reason = codeOf(m.error) === 'MRS_ARCHIVE_NOT_STORED' ? 'upload' : codeOf(m.error); return; }
+      return A.markStored(r.file_id).then(function (m) {
+        if (errOf(m)) { r.status = 'failed'; r.reason = NOT_STORED.indexOf(codeOf(m.error)) !== -1 ? 'upload' : codeOf(m.error); return; }
         r.status = 'stored'; r.state = m.data && m.data.state ? m.data.state : r.state; r.file = null;
       });
     }, function () { r.status = 'failed'; r.reason = 'upload'; });
   }
   // a row that failed to upload / to be marked stored: try again with the same File (still in memory)
   function retry(result, clientKey, opts) {
-    var D = deps(opts), API = D.api;
+    var D = deps(opts), API = D.api, A = adapterOf(opts, API);
     var r = result && Array.isArray(result._rows) ? result._rows.filter(function (x) { return x.client_key === clientKey; })[0] : null;
-    if (!API || !r || r.status !== 'failed' || !r.file || !r.file_id) return Promise.resolve(r ? publicRow(r) : null);
-    return store(API, r).then(function () { return publicRow(r); });
+    if (!A || !r || r.status !== 'failed' || !r.file || !r.file_id) return Promise.resolve(r ? publicRow(r) : null);
+    return store(A, r).then(function () { return publicRow(r); });
   }
   function publicRow(r) {
     return { client_key: r.client_key, name: r.name, folder: r.folder, size: r.size, mime: r.mime, file_id: r.file_id || null,
-      storage_path: r.storage_path || null, state: r.state || null, status: r.status, reason: r.reason || null };
+      storage_path: r.storage_path || null, state: r.state || null, status: r.status, reason: r.reason || null,
+      sha256: r.sha256 || null, dup_of: r.dup_of || null, known: r.known || null, reused: r.reused || null, again: !!r.again };
   }
 
   /* ------------------------------------------------------------------ reading queue */
-  var current = null;
+  var current = null;            // the archive run (default adapter)
+  var keyed = {};                // runs of an adapter with a key (the inbox), by key
   // opts = {api?, extractionRow?, orgId?, lang?, onProgress(progress)?, onFile({file_id, status, kind?, error?})?,
   //   onState({state running|paused|stopped|done, reason?})?} → Promise<{state, reason, done}>
   function run(batchId, opts) {
     opts = opts || {};
-    if (current && current.batchId === batchId && current.running) return current.promise;
-    var D = deps(opts), API = D.api;
+    var D = deps(opts), API = D.api, A = adapterOf(opts, API);
+    var runKey = opts.adapter && opts.adapter.key ? String(opts.adapter.key) : null;
+    var prev = runKey ? keyed[runKey] : current;
+    if (prev && prev.batchId === batchId && prev.running) return prev.promise;
+    if (!A) return Promise.resolve({ state: 'stopped', reason: 'MRS_CONFIG', done: 0 });
     // ok: an answer came back in this run; held: files whose first answers were MRS_AI_FAILED before any answer (not reported yet)
     var S = { batchId: batchId, running: true, paused: null, stopped: null, inflight: 0, remaining: MAX_PARALLEL, done: 0, sinceRegroup: 0,
       ok: false, held: [] };
@@ -253,11 +289,11 @@
     var idle = function () { return new Promise(function (res) { waiters.push(res); }); };
     var halt = function (state, reason) { if (!S.paused && !S.stopped) { if (state === 'paused') S.paused = reason; else S.stopped = reason; } S.running = false; wake(); };
     S.halt = halt;
-    current = S;
+    if (runKey) keyed[runKey] = S; else current = S;
     call(opts.onState, { state: 'running' });
 
     function report(file, payload) {
-      return API.archiveFileResult(file.file_id, payload).then(function (r) {
+      return A.result(file.file_id, payload).then(function (r) {
         if (errOf(r)) { call(opts.onFile, { file_id: file.file_id, status: 'error', error: codeOf(r.error) }); return; }
         if (r.data && r.data.progress) call(opts.onProgress, r.data.progress);
       });
@@ -283,7 +319,7 @@
       var mime = normMime({ type: file.mime, name: file.name });
       call(opts.onFile, { file_id: file.file_id, status: 'reading' });
       if (AI_MEDIA.indexOf(mime) === -1) return report(file, { outcome: 'failed', error_code: 'unsupported_media' });
-      return API.archiveFileBlob(file.storage_path).then(function (b) {
+      return A.blob(file.storage_path).then(function (b) {
         if (errOf(b)) return report(file, { outcome: 'failed', error_code: 'download_failed' });
         return toBytes(b.data).then(function (bytes) {
           var b64 = b64FromBytes(bytes);
@@ -348,7 +384,8 @@
       }));
     }
     function regroup() {
-      return API.archiveRegroup(batchId).then(function (r) { if (!errOf(r) && r.data) call(opts.onProgress, r.data); }, function () {});
+      if (typeof A.regroup !== 'function') return Promise.resolve();
+      return A.regroup(batchId).then(function (r) { if (!errOf(r) && r.data) call(opts.onProgress, r.data); }, function () {});
     }
     function loop() {
       if (!S.running) return S.inflight ? idle().then(loop) : Promise.resolve();
@@ -358,7 +395,7 @@
         // nothing in hand and the last known quota is used up: ask once more (the server caps the lease by the real quota)
         slots = 1;
       }
-      return API.archiveClaim(batchId, slots).then(function (c) {
+      return A.claim(batchId, slots).then(function (c) {
         if (errOf(c)) {
           var code = codeOf(c.error);
           if (code === 'MRS_ARCHIVE_PAUSED') halt('paused', c.error.field || 'staff');
@@ -370,6 +407,7 @@
         if (d.daily_remaining != null && isFinite(Number(d.daily_remaining))) S.remaining = Math.max(0, Math.min(MAX_PARALLEL, Number(d.daily_remaining)));
         if (!files.length) {
           if (S.inflight) return idle().then(loop);
+          if (d.reason === 'quota' || d.reason === 'budget') { halt('paused', d.reason); return loop(); }
           if (S.remaining <= 0) halt('paused', 'quota');
           else { S.running = false; }
           return loop();
@@ -389,29 +427,36 @@
       var reason = S.paused || S.stopped || null;
       call(opts.onState, { state: state, reason: reason });
       if (current === S) current = null;
+      if (runKey && keyed[runKey] === S) delete keyed[runKey];
       return { state: state, reason: reason, done: S.done };
     });
     return S.promise;
   }
   // pause: the server batch is paused (reason staff) and this page stops claiming; the files in hand finish
+  // (with opts.adapter: that adapter's run; its pause call when it has one)
   function pause(opts) {
-    var S = current;
+    var key = opts && opts.adapter && opts.adapter.key ? String(opts.adapter.key) : null;
+    var S = key ? keyed[key] : current;
     if (!S) return Promise.resolve(null);
-    var API = deps(opts).api;
+    var A = adapterOf(opts, deps(opts).api);
     S.halt('paused', 'staff');
-    return API && typeof API.archivePause === 'function' ? API.archivePause(S.batchId) : Promise.resolve(null);
+    return A && typeof A.pause === 'function' ? A.pause(S.batchId) : Promise.resolve(null);
   }
-  // stop claiming on this page only (the batch stays open: another tab / a later visit continues)
-  function stop() {
-    if (current) current.halt('stopped', 'staff');
-    return current ? current.promise : Promise.resolve(null);
+  // stop claiming on this page only (the batch stays open: another tab / a later visit continues); key = an adapter run
+  function stop(key) {
+    var S = key && typeof key === 'string' ? keyed[key] : current;
+    if (S) S.halt('stopped', 'staff');
+    return S ? S.promise : Promise.resolve(null);
   }
+  // isRunning(batchId) — the archive run; isRunningKey(key) — an adapter run
   function isRunning(batchId) { return !!(current && current.running && (!batchId || current.batchId === batchId)); }
+  function isRunningKey(key) { return !!(key && keyed[key] && keyed[key].running); }
 
   var PURE = { READ_KINDS: READ_KINDS, HINT_KINDS: HINT_KINDS, AI_MEDIA: AI_MEDIA, MAX_PARALLEL: MAX_PARALLEL, REGROUP_EVERY: REGROUP_EVERY,
     MAX_BYTES: MAX_BYTES, folderOf: folderOf, kindHint: kindHint, normMime: normMime, errorAction: errorAction, errorCode: errorCode,
     resultPayload: resultPayload, progressParts: progressParts, b64FromBytes: b64FromBytes, alreadyStored: alreadyStored };
-  var API_OUT = { VERSION: VERSION, ingest: ingest, retry: retry, run: run, pause: pause, stop: stop, isRunning: isRunning, pure: PURE };
+  var API_OUT = { VERSION: VERSION, ingest: ingest, retry: retry, run: run, pause: pause, stop: stop, isRunning: isRunning,
+    isRunningKey: isRunningKey, pure: PURE };
   if (typeof window !== 'undefined') window.MarsaArcQueue = API_OUT;
   if (typeof module === 'object' && module.exports) module.exports = API_OUT;
 })();

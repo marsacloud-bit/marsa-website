@@ -77,7 +77,11 @@
     applyHashQuery(api);
     U.clear(root);
     root.classList.add('ops-view', 'msg-view', 'msg-inbox');
+    // phase 8: «إضافة مستندات» + «الوارد اليوم (N)» (assets/js/inbox/today.js); files dropped / pasted here go to #inbox_today
+    var intakeHost = el('span', { class: 'msg-intake-host' });
+    if (Ops.inboxIntake && typeof Ops.inboxIntake.mount === 'function') Ops.inboxIntake.mount(intakeHost, api, root);
     root.appendChild(U.head(t('inbox_title'), t('inbox_sub'), [
+      intakeHost,
       el('a', { class: 'btn btn-sm btn-secondary', href: '#contacts', text: t('nav_contacts') }),
       el('a', { class: 'btn btn-sm btn-secondary', href: '#channels', text: t('nav_channels') })
     ]));

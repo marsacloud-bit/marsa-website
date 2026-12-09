@@ -191,6 +191,9 @@
     // badge 'inbox' = unassigned + link-review threads (one listMsgThreads count read; hidden when it fails)
     { id: 'comms', key: 'msg.nav_group', items: [
       { id: 'inbox', key: 'msg.nav_inbox', href: 'admin.html#inbox', icon: 'chat', allow: R.msgRead, badge: 'inbox' },
+      // phase 8 (20261221000100): «الوارد اليوم» — the manual intake into the inbox and the one-click confirmation
+      // (assets/js/inbox/today.js); badge 'inbox_today' = documents waiting for confirmation (MarsaApi.inboxCounts)
+      { id: 'inbox_today', key: 'inbx.nav_today', href: 'admin.html#inbox_today', icon: 'inbox', allow: R.msgRead, badge: 'inbox_today' },
       { id: 'contacts', key: 'msg.nav_contacts', href: 'admin.html#contacts', icon: 'book', allow: R.msgRead },
       { id: 'templates', key: 'msg.nav_templates', href: 'admin.html#templates', icon: 'template', allow: R.msgRead },
       { id: 'channels', key: 'msg.nav_channels', href: 'admin.html#channels', icon: 'antenna', allow: R.msgRead }
@@ -257,6 +260,7 @@
       'arc.nav_title': 'إدخال المعاملات المنتهية',
       'msg.nav_group': 'المراسلات', 'msg.nav_inbox': 'صندوق المراسلات', 'msg.nav_contacts': 'جهات الاتصال',
       'msg.nav_templates': 'القوالب والتعليمات', 'msg.nav_channels': 'القنوات', 'msg.nav_inbox_badge': 'محادثات غير مسندة أو تحتاج مراجعة ربط: {n}',
+      'inbx.nav_today': 'الوارد اليوم', 'inbx.nav_today_badge': 'مستندات بانتظار التأكيد: {n}',
       'app.grp_support': 'المساعدة', 'app.nav_help': 'دليل الاستخدام' },
     en: { 'ops.nav_group': 'Operations', 'ops.nav_alerts': 'Alerts', 'ops.nav_schedule': 'Daily schedule', 'ops.nav_exceptions': 'Exceptions',
       'ops.nav_parties': 'Parties & carriers', 'ops.nav_drivers': 'Drivers', 'ops.nav_requirements': 'Document rules', 'ops.nav_alerts_badge': 'Open alerts: {n}',
@@ -271,6 +275,7 @@
       'arc.nav_title': 'Finished transactions entry',
       'msg.nav_group': 'Communications', 'msg.nav_inbox': 'Inbox', 'msg.nav_contacts': 'Contacts',
       'msg.nav_templates': 'Templates & instructions', 'msg.nav_channels': 'Channels', 'msg.nav_inbox_badge': 'Unassigned or link-review conversations: {n}',
+      'inbx.nav_today': "Today's inbox", 'inbx.nav_today_badge': 'Documents waiting for confirmation: {n}',
       'app.grp_support': 'Help', 'app.nav_help': 'User guide' }
   };
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -682,7 +687,7 @@
       if (!b) { b = el('span', { class: 'badge badge-danger nav-count', 'aria-hidden': 'true' }); a.appendChild(b); }
       b.textContent = txt;
       if (label) {
-        var desc = id === 'alerts' ? keyLabel('ops.nav_alerts_badge', { n: n }) : (id === 'inbox' ? keyLabel('msg.nav_inbox_badge', { n: n }) : t('badge_count', { n: n }));
+        var desc = id === 'alerts' ? keyLabel('ops.nav_alerts_badge', { n: n }) : (id === 'inbox' ? keyLabel('msg.nav_inbox_badge', { n: n }) : (id === 'inbox_today' ? keyLabel('inbx.nav_today_badge', { n: n }) : t('badge_count', { n: n })));
         a.setAttribute('aria-label', label + ' — ' + desc);
         a.setAttribute('data-shell-badge-label', '');
       }
@@ -749,12 +754,29 @@
     var seq = ++inboxPoll.seq, org = S.orgId;
     var it = navItem('inbox');
     if (S.status !== 'ready' || !org || !it || !itemVisible(it) || !api || typeof api.listMsgThreads !== 'function') {
-      setBadge('inbox', null, org); return Promise.resolve(null);
+      setBadge('inbox', null, org); refreshTodayBadge(); return Promise.resolve(null);
     }
     return call(function () { return api.listMsgThreads({ box: 'unassigned', limit: 1, orgId: org }); }).then(function (r) {
       if (seq !== inboxPoll.seq || org !== S.orgId) return null;
       var n = r.error ? null : inboxCount(r.data);
       setBadge('inbox', n, org);
+      return n;
+    }).then(function (n) { refreshTodayBadge(); return n; });
+  }
+  /* phase 8 badge (NAV item 'inbox_today'): the documents of «الوارد اليوم» still waiting for a confirmation, from ONE
+     MarsaApi.inboxCounts read; refreshed with the inbox badge (load, org change, 'marsa:inboxchange', the poll). Hidden
+     when the read fails (the migration is not applied yet) or the role has no msgRead. */
+  var todayPoll = { seq: 0 };
+  function refreshTodayBadge() {
+    var seq = ++todayPoll.seq, org = S.orgId;
+    var it = navItem('inbox_today');
+    if (S.status !== 'ready' || !org || !it || !itemVisible(it) || !api || typeof api.inboxCounts !== 'function') {
+      setBadge('inbox_today', null, org); return Promise.resolve(null);
+    }
+    return call(function () { return api.inboxCounts(org); }).then(function (r) {
+      if (seq !== todayPoll.seq || org !== S.orgId) return null;
+      var n = r.error || !r.data || r.data.pending == null || isNaN(+r.data.pending) ? null : +r.data.pending;
+      setBadge('inbox_today', n, org);
       return n;
     });
   }
@@ -943,11 +965,16 @@
   });
   // login.html?signedout=1|all shows a "signed out" notice (auth.js); the hash keeps the client/staff tab
   function afterSignOut(all) { var h = loginHref(), i = h.indexOf('#'); location.href = h.slice(0, i) + '?signedout=' + (all ? 'all' : '1') + h.slice(i); }
+  // phase 8: files shared from the phone and not saved yet never wait on this device for the next person who signs in
+  function clearShareStash() {
+    try { var S2 = window.MarsaShareStash; if (S2 && typeof S2.clear === 'function') return Promise.resolve(S2.clear()).then(null, function () {}); } catch (e) { /* no stash */ }
+    return Promise.resolve();
+  }
   function signOut() {
     if (!api || typeof api.signOut !== 'function') return Promise.resolve();
     return call(function () { return api.signOut(); }).then(function (r) {
       if (r.error) { toast(t('signout_failed', { msg: errMsg(r.error) }), 'error'); return; }
-      afterSignOut();
+      return clearShareStash().then(function () { afterSignOut(); });
     });
   }
   function signOutAll() {
@@ -956,7 +983,7 @@
       if (!yes) return;
       return call(function () { return api.signOutEverywhere(); }).then(function (r) {
         if (r.error) { toast(t('signout_failed', { msg: errMsg(r.error) }), 'error'); return; }
-        afterSignOut(true);
+        return clearShareStash().then(function () { afterSignOut(true); });
       });
     });
   }
@@ -1675,7 +1702,8 @@
         if (event === 'SIGNED_OUT') {
           S.status = 'signedout'; S.ctx = null; S.session = null; S.roles = []; S.orgId = null;
           afterContext(null);
-          setBadge('alerts', null); setBadge('inbox', null);
+          setBadge('alerts', null); setBadge('inbox', null); setBadge('inbox_today', null);
+          clearShareStash();
         } else if (event === 'SIGNED_IN' && S.status !== 'ready' && S.status !== 'loading') {
           refresh();
         }

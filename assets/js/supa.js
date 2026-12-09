@@ -2512,6 +2512,130 @@
   }
 
   /* ------------------------------------------------------------------
+     «الوارد اليوم» — manual intake into the inbox (20261221000100). Files dropped / pasted / shared by staff: register
+     (sha256 + size first; the same bytes are never stored or read twice) → upload the bytes to the registered path (the
+     documents bucket, <org>/inbox/<item>/<name>, once, upsert false) → mark stored → the reading queue (claim ≤ 3 → the
+     Edge Function ai-extract doc_type 'archive' → file result) → the suggested transaction (container → B/L →
+     declaration → importer, else «معاملة جديدة») → ONE staff click «تأكيد» (inboxConfirm) saves through the existing
+     writers. Nothing is written to a transaction before that click; files are never deleted (hide). No mailbox is
+     connected here. The item version is an opaque string (pass it back as read).
+     ------------------------------------------------------------------ */
+  var INBOX_FILE_KEYS = ['client_key', 'folder', 'name', 'mime', 'size', 'sha256', 'kind_hint'];
+  var INBOX_RESULT_KEYS = ['outcome', 'extraction_id', 'kind', 'page_types', 'declaration_stage', 'meta', 'usage_id', 'reused', 'error_code'];
+  var INBOX_LIST_KEYS = ['day', 'pending', 'state', 'source', 'mine', 'limit', 'before'];
+  var INBOX_CONFIRM_KEYS = ['version', 'transaction_id', 'kind', 'mode', 'idempotencyKey'];
+  var INBOX_PATH_RE = /^[0-9a-f-]{36}\/inbox\/[0-9a-f-]{36}\/[^/]+$/i;
+  // o = { orgId?, branchId? (required for a user of several branches), via drop|paste|share|picker|camera|…,
+  //   files:[≤ 200 {client_key, folder?, name, mime?, size, sha256, kind_hint?}] } → [{client_key, item_id, storage_path,
+  //   state registered|duplicate|known, stored, dup_of, again, known:{transaction_id, ref, visible, document_id}|null,
+  //   reused:{kind, extraction_id}|null}] — upload only rows with state 'registered' and stored false
+  function inboxRegisterFiles(o) {
+    o = o || {};
+    if (!Array.isArray(o.files) || !o.files.length || o.files.length > 200) return Promise.resolve(fail('MRS_INVALID', 'files'));
+    var p = arcPick({ branch_id: o.branchId || undefined, via: o.via || 'drop',
+      files: o.files.map(function (x) { return arcPick(x, INBOX_FILE_KEYS); }) }, ['branch_id', 'via', 'files']);
+    return inActiveOrg(o.orgId, function (oid) { return rpc('inbox_register_files', { p_org: oid, p_payload: p }); });
+  }
+  // the bytes of a registered item to its storage_path (the inbox insert policy: once, by the registering user)
+  function inboxUploadBytes(path, file) {
+    if (!configured) return demoOnly();
+    if (!file || typeof path !== 'string' || !INBOX_PATH_RE.test(path)) return Promise.resolve(fail('MRS_INVALID', 'storage_path'));
+    if (file.size > ARC_MAX_BYTES) return Promise.resolve(fail('MRS_FILE_TOO_LARGE'));
+    return online(function (c) {
+      return c.storage.from('documents').upload(path, file, { upsert: false, contentType: file.type || 'application/octet-stream' });
+    });
+  }
+  // the stored bytes of an inbox item (the reading queue) → Blob
+  function inboxFileBlob(path) {
+    if (!configured) return demoOnly();
+    if (typeof path !== 'string' || !INBOX_PATH_RE.test(path)) return Promise.resolve(fail('MRS_INVALID', 'storage_path'));
+    return online(function (c) { return c.storage.from('documents').download(path); });
+  }
+  // a short-lived link for the preview of an inbox item → { data: url }
+  function inboxFileUrl(path, expiresIn) {
+    if (!configured) return demoOnly();
+    if (typeof path !== 'string' || !INBOX_PATH_RE.test(path)) return Promise.resolve(fail('MRS_INVALID', 'storage_path'));
+    return online(function (c) { return c.storage.from('documents').createSignedUrl(path, expiresIn || 300); }).then(function (r) {
+      return r && r.error ? r : { data: r && r.data ? r.data.signedUrl : null, error: null };
+    });
+  }
+  // after the upload → item (state queued | attachment | ready); MRS_INBOX_NOT_STORED = the bytes are not there yet
+  function inboxMarkStored(itemId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(itemId, 'inbox_item'); if (bad) return bad;
+    return rpc('inbox_mark_stored', { p_item: itemId });
+  }
+  // n 1..3 → { files:[{file_id, item_id, storage_path, name, mime, sha256, size_bytes, kind, kind_source}], daily_remaining,
+  //   reason? quota|budget } (a 10 minute lease; the caller's branches only)
+  function inboxClaim(orgIdArg, n) {
+    if (!configured) return demoOnly();
+    var k = Math.max(1, Math.min(3, parseInt(n, 10) || 1));
+    return aiOrg(orgIdArg).then(function (r) { return r.error ? r : rpc('inbox_claim', { p_org: r.data, p_payload: { n: k } }); });
+  }
+  // the reading of a claimed item (the lease holder): the archive result payload → { file, progress }
+  function inboxFileResult(itemId, payload) {
+    if (!configured) return demoOnly();
+    var bad = arcId(itemId, 'inbox_item'); if (bad) return bad;
+    return rpc('inbox_file_result', { p_item: itemId, p_payload: arcPick(payload, INBOX_RESULT_KEYS) });
+  }
+  // filter = { day? YYYY-MM-DD, pending?, state?, source?, mine?, limit?, before? } → { items:[item], counts:{pending, ready,
+  //   check, choose, new_tx, failed, reading, awaiting_tx, duplicate, known, confirmed}, day }
+  function inboxList(orgIdArg, filter) {
+    if (!configured) return demoOnly();
+    var f = arcPick(filter, INBOX_LIST_KEYS);
+    return aiOrg(orgIdArg).then(function (r) { return r.error ? r : rpc('inbox_list', { p_org: r.data, p_filter: f }); });
+  }
+  // → item + reading {key values for display}
+  function inboxGet(itemId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(itemId, 'inbox_item'); if (bad) return bad;
+    return rpc('inbox_get', { p_item: itemId });
+  }
+  // → { pending } (the menu badge)
+  function inboxCounts(orgIdArg) {
+    if (!configured) return demoOnly();
+    return aiOrg(orgIdArg).then(function (r) { return r.error ? r : rpc('inbox_counts', { p_org: r.data }); });
+  }
+  function inboxSetKind(itemId, kind) {
+    if (!configured) return demoOnly();
+    var bad = arcId(itemId, 'inbox_item'); if (bad) return bad;
+    if (kind == null || String(kind).trim() === '') return Promise.resolve(fail('MRS_REQUIRED', 'kind'));
+    return rpc('inbox_set_kind', { p_item: itemId, p_kind: String(kind) });
+  }
+  // «تأكيد» (the staff click): o = { version, transaction_id, kind?, mode? apply|attach } → { item, document_id,
+  //   document_existing, results:[{writer, status, code?, …}], follow_up none|fee_read|reading_elsewhere|doc_batch_review|
+  //   decl_review|appt_review } (MRS_INBOX_STALE, MRS_INBOX_STATE)
+  function inboxConfirm(itemId, o, idempotencyKey) {
+    if (!configured) return demoOnly();
+    var bad = arcId(itemId, 'inbox_item'); if (bad) return bad;
+    var p = arcPick(o, INBOX_CONFIRM_KEYS);
+    delete p.idempotencyKey;
+    if (p.version != null) p.version = String(p.version);
+    return idemRpc('inbox_confirm', idempotencyKey, function (k) { return { p_item: itemId, p_payload: withKey(p, k) }; });
+  }
+  // «معاملة جديدة»: items [≤ 20 item ids, a B/L / invoice / packing list], versions {item_id: version} → { doc_batch_id, items }
+  function inboxNewTransaction(orgIdArg, items, versions) {
+    if (!configured) return demoOnly();
+    if (!Array.isArray(items) || !items.length || items.length > 20 || !items.every(isUuid)) return Promise.resolve(fail('MRS_INVALID', 'items'));
+    var v = {};
+    Object.keys(versions || {}).forEach(function (k) { v[k] = String(versions[k]); });
+    return aiOrg(orgIdArg).then(function (r) {
+      return r.error ? r : rpc('inbox_new_transaction', { p_org: r.data, p_payload: { items: items, versions: v } });
+    });
+  }
+  function inboxHide(itemId, reason) {
+    if (!configured) return demoOnly();
+    var bad = arcId(itemId, 'inbox_item'); if (bad) return bad;
+    if (reason == null || String(reason).trim() === '') return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    return rpc('inbox_hide', { p_item: itemId, p_reason: String(reason) });
+  }
+  function inboxRetry(itemId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(itemId, 'inbox_item'); if (bad) return bad;
+    return rpc('inbox_retry', { p_item: itemId });
+  }
+
+  /* ------------------------------------------------------------------
      One stage list everywhere (owner review 2026-11-26). The 11 internal stages (operational_status) are the engine;
      a user sees the OWNER step that holds the internal stage, from the transaction's stage set (tx_stage_sets /
      tx_stage_steps, 20261204000100: per org and transaction kind) — the same list as the #tx timeline
@@ -5687,6 +5811,11 @@
     archiveSetKind: archiveSetKind, archiveHideFile: archiveHideFile, archiveRetryFile: archiveRetryFile,
     archiveApproveEir: archiveApproveEir, archiveResolveDuplicate: archiveResolveDuplicate, archiveSkipGroup: archiveSkipGroup,
     archiveApprove: archiveApprove, platformAiBoost: platformAiBoost,
+    // manual intake into the inbox «الوارد اليوم» (20261221000100)
+    inboxRegisterFiles: inboxRegisterFiles, inboxUploadBytes: inboxUploadBytes, inboxFileBlob: inboxFileBlob, inboxFileUrl: inboxFileUrl,
+    inboxMarkStored: inboxMarkStored, inboxClaim: inboxClaim, inboxFileResult: inboxFileResult, inboxList: inboxList, inboxGet: inboxGet,
+    inboxCounts: inboxCounts, inboxSetKind: inboxSetKind, inboxConfirm: inboxConfirm, inboxNewTransaction: inboxNewTransaction,
+    inboxHide: inboxHide, inboxRetry: inboxRetry,
     // one stage list everywhere (20261216007100): the owner steps (pure helpers), the org's stage sets, the steps per transaction
     stages: STAGES, listStageSets: listStageSets, txStageSteps: txStageSteps,
     listMovements: listMovements, driverDirectory: driverDirectory, portOperators: portOperators, listCustomsPorts: listCustomsPorts,

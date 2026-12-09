@@ -30,7 +30,7 @@
   var GROUPS = [
     { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'clients', 'ocr', 'alerts', 'schedule'] },
     { id: 'ops', items: ['exceptions', 'parties', 'drivers', 'bulk', 'imports', 'archive_entry'] },
-    { id: 'msg', items: ['inbox', 'messages', 'contacts', 'templates', 'channels'] },
+    { id: 'msg', items: ['inbox', 'inbox_today', 'messages', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'reports', items: ['reports', 'transport_sheet', 'fasah_recon', 'changes'] },
     { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'attention_rules', 'audit', 'errors', 'legacy_import'] },
@@ -358,7 +358,7 @@
   function paint() {
     var sh = SH();
     if (sh && typeof sh.setBadge === 'function') {
-      ['alerts', 'inbox', 'requests'].forEach(function (id) { try { sh.setBadge(id); } catch (e) { /* optional */ } });
+      ['alerts', 'inbox', 'inbox_today', 'requests'].forEach(function (id) { try { sh.setBadge(id); } catch (e) { /* optional */ } });
     }
     markActive();
   }

@@ -668,6 +668,9 @@ const TENANT_TABLES = [
   ['archive_batches', `SELECT id::text id FROM public.archive_batches WHERE org_id = $1 LIMIT 1`, 'id::text', 'title = title'],
   ['archive_groups', `SELECT id::text id FROM public.archive_groups WHERE org_id = $1 LIMIT 1`, 'id::text', 'seq = seq'],
   ['archive_files', `SELECT id::text id FROM public.archive_files WHERE org_id = $1 LIMIT 1`, 'id::text', 'name = name'],
+  // manual inbox intake (20261221000100): the files dropped into «الوارد اليوم» (staff of the item's branch read; no write grant
+  // at all: written only through the inbox_* RPCs)
+  ['inbox_items', `SELECT id::text id FROM public.inbox_items WHERE org_id = $1 LIMIT 1`, 'id::text', 'name = name'],
   // storage gate (20261206000100): the ports where an unpaid storage invoice blocks the appointment; the manager overrides
   ['storage_gate_ports', `SELECT id::text id FROM public.storage_gate_ports WHERE org_id = $1 LIMIT 1`, 'id::text', 'is_active = is_active'],
   ['tx_storage_overrides', `SELECT id::text id FROM public.tx_storage_overrides WHERE org_id = $1 LIMIT 1`, 'id::text', 'reason = reason'],
@@ -813,6 +816,19 @@ async function main() {
     if (n !== 2) throw new Error('archive files for ' + n + ' of the 2 orgs');
     pass('archive entry fixtures: one batch + group + file per org');
   } catch (e) { fail('archive entry fixtures', errText(e)); return finish(); }
+  // manual inbox intake (20261221000100): one registered item per org (as the table owner)
+  try {
+    await db.exec(`WITH o AS (SELECT DISTINCT ON (b.org_id) b.org_id, b.id branch_id,
+                                     (SELECT m.user_id FROM public.memberships m WHERE m.org_id = b.org_id ORDER BY m.created_at LIMIT 1) u
+                                FROM public.branches b WHERE b.org_id = ANY (ARRAY['${A}','${B}']::uuid[]) ORDER BY b.org_id, b.created_at, b.id),
+                   x AS (SELECT o.*, md5(o.org_id::text || 'inbox')::uuid iid FROM o)
+                   INSERT INTO public.inbox_items (id, org_id, branch_id, source, via, name, size_bytes, sha256, storage_path, created_by)
+                   SELECT x.iid, x.org_id, x.branch_id, 'manual', 'drop', 'i.pdf', 10, md5(x.iid::text) || md5(x.org_id::text),
+                          x.org_id || '/inbox/' || x.iid || '/i.pdf', x.u FROM x`);
+    const n = (await q(`SELECT count(DISTINCT org_id)::int n FROM public.inbox_items WHERE org_id = ANY($1)`, [[A, B]]))[0].n;
+    if (n !== 2) throw new Error('inbox items for ' + n + ' of the 2 orgs');
+    pass('inbox intake fixtures: one item per org');
+  } catch (e) { fail('inbox intake fixtures', errText(e)); return finish(); }
 
   /* ---------------------------------------------------------------- catalog */
   section('catalog: RLS, grants, function privileges');
@@ -972,6 +988,9 @@ async function main() {
       'archive_pause', 'archive_resume', 'archive_close', 'archive_regroup', 'archive_progress', 'archive_list_groups', 'archive_get_group',
       'archive_choose', 'archive_set_client', 'archive_move_file', 'archive_set_kind', 'archive_hide_file', 'archive_retry_file',
       'archive_approve_eir', 'archive_resolve_duplicate', 'archive_skip_group', 'archive_approve', 'platform_ai_boost',
+      // tx inbox intake (20261221000100): manual intake into «الوارد اليوم», the reading queue, the one-click confirmation
+      'inbox_register_files', 'inbox_mark_stored', 'inbox_claim', 'inbox_file_result', 'inbox_list', 'inbox_get', 'inbox_counts',
+      'inbox_set_kind', 'inbox_confirm', 'inbox_new_transaction', 'inbox_hide', 'inbox_retry',
       // legacy daftra review: the audited supplier unlink (bill_admin, reason)
       'unlink_daftra_supplier',
       // legacy reports (20261124000100): KPI counts, attention, movements / payments / Fasah scope readers, aging rules (owner write),
@@ -984,7 +1003,7 @@ async function main() {
       'legacy_import_commit', 'legacy_import_void', 'legacy_import_get_run', 'legacy_import_list_runs', 'legacy_import_list_rows',
       'legacy_import_skip_rows', 'legacy_import_queue_daftra', 'legacy_import_daftra_candidates'];
     const got = r.map(x => x.proname);
-    if (exp.length !== 374) return 'expected list has ' + exp.length + ' names';   // + 23 archive_* + platform_ai_boost (20261220000100)   // + transport_sheet, transport_sheet_pick, transport_sheet_find_tx (20261219000100)   // + save_tx_fee_invoice, hide_tx_fee_invoice, tx_fee_invoices, get_tx_fee_invoice, list_tx_fee_invoices, record_fee_invoice_payment (20261218000100)   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
+    if (exp.length !== 386) return 'expected list has ' + exp.length + ' names';   // + 12 inbox_* (20261221000100)   // + 23 archive_* + platform_ai_boost (20261220000100)   // + transport_sheet, transport_sheet_pick, transport_sheet_find_tx (20261219000100)   // + save_tx_fee_invoice, hide_tx_fee_invoice, tx_fee_invoices, get_tx_fee_invoice, list_tx_fee_invoices, record_fee_invoice_payment (20261218000100)   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
     const extra = got.filter(x => !exp.includes(x));
     const missing = exp.filter(x => !got.includes(x));
     return (extra.length === 0 && missing.length === 0) || 'unexpected: ' + extra.join(', ') + ' missing: ' + missing.join(', ');
@@ -1203,7 +1222,16 @@ async function main() {
     ['archive_get_group', `SELECT public.archive_get_group(gen_random_uuid())`],
     ['archive_approve', `SELECT public.archive_approve(gen_random_uuid(), '{}'::jsonb)`],
     ['platform_ai_boost', `SELECT public.platform_ai_boost('${A}', '{}'::jsonb)`],
-    ['app.archive_eval', `SELECT app.archive_eval(gen_random_uuid())`]
+    ['app.archive_eval', `SELECT app.archive_eval(gen_random_uuid())`],
+    // tx inbox intake (20261221000100)
+    ['inbox_register_files', `SELECT public.inbox_register_files('${A}', '{}'::jsonb)`],
+    ['inbox_claim', `SELECT public.inbox_claim('${A}', '{}'::jsonb)`],
+    ['inbox_file_result', `SELECT public.inbox_file_result(gen_random_uuid(), '{}'::jsonb)`],
+    ['inbox_list', `SELECT public.inbox_list('${A}', '{}'::jsonb)`],
+    ['inbox_get', `SELECT public.inbox_get(gen_random_uuid())`],
+    ['inbox_confirm', `SELECT public.inbox_confirm(gen_random_uuid(), '{}'::jsonb)`],
+    ['inbox_new_transaction', `SELECT public.inbox_new_transaction('${A}', '{}'::jsonb)`],
+    ['app.inbox_suggest', `SELECT app.inbox_suggest('${A}', '{}'::jsonb, NULL, NULL)`]
   ]) await expectErr(`anon cannot call ${fn}`, () => as('anon', sql), /permission denied/);
 
   /* ---------------------------------------------------------------- tenant isolation */
@@ -2100,6 +2128,17 @@ async function main() {
     let r = 'ok';
     try { await as('staffB', `SELECT public.archive_progress($1)`, [batch]); } catch (e) { r = e.message; }
     return (ad === 3 && sb === 0 && ca === 0 && w === 'perm' && /MRS_NOT_FOUND/.test(r)) || JSON.stringify({ ad, sb, ca, w, r });
+  });
+  await check('inbox intake (20261221000100): adminA reads the org-A item; staffB and clientA read nothing of org A; no direct write; RPCs refuse org B', async () => {
+    const n = who => as(who, `SELECT count(*) n FROM public.inbox_items WHERE org_id = $1`, [A]).then(r => Number(r[0].n));
+    const [ad, sb, ca] = [await n('adminA'), await n('staffB'), await n('clientA')];
+    let w = 'ok';
+    try { await as('adminA', `UPDATE public.inbox_items SET name = 'x' WHERE org_id = $1`, [A]); } catch (e) { w = /permission denied/.test(e.message) ? 'perm' : e.message; }
+    const item = (await q(`SELECT id FROM public.inbox_items WHERE org_id = $1 LIMIT 1`, [A]))[0].id;
+    let r = 'ok', l = 'ok';
+    try { await as('staffB', `SELECT public.inbox_get($1)`, [item]); } catch (e) { r = e.message; }
+    try { await as('staffB', `SELECT public.inbox_list($1, '{}'::jsonb)`, [A]); } catch (e) { l = e.message; }
+    return (ad === 1 && sb === 0 && ca === 0 && w === 'perm' && /MRS_NOT_FOUND/.test(r) && /MRS_FORBIDDEN/.test(l)) || JSON.stringify({ ad, sb, ca, w, r, l });
   });
   await check('tx_fee_invoices: staffA reads its org-A rows; staffB reads its own and nothing of org A; clientA reads none; no direct write', async () => {
     const a = (await as('staffA', `SELECT count(*)::int n FROM public.tx_fee_invoices WHERE org_id = $1`, [A]))[0].n;

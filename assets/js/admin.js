@@ -1104,7 +1104,7 @@
   // daily work → G3 operations → G6a reports & search → G6b messaging → G4 operating finance → G5 billing → management (unknown module views go last, stable)
   var NAV_ORDER = ['dashboard', 'requests', 'transactions', 'register', 'clients', 'messages', 'imports', 'archive_entry', 'alerts', 'schedule', 'exceptions', 'parties', 'drivers',
     'search', 'reports', 'transport_sheet', 'fasah_recon',
-    'inbox', 'contacts', 'templates', 'channels',
+    'inbox', 'inbox_today', 'contacts', 'templates', 'channels',
     'costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra',
     'team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'];
   // Owner decision 2026-11-19 (docs/owner/sections-decisions.md, the nine headings of the sections list): the nav is
@@ -1118,7 +1118,7 @@
     { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'clients', 'messages', 'imports', 'archive_entry'] },
     { id: 'ops', items: ['alerts', 'schedule', 'exceptions', 'parties', 'drivers'] },
     { id: 'reports', items: ['search', 'reports', 'transport_sheet', 'fasah_recon'] },
-    { id: 'msg', items: ['inbox', 'contacts', 'templates', 'channels'] },
+    { id: 'msg', items: ['inbox', 'inbox_today', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'] },
     { id: 'pages', items: ['ext:bulk', 'ext:ocr', 'ext:help', 'ext:platform'] },
@@ -1196,7 +1196,7 @@
       nav.appendChild(li);
     });
     tail.forEach(function (a) { nav.appendChild(el('li', { class: 'adm-nav-ext' }, a)); });
-    if (SH && typeof SH.setBadge === 'function') { try { SH.setBadge('alerts'); SH.setBadge('inbox'); } catch (e) { /* helper optional */ } }
+    if (SH && typeof SH.setBadge === 'function') { try { SH.setBadge('alerts'); SH.setBadge('inbox'); SH.setBadge('inbox_today'); } catch (e) { /* helper optional */ } }
     refreshRequestsBadge();
   }
   // Owner decision 2026-11-20 (replaces 2026-11-19): the menu item is the generic «الربط المحاسبي» (accounting link), so

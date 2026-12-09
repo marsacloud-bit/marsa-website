@@ -75,10 +75,10 @@ check('app-shell.js: the nav item #archive_entry for ops writers (upload icon) +
     && (SRC.shell.match(/'arc\.nav_title':/g) || []).length === 2 && SRC.shell.indexOf("'arc.nav_title': '" + D.ar.nav_title + "'") !== -1
     && SRC.shell.indexOf("'arc.nav_title': '" + D.en.nav_title + "'") !== -1) || 'shell');
 check('plat-chrome.js: archive_entry in the ops group after imports', () => /'bulk', 'imports', 'archive_entry'\]/.test(SRC.chrome) || 'chrome');
-check('sw.js: VERSION 2026-12-07.15 (or newer), comment starts with "owner: ", the phase 7 note first, phase 6 kept; arc.css / arc-queue.js / arc-entry.js / i18n/arc.js / doc-batch.js precached', () => {
+check('sw.js: VERSION 2026-12-07.15 (or newer), comment starts with "owner: ", the phase 7 note kept (a later phase may come first), phase 6 kept; arc.css / arc-queue.js / arc-entry.js / i18n/arc.js / doc-batch.js precached', () => {
   const m = SW.match(/var VERSION = '([^']+)';\s+\/\/ (.{7})/) || [];
   return ((m[1] || '').localeCompare('2026-12-07.15', undefined, { numeric: true }) >= 0 && m[2] === 'owner: '
-    && /var VERSION = '[^']+';\s+\/\/ owner: new transaction flow, phase 7 — «إدخال المعاملات المنتهية»/.test(SW)
+    && /owner: new transaction flow, phase 7 — «إدخال المعاملات المنتهية»/.test(SW)
     && /owner: new transaction flow, phase 6 — the transport statement/.test(SW)
     && ["'assets/css/pages/arc.css'", "'assets/js/arc/arc-queue.js'", "'assets/js/arc/arc-entry.js'", "'assets/i18n/arc.js'", "'assets/js/doc-batch.js'"].every(x => SW.indexOf(x) !== -1)) || J(m.slice(1));
 });

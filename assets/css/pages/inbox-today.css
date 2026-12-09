@@ -1,0 +1,90 @@
+/* ==========================================================================
+   مرسى | MARSA — phase 8 «الوارد اليوم» (#inbox_today, assets/js/inbox/today.js) + the intake bar of #inbox.
+   Calm: one accent; green / yellow / red only for the status words (always with their text) and a thin side line.
+   B/L, container, declaration and reference numbers LTR in a fixed-width font. A row is a wrapping flex line: five parts
+   side by side at 1366px without a horizontal scroll bar, stacked on a phone.
+   ========================================================================== */
+
+/* ---- head ---- */
+.inbx-view .inbx-date { margin: 2px 0 0; }
+.inbx-view .inbx-notes:empty { display: none; }
+.inbx-view .inbx-notes { display: grid; gap: 8px; margin-bottom: 10px; }
+
+/* ---- intake (drop zone) ---- */
+.inbx-view .inbx-intake { margin-bottom: 12px; }
+.inbx-view .inbx-branch-row { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.inbx-view .inbx-drop {
+  border: 2px dashed var(--border-strong, #cfd6dd); border-radius: var(--r-lg, 10px); padding: 16px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; background: var(--bg, #f7f9fa);
+}
+.inbx-view .inbx-drop.is-over { border-color: var(--teal, #14a3a8); background: rgba(20, 163, 168, .06); }
+.inbx-view .inbx-drop:focus-visible { outline: 2px solid var(--ring, var(--teal, #14a3a8)); outline-offset: 2px; }
+.inbx-view .inbx-drop-title { margin: 0; font-weight: 600; }
+.inbx-view .inbx-drop-hint { margin: 0; max-width: 64ch; }
+.inbx-view .inbx-drop-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.inbx-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* ---- files added now ---- */
+.inbx-view .inbx-up:empty { display: none; }
+.inbx-view .inbx-up { border: 1px solid var(--border); border-radius: var(--r-lg, 10px); padding: 10px 14px; margin-bottom: 12px; background: var(--surface, #fff); }
+.inbx-view .inbx-up-title { margin: 0; font-size: var(--fs-md, 1rem); }
+.inbx-view .inbx-up-sum { margin: 2px 0 6px; }
+.inbx-view .inbx-up-list { list-style: none; margin: 0; padding: 0; max-block-size: 220px; overflow: auto; }
+.inbx-view .inbx-up-row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 4px 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.inbx-view .inbx-up-row:first-child { border-top: 0; }
+.inbx-view .inbx-up-name { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.inbx-view .inbx-up-row.is-failed .inbx-up-st, .inbx-view .inbx-up-row.is-rejected .inbx-up-st { color: var(--danger, #b42318); }
+.inbx-view .inbx-up-row.is-stored .inbx-up-st { color: var(--success, #2e7d32); }
+
+/* ---- counters + filters ---- */
+.inbx-view .inbx-kpis { margin-bottom: 10px; }
+.inbx-view .inbx-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 10px; }
+.inbx-view .inbx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.inbx-view .inbx-chip {
+  border: 1px solid var(--border); background: var(--surface, #fff); border-radius: var(--r-pill, 99px); padding: 4px 12px;
+  font: inherit; font-size: var(--fs-sm); cursor: pointer; color: var(--text);
+}
+.inbx-view .inbx-chip.is-active { border-color: var(--teal, #14a3a8); background: rgba(20, 163, 168, .1); font-weight: 600; }
+.inbx-view .inbx-filter-more { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.inbx-view .inbx-mine-row { display: inline-flex; align-items: center; gap: 6px; }
+.inbx-view .inbx-selbar:empty { display: none; }
+.inbx-view .inbx-selbar { position: sticky; inset-block-start: 0; z-index: 3; padding: 6px 0; background: var(--bg, #f7f9fa); }
+
+/* ---- rows ---- */
+.inbx-view .inbx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.inbx-view .inbx-row {
+  border: 1px solid var(--border); border-inline-start: 4px solid var(--border-strong, #cfd6dd); border-radius: var(--r-md, 8px);
+  background: var(--surface, #fff); padding: 10px 12px;
+}
+.inbx-view .inbx-row.is-success { border-inline-start-color: var(--success, #2e7d32); }
+.inbx-view .inbx-row.is-warning { border-inline-start-color: var(--warning, #c98a0b); }
+.inbx-view .inbx-row.is-danger { border-inline-start-color: var(--danger, #b42318); }
+.inbx-view .inbx-row.is-info { border-inline-start-color: var(--teal, #14a3a8); }
+.inbx-view .inbx-row-main { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: flex-start; }
+.inbx-view .inbx-file { flex: 2 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.inbx-view .inbx-name-row { display: flex; align-items: center; gap: 6px; }
+.inbx-view .inbx-name { font-weight: 600; overflow-wrap: anywhere; }
+.inbx-view .inbx-kind { flex: 1 1 140px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.inbx-view .inbx-kind-sel { max-width: 200px; }
+.inbx-view .inbx-nums { flex: 2 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.inbx-view .inbx-tx { flex: 2 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.inbx-view .inbx-status { flex: 0 0 auto; }
+.inbx-view .inbx-cands { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.inbx-view .inbx-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.inbx-view .inbx-panel { margin-top: 8px; padding: 8px; border-radius: var(--r-sm, 4px); background: var(--bg, #f7f9fa); }
+.inbx-view .inbx-panel-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.inbx-view .inbx-search, .inbx-view .inbx-hide-reason { flex: 1 1 260px; min-width: 0; }
+.inbx-view .inbx-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.inbx-view .inbx-result { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.inbx-view .inbx-hide-err { color: var(--danger, #b42318); margin: 0 0 6px; }
+
+/* numbers: always left-to-right, fixed width, digits 0-9 */
+.inbx-mono { direction: ltr; unicode-bidi: isolate; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+
+/* ---- the bar in #inbox ---- */
+.inbx-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+@media (max-width: 640px) {
+  .inbx-view .inbx-row-main > * { flex-basis: 100%; }
+  .inbx-view .inbx-acts .btn { flex: 1 1 auto; }
+}

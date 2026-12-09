@@ -222,7 +222,7 @@ async function secFile() {
     }
     return bad.length === 0 || J(bad);
   });
-  const LATER_PHASES = ['20261220000100_tx_archive_entry.sql'];
+  const LATER_PHASES = ['20261220000100_tx_archive_entry.sql', '20261221000100_tx_inbox_intake.sql'];
   await check('this file is the latest migration (later phases excepted)', () => J(migFiles().filter(f => f > MIG)) === J(LATER_PHASES) || 'later ' + J(migFiles().filter(f => f > MIG)));
   const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
   await check('all_migrations.sql: appended verbatim, in order, once; the paste note names it', () => {

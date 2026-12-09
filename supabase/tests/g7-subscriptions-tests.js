@@ -152,7 +152,8 @@ const G7_TRIGGERS = [['organizations', 'trg_g7_org_insert'], ['organizations', '
   ['branches', 'trg_g7_branch'], ['memberships', 'trg_g7_membership'], ['invitations', 'trg_g7_invitation'], ['documents', 'trg_g7_storage'],
   ['finance_documents', 'trg_g7_storage'], ['msg_attachments', 'trg_g7_storage'], ['msg_messages', 'trg_g7_count'], ['msg_ai_runs', 'trg_g7_count'],
   ['msg_outbound', 'trg_g7_limit'], ['msg_jobs', 'trg_g7_limit'], ['transactions', 'trg_g7_created_at'], ['objects', 'trg_g7_object_size'],
-  ['archive_files', 'trg_g7_storage']];   // 20261220000100: the archive entry files (their bytes counted once, before approval)
+  ['archive_files', 'trg_g7_storage'],    // 20261220000100: the archive entry files (their bytes counted once, before approval)
+  ['inbox_items', 'trg_g7_storage']];     // 20261221000100: the inbox intake files (their bytes counted once, before the confirmation)
 
 const counter = async (org, metric, period) => num(`SELECT coalesce((SELECT value FROM public.org_usage_counters WHERE org_id = $1 AND metric = $2
   AND period_start = ${period ? '$3::date' : (metric === 'storage_bytes' ? `DATE '1970-01-01'` : `app.g7_period(now())`)}), 0) n`, period ? [org, metric, period] : [org, metric]);
@@ -439,7 +440,7 @@ async function secCatalog() {
   await expectErr('subscription_events: UPDATE (owner) → MRS_APPEND_ONLY', () => q(`UPDATE public.subscription_events SET reason = 'x'`), /MRS_APPEND_ONLY/);
   await expectErr('subscription_events: DELETE (owner) → MRS_APPEND_ONLY', () => q(`DELETE FROM public.subscription_events`), /MRS_APPEND_ONLY/);
   await expectErr('subscription_events: TRUNCATE (owner) → MRS_APPEND_ONLY', () => q(`TRUNCATE public.subscription_events`), /MRS_APPEND_ONLY/);
-  await check('the 16 trg_g7_* triggers exist on the 13 create-path tables + storage.objects', async () => {
+  await check('the 17 trg_g7_* triggers exist on the 14 create-path tables + storage.objects', async () => {
     const r = await q(`SELECT c.relname, t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgname LIKE 'trg\\_g7\\_%' ORDER BY 1, 2`);
     const got = r.map(x => x.relname + '.' + x.tgname).sort(), exp = G7_TRIGGERS.map(x => x[0] + '.' + x[1]).sort();
     return J(got) === J(exp) || J(got);

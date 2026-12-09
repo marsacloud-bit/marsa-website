@@ -10,6 +10,8 @@
 --   · payment-register entries that have an allocation on a test transaction;
 --   · trial archive batches («إدخال المعاملات المنتهية», is_trial) with their files and groups, and the readings only
 --     those files use (not linked to a document or a transaction) — the archive tables exist from 20261220000100;
+--   · inbox files («الوارد اليوم», from 20261221000100) never confirmed into a transaction whose reading carries a test
+--     B/L (TESTBL…) or a test container (TSTU…), every inbox row of the same bytes, and the readings only they use;
 --   · and every row hanging off any of these through a foreign key (containers, declarations, events, appointments,
 --     trips, return plans, cost accruals, payments / allocations / supplier invoices + payments booked by them, custody
 --     entries, documents rows, drafts, alerts, …) — found by walking the foreign keys, so rows added later while testing
@@ -66,7 +68,7 @@ DECLARE
   v_allow boolean := coalesce(current_setting('marsa.cleanup_allow_external', true), '') = 'yes';
   v_files text; v_breaks jsonb := '[]'::jsonb;   -- [{t, set, p}]: FK columns nulled first to break a cycle
   c_owner_roots constant text[] := ARRAY['public.clients','public.transactions','public.client_disbursements',
-                                         'public.archive_batches','public.document_extractions'];
+                                         'public.archive_batches','public.document_extractions','public.inbox_items'];
   v_ok int[] := '{}';                             -- directory-rooted nodes whose rows are all test data
 BEGIN
   SELECT o.id INTO v_org FROM public.organizations o WHERE o.slug = 'marsa';
@@ -97,6 +99,32 @@ BEGIN
      WHERE ag.org_id = v_org AND ag.client_id IS NOT NULL AND ag.transaction_id IS NULL
        AND ag.batch_id IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'archive_batches')
        AND ag.client_id NOT IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'clients');
+  END IF;
+
+  -- unconfirmed test inbox files (skipped before 20261221000100): every unconfirmed inbox row of bytes whose numbers carry
+  -- a test B/L or container (duplicates / known pointers of those bytes too), and the readings only they use
+  IF to_regclass('public.inbox_items') IS NOT NULL THEN
+    INSERT INTO _test_cleanup_root SELECT 'inbox_items', i.id FROM public.inbox_items i
+     WHERE i.org_id = v_org AND i.transaction_id IS NULL AND i.document_id IS NULL AND i.state NOT IN ('confirmed','awaiting_tx')
+       AND i.sha256 IN (SELECT y.sha256 FROM public.inbox_items y
+                         WHERE y.org_id = v_org AND jsonb_typeof(y.meta -> 'numbers') = 'object'
+                           AND (EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(y.meta #> '{numbers,bls}') = 'array'
+                                                                                   THEN y.meta #> '{numbers,bls}' ELSE '[]'::jsonb END) b
+                                         WHERE b LIKE 'TESTBL%')
+                             OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(y.meta #> '{numbers,containers}') = 'array'
+                                                                                   THEN y.meta #> '{numbers,containers}' ELSE '[]'::jsonb END) c
+                                         WHERE c LIKE 'TSTU%')))
+       AND NOT EXISTS (SELECT 1 FROM public.inbox_items z WHERE z.org_id = v_org AND z.sha256 = i.sha256
+                          AND (z.transaction_id IS NOT NULL OR z.state IN ('confirmed','awaiting_tx')));
+    INSERT INTO _test_cleanup_root SELECT DISTINCT 'document_extractions', e.id
+      FROM public.document_extractions e JOIN public.inbox_items ii ON ii.extraction_id = e.id AND ii.org_id = e.org_id
+     WHERE e.org_id = v_org AND e.document_id IS NULL AND e.transaction_id IS NULL
+       AND ii.id IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'inbox_items')
+       AND e.id NOT IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'document_extractions')
+       AND NOT EXISTS (SELECT 1 FROM public.inbox_items io WHERE io.extraction_id = e.id
+                          AND io.id NOT IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'inbox_items'))
+       AND NOT EXISTS (SELECT 1 FROM public.archive_files ao WHERE ao.extraction_id = e.id      -- archive_files: 20261220000100
+                          AND ao.batch_id NOT IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'archive_batches'));
   END IF;
 
   -- R1: a marked transaction of a client that is not a test client
@@ -239,6 +267,11 @@ BEGIN
     SELECT string_agg('documents/' || af.storage_path, E'\n') INTO v_files FROM public.archive_files af
      WHERE af.batch_id IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'archive_batches') AND af.dup_of IS NULL AND af.document_id IS NULL;
     IF v_files IS NOT NULL THEN RAISE NOTICE 'TEST CLEANUP: delete these trial archive files in Storage yourself:%', E'\n' || v_files; END IF;
+  END IF;
+  IF to_regclass('public.inbox_items') IS NOT NULL THEN
+    SELECT string_agg('documents/' || ii.storage_path, E'\n') INTO v_files FROM public.inbox_items ii
+     WHERE ii.id IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'inbox_items') AND ii.stored_at IS NOT NULL;
+    IF v_files IS NOT NULL THEN RAISE NOTICE 'TEST CLEANUP: delete these test inbox files in Storage yourself:%', E'\n' || v_files; END IF;
   END IF;
 
   -- the usage counter: minus the test transactions, per month they were counted in
