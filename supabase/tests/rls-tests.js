@@ -648,6 +648,10 @@ const TENANT_TABLES = [
   // owner stages (20261204000100): per-org stage sets and their steps
   ['tx_stage_sets', `SELECT id::text id FROM public.tx_stage_sets WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
   ['tx_stage_steps', `SELECT id::text id FROM public.tx_stage_steps WHERE org_id = $1 LIMIT 1`, 'id::text', 'label_ar = label_ar'],
+  // stage actions (20261216011100): the per-step manual items (staff read, org admin writes) and their answers (staff of the
+  // transaction read; no write grant at all: written only through answer_tx_action, so the UPDATE / DELETE sweep is a permission error)
+  ['tx_stage_actions', `SELECT id::text id FROM public.tx_stage_actions WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
+  ['tx_action_answers', `SELECT id::text id FROM public.tx_action_answers WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
   // storage gate (20261206000100): the ports where an unpaid storage invoice blocks the appointment; the manager overrides
   ['storage_gate_ports', `SELECT id::text id FROM public.storage_gate_ports WHERE org_id = $1 LIMIT 1`, 'id::text', 'is_active = is_active'],
   ['tx_storage_overrides', `SELECT id::text id FROM public.tx_storage_overrides WHERE org_id = $1 LIMIT 1`, 'id::text', 'reason = reason'],
@@ -749,6 +753,18 @@ async function main() {
   // owner stages (20261204000100): the seed orgs are created after the migrations, so they get their default set here
   try { await db.exec(`SELECT app.seed_tx_stage_sets(o.id) FROM public.organizations o`); pass('owner stages fixtures: a default stage set (7 steps) per org'); }
   catch (e) { fail('owner stages fixtures', errText(e)); return finish(); }
+  // stage actions (20261216011100): the items come from the org trigger; one answer per org on its first transaction
+  // (written as the owner of the tables; the API path is answer_tx_action, covered by tx-stage-actions-tests.js)
+  try {
+    await db.exec(`INSERT INTO public.tx_action_answers (org_id, transaction_id, action_id, question_key, value, answered_by)
+                   SELECT t.org_id, t.id, a.id, 'requested', 'yes', (SELECT m.user_id FROM public.memberships m WHERE m.org_id = t.org_id ORDER BY m.created_at LIMIT 1)
+                     FROM (SELECT DISTINCT ON (org_id) org_id, id FROM public.transactions ORDER BY org_id, created_at) t
+                     JOIN public.tx_stage_actions a ON a.org_id = t.org_id AND a.code = 'do_invoice' AND a.mode = 'sea'
+                   ON CONFLICT DO NOTHING`);
+    const n = (await q(`SELECT count(DISTINCT org_id)::int n FROM public.tx_action_answers WHERE org_id = ANY($1)`, [[A, B]]))[0].n;
+    if (n !== 2) throw new Error('stage action answers for ' + n + ' of the 2 orgs');
+    pass('stage actions fixtures: seeded items per org (org trigger) + one answer per org');
+  } catch (e) { fail('stage actions fixtures', errText(e)); return finish(); }
   // storage gate (20261206000100): one manager override per org (the seed orgs get their SAJED gate row from the org trigger)
   try {
     await db.exec(`INSERT INTO public.tx_storage_overrides (org_id, transaction_id, reason, approved_by)
@@ -892,6 +908,8 @@ async function main() {
       'owner_transfer',
       // one stage list (20261216007100): the owner steps of the transactions the caller may see (staff of the branch / its client)
       'tx_stage_steps',
+      // stage actions (20261216011100): the manual items of a transaction (staff of the branch) and their answers (ops writers)
+      'tx_actions', 'answer_tx_action',
       // platform signup (20261216009500): the home page plan list + subscription request (anon too), the platform panel's requests / plan visibility
       'public_plans', 'submit_platform_signup', 'platform_list_signup_requests', 'platform_set_signup_request', 'platform_set_plan_public',
       // legacy pay (20261122000100): the payment register (four-eyes review, correct / void, attachments, the transaction panel,
@@ -918,7 +936,7 @@ async function main() {
       'legacy_import_commit', 'legacy_import_void', 'legacy_import_get_run', 'legacy_import_list_runs', 'legacy_import_list_rows',
       'legacy_import_skip_rows', 'legacy_import_queue_daftra', 'legacy_import_daftra_candidates'];
     const got = r.map(x => x.proname);
-    if (exp.length !== 336) return 'expected list has ' + exp.length + ' names';   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
+    if (exp.length !== 338) return 'expected list has ' + exp.length + ' names';   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
     const extra = got.filter(x => !exp.includes(x));
     const missing = exp.filter(x => !got.includes(x));
     return (extra.length === 0 && missing.length === 0) || 'unexpected: ' + extra.join(', ') + ' missing: ' + missing.join(', ');
@@ -1091,6 +1109,9 @@ async function main() {
     ['refresh_alerts', `SELECT public.refresh_alerts('${A}')`],
     ['app.seed_document_requirements', `SELECT app.seed_document_requirements('${A}')`],
     ['app.seed_tx_stage_sets', `SELECT app.seed_tx_stage_sets('${A}')`],
+    ['tx_actions', `SELECT public.tx_actions('${TX1}')`],
+    ['answer_tx_action', `SELECT public.answer_tx_action('${TX1}', gen_random_uuid(), 'requested', 'yes')`],
+    ['app.seed_tx_stage_actions', `SELECT app.seed_tx_stage_actions('${A}')`],
     ['app.refresh_all_alerts', `SELECT app.refresh_all_alerts()`],
     // G4
     ['tx_costs', `SELECT public.tx_costs('${TX1}')`],

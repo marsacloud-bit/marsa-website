@@ -73,7 +73,8 @@ check('i18n: every txv_ key used in tx-view.js exists in Arabic and English (sam
   const ctx = { window: {} }; vm.runInNewContext(SRC.opsDict, ctx); const D = ctx.window.MarsaOpsDict;
   const used = Array.from(new Set((SRC.view.match(/t\('(txv_[a-z_]+)'/g) || []).map(x => x.slice(3, -1)).filter(k => !/_$/.test(k))));
   const dyn = ['txv_cause_declaration', 'txv_cause_declaration_released', 'txv_cause_appointment', 'txv_cause_trip', 'txv_cause_container_return', 'txv_cause_invoiced', 'txv_cause_movement',
-    'txv_read_bl', 'txv_read_invoice', 'txv_read_packing', 'txv_read_declaration', 'txv_go_decl', 'txv_go_appt', 'txv_go_return', 'txv_go_bill', 'txv_kind_other'];
+    'txv_read_bl', 'txv_read_invoice', 'txv_read_packing', 'txv_read_declaration', 'txv_go_decl', 'txv_go_appt', 'txv_go_return', 'txv_go_bill', 'txv_kind_other',
+    'txv_act_done', 'txv_act_open', 'txv_act_late', 'txv_act_todo', 'txv_act_archive'];
   const need = used.concat(dyn);
   const vars = s => (String(s).match(/\{[a-z]+\}/g) || []).sort().join();
   const miss = need.filter(k => !D.ar[k] || !D.en[k] || vars(D.ar[k]) !== vars(D.en[k]));
@@ -140,10 +141,14 @@ function mkA(rc, st) {
     getTransactionShipment: id => ok(st.shipment || null),
     getTransactionDeclaration: id => ok(st.decl || null),
     setTransactionStatus: (id, s, note, key) => { rc.push(['setTransactionStatus', id, s, note, key]); return st.moveErr ? err(st.moveErr) : ok({ transaction_id: id, to: s }); },
-    uploadDocument: o => { rc.push(['uploadDocument', { kind: o.kind, transactionId: o.transactionId, source: o.source, name: o.file && o.file.name }]); return ok({ id: 'd-new', kind: o.kind, original_name: o.file.name }); },
+    uploadDocument: o => { rc.push(['uploadDocument', { kind: o.kind, transactionId: o.transactionId, source: o.source, sourceRef: o.sourceRef, name: o.file && o.file.name }]); return ok({ id: 'd-new', kind: o.kind, original_name: o.file.name }); },
     classifyDocument: (id, k, s) => { rc.push(['classifyDocument', id, k, s]); return ok({ id }); },
     aiExtract: o => { rc.push(['aiExtract', o.docType]); return ok({ kind: 'bill_of_lading' }); },
-    documentUrl: (d, s) => { rc.push(['documentUrl', d.id, s]); return ok('https://x.supabase.co/signed'); }
+    documentUrl: (d, s) => { rc.push(['documentUrl', d.id, s]); return ok('https://x.supabase.co/signed'); },
+    ...(st.acts !== undefined || st.actsErr ? {
+      txActions: id => { rc.push(['txActions', id]); return st.actsErr ? err(st.actsErr) : ok(st.acts); },
+      answerTxAction: (o, opts) => { rc.push(['answerTxAction', o, opts]); return st.answerErr ? err(st.answerErr) : ok(st.answer ? st.answer(o) : st.acts); }
+    } : {})
   };
 }
 async function show(st, roles, over) {
@@ -384,6 +389,259 @@ const P = context().w.MarsaOps.views.txv._pure;
     ctx.w.MarsaOps.views.txv.render(root, mkApi(ctx, {}, ['clearance_staff']).api, 'not-a-uuid');
     return /رابط المعاملة غير صحيح/.test(txt(root)) || txt(root);
   });
+
+  /* ------------------------------------------------------------ phase 3: the checklist «الإجراءات» */
+  section('checklist: pure helpers');
+  eq('actTone: done green, open yellow, late red, todo / archive grey', ['done', 'open', 'late', 'todo', 'archive', 'x'].map(P.actTone),
+    ['success', 'warning', 'danger', 'neutral', 'neutral', 'neutral']);
+  eq('actSign: a sign beside every strong colour (✓ / !)', ['done', 'open', 'late', 'todo', 'archive'].map(P.actSign), ['✓', '!', '!', '', '']);
+  eq('actStatus: late carries its days; archive says «غير موثّق — أرشيف» (its own key, never late)',
+    [P.actStatus({ status: 'late', days_open: 4 }), P.actStatus({ status: 'archive' }), P.actStatus({ status: 'open', days_open: 1 })].map(x => [x.tone, x.key, x.vars]),
+    [['danger', 'txv_act_late', { n: 4 }], ['neutral', 'txv_act_archive', null], ['warning', 'txv_act_open', null]]);
+  const AQ = (key, ar, opts, ans, extra) => Object.assign({ key, label_ar: ar, label_en: key, kind: 'yes_no', visible: true, done: ['yes'],
+    options: (opts || ['yes', 'no']).map(v => ({ value: v, label_ar: { yes: 'نعم', no: 'لا', office: 'المكتب', client: 'العميل', original: 'أصلية', telex: 'تلكس' }[v], label_en: v })),
+    answer: ans ? Object.assign({ by_name: 'موظف تجريبي', at: '2026-12-02T08:00:00Z', document_id: null, source: 'staff' }, ans) : null }, extra || {});
+  const AI = (code, step, status, qs, extra) => Object.assign({ action_id: 'a-' + code, code, step_code: step, step_state: 'current', label_ar: code, label_en: code, sort: 10,
+    status, done_by: null, days_open: null, red_after_days: 3, allows_receipt: false, receipt_kind: null, proof_document_id: null, questions: qs }, extra || {});
+  const lcSteps = P.stepsOf(lifecycle('o_active'), false);
+  const items = [AI('port_invoice', 'o_active', 'open', [AQ('requested', 'طُلبت؟')], { sort: 20 }), AI('discharge_invoice', 'o_active', 'todo', [AQ('requested', 'طُلبت؟')], { sort: 10 }),
+    AI('do_invoice', 'o_new', 'late', [AQ('requested', 'طُلبت؟')], { step_state: 'done' }), AI('bl_release', 'o_new', 'done', [AQ('arrived', 'وصلت؟')], { step_state: 'done' }),
+    AI('empty_proof', 'o_empty', 'todo', [AQ('requested', 'طُلب؟')], { step_state: 'todo' })];
+  eq('actsForView (current step): unfinished items of earlier steps on top (done ones not carried), own items by sort',
+    (v => [v.carry.map(i => i.code), v.own.map(i => i.code)])(P.actsForView(items, lcSteps, 'o_active', true)), [['do_invoice'], ['discharge_invoice', 'port_invoice']]);
+  eq('actsForView (another step): no carry-over, only that step\'s items', (v => [v.carry.length, v.own.map(i => i.code)])(P.actsForView(items, lcSteps, 'o_new', false)), [0, ['bl_release', 'do_invoice']]);
+  eq('actsForView: a later step\'s open item is never carried back', P.actsForView([AI('x', 'o_billed', 'open', [])], lcSteps, 'o_active', true).carry.length, 0);
+  eq('visibleQuestions: the questions the server hides (after / show_if) are left out',
+    P.visibleQuestions({ questions: [AQ('requested', 'a'), AQ('paid', 'b', null, null, { visible: false })] }).map(q => q.key), ['requested']);
+  eq('lastAnswer: the newest answer of the visible questions', P.lastAnswer({ questions: [AQ('a', 'a', null, { value: 'yes', at: '2026-12-01', by_name: 'أ' }),
+    AQ('b', 'b', null, { value: 'yes', at: '2026-12-03', by_name: 'ب' }), AQ('c', 'c', null, { value: 'yes', at: '2026-12-09', by_name: 'ج' }, { visible: false })] }).by_name, 'ب');
+  const payItem = AI('do_invoice', 'o_new', 'open', [AQ('requested', 'طُلبت؟', null, { value: 'yes' }), AQ('paid', 'سُدّدت؟'), AQ('payer', 'من سدّد؟', ['office', 'client'], null, { kind: 'office_client', visible: false })],
+    { allows_receipt: true, receipt_kind: 'operator_invoice' });
+  eq('receiptTarget: the last visible «yes» question (paid), value «yes»; a question already answered keeps its value',
+    [P.receiptTarget(payItem), P.receiptTarget(AI('e', 'o_empty', 'open', [AQ('arrived', 'وصل؟', null, { value: 'no' })]))], [{ question: 'paid', value: 'yes' }, { question: 'arrived', value: 'no' }]);
+  eq('actDocId: the receipt on an answer first, else the proof document', [P.actDocId({ questions: [AQ('a', 'a', null, { value: 'yes', document_id: 'd9' })], proof_document_id: 'd1' }),
+    P.actDocId({ questions: [], proof_document_id: 'd1' }), P.actDocId({ questions: [] })], ['d9', 'd1', null]);
+
+  section('checklist: render, answer, receipt, read-only, error');
+  const ACTS = (o) => Object.assign({ transaction_id: TX, is_archive: false, cancelled: false, can_answer: true, today: '2026-12-09',
+    items: [
+      AI('port_invoice', 'o_active', 'open', [AQ('requested', 'طُلبت الفاتورة؟', null, { value: 'yes', by_name: 'موظف تجريبي', at: '2026-12-05T10:00:00Z' }), AQ('paid', 'سُدّدت؟')],
+        { label_ar: 'فاتورة الموانئ', days_open: 1, allows_receipt: true, receipt_kind: 'operator_invoice' }),
+      AI('extension_invoice', 'o_active', 'late', [AQ('exists', 'توجد فاتورة تمديد؟')], { label_ar: 'فاتورة التمديد', days_open: 4, sort: 30 }),
+      AI('do_invoice', 'o_new', 'late', [AQ('requested', 'طُلبت؟')], { label_ar: 'فاتورة إذن التسليم', step_state: 'done', days_open: 6 }),
+      AI('bl_release', 'o_new', 'done', [AQ('arrived', 'وصلت؟', null, { value: 'yes' })], { label_ar: 'البوليصة', step_state: 'done' }),
+      AI('send_bundle', 'o_billed', 'todo', [AQ('sent', 'أُرسل؟')], { label_ar: 'دمج الملف وإرساله', step_state: 'todo' })
+    ] }, o || {});
+  const answered = o => {   // the server's new state after paid = yes with a receipt
+    const a = ACTS(); const it = a.items[0];
+    it.questions[1].answer = { value: o.value, label_ar: 'نعم', by_name: 'موظف تجريبي', at: '2026-12-09T09:00:00Z', document_id: o.documentId || null, source: 'staff' };
+    it.status = o.value === 'yes' ? 'done' : 'open'; it.days_open = null; a.item = it; return a;
+  };
+  v = await show({ tx: txRow(), lc: lifecycle('o_active', { next: { code: 'appointment' } }), acts: ACTS(), answer: answered, docs: [] });
+  check('loads tx_actions with the transaction and its lifecycle', () => v.rc.some(c => c[0] === 'txActions' && c[1] === TX) || J(v.rc));
+  check('the checklist sits after the mark box, before the stage\'s sections', () => {
+    const m = v.root.querySelector('.txv-pane-main'), kids = m.children.map(n => n.className);
+    const iMark = kids.indexOf('txv-markbox'), iActs = kids.indexOf('txv-acts'), iSec = kids.indexOf('txv-sections');
+    return (iMark >= 0 && iActs === iMark + 1 && iSec > iActs) || J(kids);
+  });
+  check('current stage: «لم تكتمل من مراحل سابقة» on top with the late «فاتورة إذن التسليم» (from «جديدة»); done earlier items not carried; later stage items not shown', () => {
+    const box = v.root.querySelector('.txv-acts'), lists = box.querySelectorAll('.txv-act-list');
+    const carry = lists[0].querySelectorAll('.txv-act').map(n => n.getAttribute('data-act-code')), own = lists[1].querySelectorAll('.txv-act').map(n => n.getAttribute('data-act-code'));
+    return (/لم تكتمل من مراحل سابقة/.test(txt(box)) && lists[0].classList.contains('is-carry') && J(carry) === J(['do_invoice']) && J(own) === J(['port_invoice', 'extension_invoice'])
+      && /من مرحلة «جديدة»/.test(txt(lists[0]))) || J({ carry, own, t: txt(box) });
+  });
+  check('status words with a coloured dot: yellow «لم يكتمل» + «!», red «متأخر — منذ 4 يوم»', () => {
+    const r = c => v.root.querySelector('.txv-act[data-act-code="' + c + '"]');
+    const p = r('port_invoice'), e = r('extension_invoice');
+    return (p.getAttribute('data-tone') === 'warning' && /لم يكتمل/.test(txt(p.querySelector('.txv-act-status'))) && txt(p.querySelector('.txv-dot')) === '!' && !!p.querySelector('.txv-dot-act-open')
+      && e.getAttribute('data-tone') === 'danger' && /متأخر — منذ 4 يوم/.test(txt(e.querySelector('.txv-act-status'))) && !!e.querySelector('.txv-dot-act-late')) || txt(p) + ' | ' + txt(e);
+  });
+  check('one button group per visible question (role=group), the chosen value aria-pressed=true, the «by whom · when» line', () => {
+    const p = v.root.querySelector('.txv-act[data-act-code="port_invoice"]');
+    const groups = p.querySelectorAll('.txv-act-opts'), req = groups[0].querySelectorAll('.txv-act-opt'), paid = groups[1].querySelectorAll('.txv-act-opt');
+    return (groups.length === 2 && groups[0].getAttribute('role') === 'group' && groups[0].getAttribute('aria-label') === 'طُلبت الفاتورة؟'
+      && req[0].getAttribute('aria-pressed') === 'true' && req[1].getAttribute('aria-pressed') === 'false' && paid.every(b => b.getAttribute('aria-pressed') === 'false')
+      && txt(req[0]) === 'نعم' && /آخر إجابة: موظف تجريبي · .*2026/.test(txt(p.querySelector('.txv-act-by'))) && !req[0].disabled) || txt(p);
+  });
+  await acheck('an answer: answerTxAction(tx, action, question, value) with an idempotency key; only the checklist is redrawn (sections not remounted), the item turns green', async () => {
+    const n = v.mounted.length, sections = v.root.querySelector('.txv-pane-main .txv-sections');
+    v.root.querySelector('.txv-act[data-act-code="port_invoice"] .txv-act-opt[data-q="paid"][data-v="yes"]').click(); await settle(8);
+    const call = v.rc.filter(c => c[0] === 'answerTxAction')[0];
+    const p = v.root.querySelector('.txv-act[data-act-code="port_invoice"]');
+    return (call && call[1].transactionId === TX && call[1].actionId === 'a-port_invoice' && call[1].question === 'paid' && call[1].value === 'yes' && call[1].documentId === null
+      && call[2].idemKey === 'idem-1' && v.mounted.length === n && v.root.querySelector('.txv-pane-main .txv-sections') === sections
+      && p.getAttribute('data-status') === 'done' && /تم/.test(txt(p.querySelector('.txv-act-status'))) && txt(p.querySelector('.txv-dot')) === '✓'
+      && p.querySelector('.txv-act-opt[data-q="paid"][data-v="yes"]').getAttribute('aria-pressed') === 'true') || J({ call, mounted: v.mounted.length - n, t: txt(p) });
+  });
+  await acheck('a click on the chosen value clears the answer (value null)', async () => {
+    v.st.answer = o => ACTS();
+    v.root.querySelector('.txv-act[data-act-code="port_invoice"] .txv-act-opt[data-q="paid"][data-v="yes"]').click(); await settle(8);
+    const calls = v.rc.filter(c => c[0] === 'answerTxAction'), last = calls[calls.length - 1];
+    return (calls.length === 2 && last[1].question === 'paid' && last[1].value === null) || J(last);
+  });
+  await acheck('another stage shows its own items without carry-over («جديدة»: the done B/L ✓ and the late invoice)', async () => {
+    v.root.querySelectorAll('.txv-step').filter(b => /جديدة/.test(txt(b)))[0].click(); await settle();
+    const box = v.root.querySelector('.txv-acts'), codes = box.querySelectorAll('.txv-act').map(n => n.getAttribute('data-act-code'));
+    return (J(codes) === J(['bl_release', 'do_invoice']) && !box.querySelector('.is-carry') && !!box.querySelector('.txv-act[data-act-code="bl_release"] .txv-dot-act-done')) || J(codes);
+  });
+  await acheck('a stage without items shows no checklist block («منتهية تشغيليًا»)', async () => {
+    v.root.querySelectorAll('.txv-step').filter(b => /منتهية تشغيليًا/.test(txt(b)))[0].click(); await settle();
+    const box = v.root.querySelector('.txv-acts');
+    return (!!box && box.hasAttribute('hidden') && !box.querySelector('.txv-act')) || txt(box);
+  });
+
+  v = await show({ tx: txRow(), lc: lifecycle('o_active', { next: { code: 'appointment' } }), acts: ACTS(), answer: answered, docs: [] });
+  await acheck('receipt: «ارفع الإيصال» presets the receipt kind; the file row names the item; save uploads (sourceRef act:<id>) then answers paid = yes with the new document', async () => {
+    v.root.querySelector('.txv-act[data-act-code="port_invoice"] [data-act="txv-act-receipt"]').click();
+    const inp = v.root.querySelector('.txv-file');
+    inp.files = [{ name: 'scan77.pdf', type: 'application/pdf', size: 10 }];
+    inp.dispatch('change'); await settle(4);
+    const row = v.root.querySelector('.txv-dl'), sel = row.querySelector('select');
+    if (!(sel.value === 'operator_invoice' && /إيصال «فاتورة الموانئ»/.test(txt(row)))) return J({ v: sel.value, t: txt(row) });
+    v.root.querySelector('[data-act="txv-save"]').click(); await settle(14);
+    const up = v.rc.filter(c => c[0] === 'uploadDocument')[0], ans = v.rc.filter(c => c[0] === 'answerTxAction')[0];
+    const p = v.root.querySelector('.txv-act[data-act-code="port_invoice"]');
+    return (up && up[1].kind === 'operator_invoice' && up[1].sourceRef === 'act:a-port_invoice' && ans && ans[1].actionId === 'a-port_invoice' && ans[1].question === 'paid'
+      && ans[1].value === 'yes' && ans[1].documentId === 'd-new' && /أُرفق بإجراء «فاتورة الموانئ»/.test(txt(row)) && p.getAttribute('data-status') === 'done'
+      && !!p.querySelector('[data-act="txv-act-doc"]')) || J({ rc: v.rc.slice(-6), row: txt(row) });
+  });
+  await acheck('the next plain drop is not attached to the item (the receipt goes with one file only)', async () => {
+    const n = v.rc.filter(c => c[0] === 'answerTxAction').length;
+    const inp = v.root.querySelector('.txv-file');
+    inp.files = [{ name: 'BL 5.pdf', type: 'application/pdf', size: 10 }];
+    inp.dispatch('change'); await settle(4);
+    v.root.querySelector('[data-act="txv-save"]').click(); await settle(14);
+    const ups = v.rc.filter(c => c[0] === 'uploadDocument');
+    return (ups.length === 2 && !ups[1][1].sourceRef && v.rc.filter(c => c[0] === 'answerTxAction').length === n && v.rc.filter(c => c[0] === 'txActions').length >= 2) || J(v.rc.slice(-5));
+  });
+
+  // a receipt request does not go stale: a closed picker, a stage switch, or another type drop it
+  const dropOne = async (name) => {
+    const inp = v.root.querySelector('.txv-file');
+    inp.files = [{ name, type: 'application/pdf', size: 10 }];
+    inp.dispatch('change'); await settle(4);
+    return v.root.querySelector('.txv-dl');
+  };
+  const receiptBtn = () => v.root.querySelector('.txv-act[data-act-code="port_invoice"] [data-act="txv-act-receipt"]');
+  v = await show({ tx: txRow(), lc: lifecycle('o_active', { next: { code: 'appointment' } }), acts: ACTS(), answer: answered, docs: [] });
+  await acheck('receipt row says which answer saving records when the question is unanswered («سُدّدت؟: نعم»)', async () => {
+    receiptBtn().click();
+    const row = await dropOne('scan1.pdf');
+    const ok = /عند الحفظ تُسجَّل الإجابة «سُدّدت؟: نعم»/.test(txt(row));
+    row.querySelector('[data-act="txv-discard"]').click();
+    return ok || txt(row);
+  });
+  await acheck('a picker closed with no file drops the receipt request: the next drop is a plain file', async () => {
+    receiptBtn().click();
+    v.root.querySelector('.txv-file').dispatch('cancel');
+    const row = await dropOne('BL 7.pdf');
+    v.root.querySelector('[data-act="txv-save"]').click(); await settle(14);
+    const ups = v.rc.filter(c => c[0] === 'uploadDocument');
+    return (!/إيصال/.test(txt(row)) && ups.length === 1 && !ups[0][1].sourceRef && !v.rc.some(c => c[0] === 'answerTxAction')) || J({ t: txt(row), ups });
+  });
+  await acheck('a stage switch drops the receipt request', async () => {
+    receiptBtn().click();
+    v.root.querySelectorAll('.txv-step').filter(b => /جديدة/.test(txt(b)))[0].click(); await settle();
+    v.root.querySelectorAll('.txv-step').filter(b => /نشطة/.test(txt(b)))[0].click(); await settle();
+    const row = await dropOne('BL 8.pdf');
+    v.root.querySelector('[data-act="txv-save"]').click(); await settle(14);
+    const ups = v.rc.filter(c => c[0] === 'uploadDocument');
+    return (ups.length === 2 && !ups[1][1].sourceRef && !v.rc.some(c => c[0] === 'answerTxAction')) || J(ups);
+  });
+  await acheck('another type chosen on the receipt row: saved as a plain file, not attached, no answer recorded', async () => {
+    receiptBtn().click();
+    const row = await dropOne('scan9.pdf');
+    const sel = row.querySelector('select'); sel.value = 'bill_of_lading'; sel.dispatch('change');
+    row.querySelector('[data-act="txv-save"]').click(); await settle(14);
+    const ups = v.rc.filter(c => c[0] === 'uploadDocument');
+    return (ups.length === 3 && ups[2][1].kind === 'bill_of_lading' && !ups[2][1].sourceRef && !v.rc.some(c => c[0] === 'answerTxAction')) || J(ups);
+  });
+  v = await show({ tx: txRow(), lc: lifecycle('o_active', { next: { code: 'appointment' } }), acts: ACTS(), answer: answered, answerErr: 'MRS_NETWORK', docs: [] });
+  await acheck('a receipt saved but not attached: the row says so with a retry; the retry attaches it', async () => {
+    receiptBtn().click();
+    const row = await dropOne('scan10.pdf');
+    row.querySelector('[data-act="txv-save"]').click(); await settle(14);
+    const re = row.querySelector('[data-act="txv-act-reattach"]');
+    if (!(re && /ولم يُرفق بإجراء «فاتورة الموانئ»/.test(txt(row)) && row.getAttribute('data-tone') === 'warning')) return txt(row);
+    v.st.answerErr = null;
+    re.click(); await settle(14);
+    const ans = v.rc.filter(c => c[0] === 'answerTxAction');
+    return (ans.length === 2 && ans[1][1].documentId === 'd-new' && /أُرفق بإجراء «فاتورة الموانئ»/.test(txt(row)) && !row.querySelector('[data-act="txv-act-reattach"]')) || J({ t: txt(row), n: ans.length });
+  });
+  v = await show({ tx: txRow(), lc: lifecycle('o_active', { next: { code: 'appointment' } }), acts: ACTS(), answer: answered, docs: [] });
+  await acheck('keyboard focus comes back to the pressed answer button after the redraw', async () => {
+    const b = v.root.querySelector('.txv-act[data-act-code="port_invoice"] .txv-act-opt[data-q="paid"][data-v="yes"]');
+    const proto = Object.getPrototypeOf(b), orig = proto.focus; let focused = null;
+    proto.focus = function () { focused = this; };
+    try {
+      v.ctx.document.activeElement = b;
+      b.click(); await settle(8);
+    } finally { proto.focus = orig; v.ctx.document.activeElement = null; }
+    const nb = v.root.querySelector('.txv-act[data-act-code="port_invoice"] .txv-act-opt[data-q="paid"][data-v="yes"]');
+    return (focused && focused === nb && nb !== b && !nb.disabled) || J({ f: !!focused, same: focused === nb });
+  });
+
+  v = await show({ tx: txRow(), lc: lifecycle('o_active', { next: { code: 'appointment' } }), acts: ACTS({ can_answer: false }), docs: [] }, ['accountant']);
+  check('read-only (can_answer false): every answer button disabled, no receipt upload, a short note', () => {
+    const box = v.root.querySelector('.txv-acts'), opts = box.querySelectorAll('.txv-act-opt');
+    return (opts.length > 0 && opts.every(b => b.disabled === true) && !box.querySelector('[data-act="txv-act-receipt"]') && /الإجابة لمن يملك صلاحية العمليات/.test(txt(box))) || txt(box);
+  });
+  await acheck('read-only: a click sends nothing', async () => {
+    const b = v.root.querySelector('.txv-act-opt'); b.disabled = false; b.click(); await settle(4);
+    return !v.rc.some(c => c[0] === 'answerTxAction') || 'sent';
+  });
+
+  const arch = ACTS({ is_archive: true });
+  arch.items = [AI('port_invoice', 'o_active', 'archive', [AQ('requested', 'طُلبت؟')], { label_ar: 'فاتورة الموانئ' }),
+    AI('discharge_invoice', 'o_active', 'done', [AQ('requested', 'طُلبت؟')], { label_ar: 'فاتورة التفريغ', done_by: 'document', proof_document_id: 'd1' })];
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), acts: arch, docs: [{ id: 'd1', kind: 'operator_invoice', mime_type: 'application/pdf', original_name: 'x.pdf', storage_path: 'p' }] });
+  check('archive: grey «غير موثّق — أرشيف» (never red); an item proven by a document says so and opens it', () => {
+    const a = v.root.querySelector('.txv-act[data-act-code="port_invoice"]'), d = v.root.querySelector('.txv-act[data-act-code="discharge_invoice"]');
+    return (a.getAttribute('data-tone') === 'neutral' && /غير موثّق — أرشيف/.test(txt(a)) && !!a.querySelector('.txv-dot-act-archive') && !v.root.querySelector('.txv-dot-act-late')
+      && /تم بالمستند المرفوع/.test(txt(d)) && !!d.querySelector('[data-act="txv-act-doc"]')) || txt(v.root.querySelector('.txv-acts'));
+  });
+  await acheck('«افتح المستند» opens the document through a short signed link', async () => {
+    v.root.querySelector('.txv-act[data-act-code="discharge_invoice"] [data-act="txv-act-doc"]').click(); await settle();
+    return (v.rc.some(c => c[0] === 'documentUrl' && c[1] === 'd1' && c[2] === 120)) || J(v.rc.slice(-3));
+  });
+
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), actsErr: 'MRS_NETWORK', docs: [] });
+  await acheck('the checklist cannot be read: «تعذّر تحميل الإجراءات» + «أعد المحاولة» (the rest of the stage still shown); the retry reloads only the checklist', async () => {
+    const box = v.root.querySelector('.txv-acts');
+    if (!(/تعذّر تحميل الإجراءات/.test(txt(box)) && box.querySelector('[data-act="txv-act-retry"]') && v.root.querySelector('.txv-pane-main .txv-sections'))) return txt(box);
+    const nTx = v.rc.filter(c => c[0] === 'getTransaction').length, nMount = v.mounted.length;
+    v.st.actsErr = null; v.st.acts = ACTS();
+    box.querySelector('[data-act="txv-act-retry"]').click(); await settle(8);
+    return (v.rc.filter(c => c[0] === 'getTransaction').length === nTx && v.mounted.length === nMount && v.root.querySelectorAll('.txv-act').length === 3) || txt(v.root.querySelector('.txv-acts'));
+  });
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), acts: ACTS(), answerErr: 'MRS_NETWORK', docs: [] });
+  await acheck('a failed answer: a danger toast, the buttons come back, nothing pressed', async () => {
+    v.root.querySelector('.txv-act[data-act-code="port_invoice"] .txv-act-opt[data-q="paid"][data-v="yes"]').click(); await settle(8);
+    const b = v.root.querySelector('.txv-act[data-act-code="port_invoice"] .txv-act-opt[data-q="paid"][data-v="yes"]');
+    return (v.log.toasts.some(x => x[1] === 'danger') && !b.disabled && b.getAttribute('aria-pressed') === 'false') || J(v.log.toasts);
+  });
+  v = await show({ tx: txRow({ cancelled_at: '2026-12-01' }), lc: lifecycle('o_active', { cancelled: true }), acts: ACTS({ cancelled: true, can_answer: false }), docs: [] });
+  check('cancelled: the checklist is view only (buttons disabled), with the cancelled note only', () => {
+    const box = v.root.querySelector('.txv-acts');
+    return (box.querySelectorAll('.txv-act-opt').every(b => b.disabled) && !/الإجابة لمن يملك/.test(txt(box))) || txt(box);
+  });
+  LANG = 'en';
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), acts: ACTS(), docs: [] });
+  check('English: the item / question / answer labels from the server (label_en), the status words from the dictionary', () => {
+    const e = v.root.querySelector('.txv-act[data-act-code="extension_invoice"]');
+    return (/extension_invoice/.test(txt(e.querySelector('.txv-act-name'))) && /Late — 4 days/.test(txt(e)) && /Actions/.test(txt(v.root.querySelector('.txv-acts-title')))) || txt(e);
+  });
+  LANG = 'ar';
+  check('i18n: the txv_act_* keys exist in Arabic and English with the same {vars}; «غير موثّق — أرشيف» exact', () => {
+    const ctx = { window: {} }; vm.runInNewContext(SRC.opsDict, ctx); const D = ctx.window.MarsaOpsDict;
+    const ak = Object.keys(D.ar).filter(k => /^txv_act_/.test(k)).sort(), ek = Object.keys(D.en).filter(k => /^txv_act_/.test(k)).sort();
+    const vars = s => (String(s).match(/\{[a-z]+\}/g) || []).sort().join();
+    const bad = ak.filter(k => vars(D.ar[k]) !== vars(D.en[k]));
+    return (ak.length >= 15 && J(ak) === J(ek) && !bad.length && D.ar.txv_act_archive === 'غير موثّق — أرشيف' && /\{n\}/.test(D.ar.txv_act_late)) || J({ ak, ek, bad });
+  });
+  check('txv.css: the checklist rules (.txv-act*, a red late dot, aria-pressed state)', () =>
+    (/\.txv-acts \{/.test(CSS) && /\.txv-dot-act-late \{[^}]*--danger/.test(CSS) && /\.txv-act-opt\[aria-pressed="true"\]/.test(CSS)) || 'css');
+  check('tx-view.js: answers go only through answerTxAction (no direct table write)', () => (/'answerTxAction'/.test(SRC.view) && !/tx_action_answers/.test(SRC.view)) || 'write');
 
   console.log('\n' + '-'.repeat(70));
   if (fails.length) { console.log('FAILURES:'); fails.forEach(f => console.log('  - ' + f)); }

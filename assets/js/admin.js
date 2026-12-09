@@ -1106,7 +1106,7 @@
     'search', 'reports', 'fasah_recon',
     'inbox', 'contacts', 'templates', 'channels',
     'costs', 'payables', 'payments', 'custody', 'margins', 'demurrage', 'billing', 'daftra',
-    'team', 'org', 'branches', 'requirements', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'];
+    'team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'];
   // Owner decision 2026-11-19 (docs/owner/sections-decisions.md, the nine headings of the sections list): the nav is
   // grouped under headings that fold open / closed, in the order of that list. Every view keeps its own role rule (a
   // group shows only when the user may open at least one of its items). 'ext:<id>' = a staff page elsewhere
@@ -1120,7 +1120,7 @@
     { id: 'reports', items: ['search', 'reports', 'fasah_recon'] },
     { id: 'msg', items: ['inbox', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'margins', 'demurrage', 'billing', 'daftra'] },
-    { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'] },
+    { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'] },
     { id: 'pages', items: ['ext:bulk', 'ext:ocr', 'ext:help', 'ext:platform'] },
     { id: 'portal', items: ['page:p_tx', 'page:p_containers', 'page:p_invoices', 'page:p_req', 'page:p_link', 'page:p_profile'] },
     { id: 'site', items: ['page:s_home', 'page:s_services', 'page:s_calculator', 'page:s_tracking', 'page:s_request', 'page:s_about', 'page:s_contact', 'page:s_login'] },

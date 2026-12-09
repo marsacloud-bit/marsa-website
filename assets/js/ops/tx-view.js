@@ -13,6 +13,10 @@
                never read twice) is a later phase of the plan.
    «مسودة» is not shown as a stage: the approval of a draft is an action inside «جديدة» (owner, 3 Dec 2026).
    No database change; every write goes through the existing RPCs (setTransactionStatus, uploadDocument).
+   Phase 3 (20261216011100): the stage's checklist «الإجراءات» under the stage note — per-item questions answered with
+   button groups (answerTxAction), a status per item computed by the server (tx_actions: done / todo / open / late /
+   archive), unfinished items of earlier stages carried on top of the current stage, a receipt uploaded through this
+   screen's drop box and attached to the answer. Only the checklist block is redrawn after an answer.
    The three panes are built once; a stage click redraws the steps and the middle only, so the drop log, a file being
    saved and its type picker are never lost. A section's own refresh (after a save) reloads the transaction and keeps
    the chosen stage, the marks and the files pane.
@@ -55,6 +59,7 @@
   var MOVE_ROLES = { in_progress: OPS_W, operationally_complete: OPS_W, under_billing: FIN, billed: FIN, collection: FIN,
     closed: ['accounts_manager', 'supervisor', 'admin'] };
   var MAX_FILE = 25 * 1024 * 1024, MAX_DROP = 10;
+  var ACT_TTL = 10 * 60 * 1000;   // a checklist receipt request older than this is not attached to a dropped file
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   /* ---------------- pure helpers (tested) ---------------- */
@@ -121,6 +126,64 @@
     return null;
   }
 
+  // the checklist (tx_actions, 20261216011100): an item's status → its colour tone and sign (colour never alone)
+  var ACT_TONE = { done: 'success', open: 'warning', late: 'danger', todo: 'neutral', archive: 'neutral' };
+  function actTone(status) { return ACT_TONE[status] || 'neutral'; }
+  function actSign(status) { return status === 'done' ? '✓' : status === 'open' || status === 'late' ? '!' : ''; }
+  // the questions shown for an item (the server marks the ones hidden by after / show_if)
+  function visibleQuestions(item) {
+    return (item && Array.isArray(item.questions) ? item.questions : []).filter(function (q) { return q && q.visible !== false; });
+  }
+  // the items of the shown step: {carry: unfinished items (open / late) of earlier steps — only when the shown step is the
+  // current one, in step order —, own: the shown step's items}; each list by sort
+  function actsForView(items, steps, shownCode, isCur) {
+    var order = {};
+    (steps || []).forEach(function (s, i) { if (s && s.code) order[s.code] = i; });
+    var bySort = function (a, b) { return ((a.sort || 0) - (b.sort || 0)) || String(a.code || '').localeCompare(String(b.code || '')); };
+    var list = Array.isArray(items) ? items.filter(Boolean) : [];
+    var own = list.filter(function (it) { return it.step_code === shownCode; }).sort(bySort);
+    var carry = !isCur ? [] : list.filter(function (it) {
+      if (it.step_code === shownCode || (it.status !== 'open' && it.status !== 'late')) return false;
+      var i = order[it.step_code], j = order[shownCode];
+      return i != null && j != null ? i < j : it.step_state === 'done';
+    }).sort(function (a, b) { return ((order[a.step_code] || 0) - (order[b.step_code] || 0)) || bySort(a, b); });
+    return { carry: carry, own: own };
+  }
+  // the status words of an item: {tone, sign, key, vars}
+  function actStatus(item) {
+    var st = item && item.status;
+    var key = st === 'done' ? 'txv_act_done' : st === 'late' ? 'txv_act_late' : st === 'open' ? 'txv_act_open' : st === 'archive' ? 'txv_act_archive' : 'txv_act_todo';
+    var n = item && item.days_open != null ? Number(item.days_open) : null;
+    return { tone: actTone(st), sign: actSign(st), key: key, vars: st === 'late' ? { n: n == null || isNaN(n) ? 0 : n } : null };
+  }
+  // the newest answer of the visible questions (the «by whom · when» line), or null
+  function lastAnswer(item) {
+    var best = null;
+    visibleQuestions(item).forEach(function (q) {
+      var a = q.answer;
+      if (a && a.at && (!best || String(a.at) > String(best.at))) best = a;
+    });
+    return best;
+  }
+  // the document attached to an item (a receipt on an answer, else the proof document), or null
+  function actDocId(item) {
+    var qs = item && Array.isArray(item.questions) ? item.questions : [];
+    for (var i = qs.length - 1; i >= 0; i--) if (qs[i] && qs[i].answer && qs[i].answer.document_id) return qs[i].answer.document_id;
+    return (item && item.proof_document_id) || null;
+  }
+  // where an uploaded receipt is attached: the last visible question offering «yes» (paid / arrived…), else the last
+  // visible question; the value kept is its current answer, else «yes» (or its first «done» value)
+  function receiptTarget(item) {
+    var qs = visibleQuestions(item), pick = null;
+    var has = function (q, v) { return (q.options || []).some(function (o) { return o && o.value === v; }); };
+    qs.forEach(function (q) { if (has(q, 'yes')) pick = q; });
+    if (!pick) pick = qs.length ? qs[qs.length - 1] : null;
+    if (!pick) return null;
+    var value = pick.answer && pick.answer.value ? pick.answer.value
+      : has(pick, 'yes') ? 'yes' : (Array.isArray(pick.done) && pick.done.length ? pick.done[0] : (pick.options && pick.options[0] ? pick.options[0].value : null));
+    return value ? { question: pick.key, value: value } : null;
+  }
+
   /* ---------------- the view ---------------- */
   function render(root, api, param) {
     var U = Ops.ui;
@@ -131,7 +194,8 @@
     root.classList.add('ops-view', 'txv');
     var id = String(param || '').trim();
     if (!UUID.test(id)) { root.appendChild(U.alertBox('warning', t('txv_bad_id'))); return; }
-    var S = { tx: null, lc: null, lcError: null, steps: [], docs: [], shown: null, marks: {}, reads: null, busy: false, pendingKind: null };
+    var S = { tx: null, lc: null, lcError: null, steps: [], docs: [], shown: null, marks: {}, reads: null, busy: false, pendingKind: null,
+      acts: null, actsError: null, actBusy: null, pendingAct: null, actFocus: null };
     var host = Ops.txHost;
     var P = {};   // the persistent nodes: head, steps pane, main pane, files pane (+ its parts)
 
@@ -148,7 +212,7 @@
 
     // the transaction + its lifecycle; false when the transaction itself cannot be shown (the error is on screen)
     function fetchTx() {
-      return Promise.all([U.call(api, 'getTransaction', id), U.call(api, 'txLifecycle', id)]).then(function (res) {
+      return Promise.all([U.call(api, 'getTransaction', id), U.call(api, 'txLifecycle', id), U.call(api, 'txActions', id)]).then(function (res) {
         if (!sc.alive()) return false;
         var r = res[0];
         if (r.error) { U.clear(root); root.appendChild(U.errorState(api, r.error, function () { render(root, api, param); })); return false; }
@@ -158,7 +222,22 @@
         S.lcError = l && l.error ? l.error : null;
         S.lc = l && !l.error ? l.data : null;   // a failed reload never keeps stale steps (the same move would be offered again)
         S.steps = stepsOf(S.lc, isEn);
+        takeActs(res[2]);
         return true;
+      });
+    }
+    // the checklist answer of tx_actions / answer_tx_action; an API without the checklist shows no block (no error)
+    function takeActs(a) {
+      var code = a && a.error ? U.errCode(a.error) : null;
+      S.actsError = a && a.error && code !== 'MRS_UNAVAILABLE' ? a.error : null;
+      S.acts = a && !a.error && a.data && Array.isArray(a.data.items) ? a.data : null;
+    }
+    // the checklist alone (retry, after a plain upload): the stage and its mounted sections stay
+    function loadActs() {
+      return U.call(api, 'txActions', id).then(function (a) {
+        if (!sc.alive()) return;
+        takeActs(a);
+        drawActs();
       });
     }
     function canWrite() {
@@ -180,6 +259,7 @@
     // a section saved something (its api.refresh): reload, keep the chosen stage / marks / files pane, re-mount the middle
     function refresh() {
       if (!sc.alive()) return;
+      S.pendingAct = null;   // a pending checklist receipt does not survive a reload
       return fetchTx().then(function (ok) {
         if (!ok || !sc.alive()) return;
         if (!S.steps.some(function (s) { return s.code === S.shown; })) { var c = currentStep(S.steps); S.shown = c ? c.code : null; }
@@ -236,6 +316,7 @@
         },
         // the checklist's «رفع»: this screen's drop box, with the kind preset for the next file
         uploadShortcut: function (kind) {
+          S.pendingAct = null;
           S.pendingKind = KINDS.indexOf(kind) !== -1 ? kind : null;
           if (P.zone) { try { P.zone.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* old browsers */ } }
           if (P.input && !P.input.disabled) { try { P.input.click(); } catch (e) { /* blocked */ } }
@@ -247,6 +328,8 @@
     function drawMiddle() {
       U.clear(P.main);
       P.markBox = null;
+      P.actBox = null;
+      S.pendingAct = null;   // a pending checklist receipt belongs to the stage it was asked on
       var step = null;
       S.steps.forEach(function (s) { if (s.code === S.shown) step = s; });
       if (S.tx.cancelled_at) P.main.appendChild(U.alertBox('danger', t('txv_cancelled_note')));
@@ -276,6 +359,10 @@
       P.markBox = el('div', { class: 'txv-markbox' });
       P.main.appendChild(P.markBox);
       drawMark();
+      // the stage's checklist «الإجراءات» (redrawn alone after an answer)
+      P.actBox = el('section', { class: 'txv-acts', 'aria-label': t('txv_act_title') });
+      P.main.appendChild(P.actBox);
+      drawActs();
       // the parts of the old page that belong to this stage, mounted as they are
       var ids = sectionsFor(step, Ops.txSections);
       var box = el('div', { class: 'txv-sections' });
@@ -308,6 +395,135 @@
       P.markBox.appendChild(el('div', { class: 'alert alert-warning txv-mark', role: 'status' }, [
         el('span', { text: t('txv_mark', { name: mk.name, kind: kindLabel(mk.kind) }) + ' ' }),
         mk.href ? el('a', { href: mk.href, class: 'btn btn-sm btn-secondary', text: t('txv_mark_open') }) : null]));
+    }
+
+    /* ---- middle: the checklist of the shown stage ---- */
+    function drawActs() {
+      if (!P.actBox) return;
+      // keyboard focus survives the redraw: the pressed answer button is focused again once it is enabled
+      var ae = document.activeElement;
+      if (ae && ae.getAttribute && P.actBox.contains && P.actBox.contains(ae) && ae.getAttribute('data-q')) {
+        var aLi = ae.closest ? ae.closest('.txv-act') : null;
+        if (aLi) S.actFocus = { code: aLi.getAttribute('data-act-code'), q: ae.getAttribute('data-q'), v: ae.getAttribute('data-v') };
+      }
+      U.clear(P.actBox);
+      drawActsBody();
+      if (S.actFocus) {
+        var f = S.actFocus, nb = null;
+        Array.prototype.forEach.call(P.actBox.querySelectorAll('.txv-act-opt'), function (b) {
+          var li = b.closest ? b.closest('.txv-act') : null;
+          if (li && li.getAttribute('data-act-code') === f.code && b.getAttribute('data-q') === f.q && b.getAttribute('data-v') === f.v) nb = b;
+        });
+        if (nb && !nb.disabled) { try { nb.focus(); } catch (e) { /* not focusable */ } S.actFocus = null; }
+        else if (!nb) S.actFocus = null;
+      }
+    }
+    function drawActsBody() {
+      P.actBox.removeAttribute('hidden');
+      if (S.actsError) {
+        P.actBox.appendChild(el('div', { class: 'alert alert-warning txv-act-err', role: 'status' }, [el('span', { text: t('txv_act_error') + ' ' }),
+          U.btn(t('txv_retry'), 'btn-secondary', function () { loadActs(); }, { 'data-act': 'txv-act-retry' })]));
+        return;
+      }
+      var cur = currentStep(S.steps), isCur = !!(cur && cur.code === S.shown);
+      var v = S.acts ? actsForView(S.acts.items, S.steps, S.shown, isCur) : { carry: [], own: [] };
+      if (!v.carry.length && !v.own.length) { P.actBox.setAttribute('hidden', 'hidden'); return; }
+      var can = !!(S.acts && S.acts.can_answer);
+      P.actBox.appendChild(el('h4', { class: 'txv-acts-title', text: t('txv_act_title') }));
+      if (!can && !(S.tx && S.tx.cancelled_at) && !(S.acts && S.acts.cancelled)) P.actBox.appendChild(el('p', { class: 'txv-note text-xs text-muted', text: t('txv_act_readonly') }));
+      if (v.carry.length) {
+        P.actBox.appendChild(el('p', { class: 'txv-acts-sub text-sm', text: t('txv_act_carry') }));
+        P.actBox.appendChild(el('ul', { class: 'txv-act-list is-carry' }, v.carry.map(function (it) { return actRow(it, can, true); })));
+      }
+      if (v.own.length) {
+        if (v.carry.length) P.actBox.appendChild(el('p', { class: 'txv-acts-sub text-sm', text: t('txv_act_this') }));
+        P.actBox.appendChild(el('ul', { class: 'txv-act-list' }, v.own.map(function (it) { return actRow(it, can, false); })));
+      }
+    }
+    function stepLabel(code) { for (var i = 0; i < S.steps.length; i++) if (S.steps[i].code === code) return S.steps[i].label; return code; }
+    function txtOf(o) { return o ? ((isEn && o.label_en) || o.label_ar || o.value || o.key || o.code || '') : ''; }
+    function actRow(it, can, carried) {
+      var st = actStatus(it), busy = S.actBusy === it.action_id;
+      var li = el('li', { class: 'txv-act', 'data-act-code': it.code, 'data-status': it.status || 'todo', 'data-tone': st.tone });
+      var dot = el('span', { class: 'txv-dot txv-act-dot txv-dot-act-' + (it.status || 'todo'), 'aria-hidden': 'true', text: st.sign });
+      li.appendChild(el('div', { class: 'txv-act-head' }, [dot, el('span', { class: 'txv-act-name', text: txtOf(it) }),
+        el('span', { class: 'txv-act-status', text: t(st.key, st.vars || undefined) })]));
+      if (carried) li.appendChild(el('small', { class: 'txv-act-from text-muted', text: t('txv_act_from', { step: stepLabel(it.step_code) }) }));
+      if (it.note) li.appendChild(el('small', { class: 'txv-act-note text-muted', text: it.note }));
+      visibleQuestions(it).forEach(function (q) {
+        var chosen = q.answer ? q.answer.value : null, qName = txtOf(q);
+        var opts = (q.options || []).map(function (o) {
+          var on = chosen === o.value;
+          var b = el('button', { type: 'button', class: 'txv-act-opt', 'data-q': q.key, 'data-v': o.value, 'aria-pressed': String(on),
+            title: on ? t('txv_act_clear') : null, text: txtOf(o) });
+          if (!can || busy) b.disabled = true;
+          b.addEventListener('click', function () { answer(it, q.key, on ? null : o.value, null); });
+          return b;
+        });
+        li.appendChild(el('div', { class: 'txv-act-q' }, [el('span', { class: 'txv-act-qname', text: qName }),
+          el('div', { class: 'txv-act-opts', role: 'group', 'aria-label': qName }, opts)]));
+      });
+      var by = lastAnswer(it), foot = [];
+      if (by) foot.push(el('small', { class: 'txv-act-by text-muted', text: t('txv_act_by', { who: by.by_name || '—', date: U.fmtDate(by.at, false, api) }) }));
+      else if (it.done_by === 'document') foot.push(el('small', { class: 'txv-act-by text-muted', text: t('txv_act_by_doc') }));
+      var docId = actDocId(it);
+      if (docId) foot.push(U.btn(t('txv_act_receipt_open'), 'btn-ghost', function () { openDoc(docId); }, { 'data-act': 'txv-act-doc' }));
+      if (it.allows_receipt && can) {
+        var tgt = receiptTarget(it);
+        if (tgt) {
+          var rb = U.btn(t('txv_act_receipt'), 'btn-secondary', function () { receipt(it, tgt); }, { 'data-act': 'txv-act-receipt' });
+          if (busy) rb.disabled = true;
+          foot.push(rb);
+        }
+      }
+      if (foot.length) li.appendChild(el('div', { class: 'txv-act-foot' }, foot));
+      return li;
+    }
+    // one answer (null clears it): only the checklist is redrawn with the server's new state
+    function answer(it, question, value, documentId) {
+      if (S.actBusy || !S.acts || !S.acts.can_answer) return Promise.resolve(false);
+      S.actBusy = it.action_id;
+      var ae = document.activeElement, aLi = ae && ae.closest ? ae.closest('.txv-act') : null;
+      if (aLi && ae.getAttribute('data-q')) S.actFocus = { code: aLi.getAttribute('data-act-code'), q: ae.getAttribute('data-q'), v: ae.getAttribute('data-v') };
+      drawActs();
+      var key = typeof api.newIdemKey === 'function' ? api.newIdemKey() : undefined;
+      return U.call(api, 'answerTxAction', { transactionId: id, actionId: it.action_id, question: question, value: value, documentId: documentId || null },
+        { idemKey: key }).then(function (r) {
+        S.actBusy = null;
+        if (!sc.alive()) return false;
+        if (r.error) {
+          U.toast(api, U.errMsg(r.error, api), 'danger');
+          var c = U.errCode(r.error);
+          if (c === 'MRS_INVALID' || c === 'MRS_FORBIDDEN') return loadActs().then(function () { return false; });
+          drawActs();
+          return false;
+        }
+        if (r.data && Array.isArray(r.data.items)) S.acts = r.data;
+        S.actsError = null;
+        drawActs();
+        return true;
+      });
+    }
+    // the item's «ارفع الإيصال»: the next file of the drop box goes with this item's receipt kind, then is attached
+    function receipt(it, tgt) {
+      var kind = KINDS.indexOf(it.receipt_kind) !== -1 ? it.receipt_kind : 'other';
+      hooks().uploadShortcut(kind);
+      var q = null;
+      visibleQuestions(it).forEach(function (x) { if (x.key === tgt.question) q = x; });
+      var opt = null;
+      ((q && q.options) || []).forEach(function (o) { if (o && o.value === tgt.value) opt = o; });
+      S.pendingAct = { action_id: it.action_id, code: it.code, label: txtOf(it), question: tgt.question, value: tgt.value, kind: kind, at: Date.now(),
+        // an unanswered question gets this answer with the receipt: the file row says so before «احفظ»
+        sets: !(q && q.answer && q.answer.value) ? { q: txtOf(q), v: txtOf(opt) || tgt.value } : null };
+    }
+    function openDoc(docId) {
+      var d = null;
+      S.docs.forEach(function (x) { if (x && x.id === docId) d = x; });
+      if (!d) { U.toast(api, t('txv_act_doc_missing'), 'warning'); return; }
+      U.call(api, 'documentUrl', d, 120).then(function (r) {
+        if (r && !r.error && r.data) { try { window.open(r.data, '_blank', 'noopener'); } catch (e) { /* popup blocked */ } }
+        else U.toast(api, U.errMsg(r && r.error, api), 'danger');
+      });
     }
 
     function drawNext() {
@@ -382,7 +598,13 @@
       P.zone = el('label', { class: 'dropzone txv-drop' + (w ? '' : ' is-disabled'), 'data-act': 'txv-drop' }, [
         el('span', { class: 'txv-drop-main', text: '↓ ' + t('txv_drop') }), el('small', { text: t(w ? 'txv_drop_sub' : 'txv_drop_ro') }), P.input]);
       if (!w) P.input.disabled = true;
-      P.input.addEventListener('change', function () { var fs = Array.prototype.slice.call(P.input.files || []); P.input.value = ''; take(fs); });
+      P.input.addEventListener('change', function () {
+        var fs = Array.prototype.slice.call(P.input.files || []); P.input.value = '';
+        if (!fs.length) { S.pendingAct = null; S.pendingKind = null; return; }
+        take(fs);
+      });
+      // the picker closed with no file: a pending checklist receipt is dropped (it must not latch onto a later drop)
+      P.input.addEventListener('cancel', function () { S.pendingAct = null; S.pendingKind = null; });
       P.zone.addEventListener('dragover', function (e) { if (!canWrite()) return; e.preventDefault(); P.zone.classList.add('is-dragover'); });
       P.zone.addEventListener('dragleave', function () { P.zone.classList.remove('is-dragover'); });
       P.zone.addEventListener('drop', function (e) {
@@ -449,10 +671,12 @@
     function take(files) {
       if (!files.length || !canWrite()) return;
       if (files.length > MAX_DROP) { U.toast(api, t('txv_drop_many', { n: MAX_DROP }), 'warning'); files = files.slice(0, MAX_DROP); }
-      var preset = S.pendingKind; S.pendingKind = null;
-      files.forEach(function (f) { fileRow(f, preset); });
+      var preset = S.pendingKind, act = S.pendingAct; S.pendingKind = null; S.pendingAct = null;
+      if (act && !(Date.now() - act.at < ACT_TTL)) act = null;   // an old receipt request is not attached
+      // a checklist receipt goes with the first file only
+      files.forEach(function (f, i) { fileRow(f, preset, i === 0 ? act : null); });
     }
-    function fileRow(file, preset) {
+    function fileRow(file, preset, act) {
       var state = el('span', { class: 'txv-dl-state' });
       var li = el('li', { class: 'txv-dl' }, [el('span', { class: 'txv-dl-name', text: file.name || '' }), state]);
       P.dropLog.insertBefore(li, P.dropLog.firstChild);
@@ -463,19 +687,26 @@
         [el('option', { value: '', text: t('txv_pick_kind') })].concat(KINDS.map(function (k) { return el('option', { value: k, text: kindLabel(k) }); })));
       if (guess) sel.value = guess;
       var ctl = {};
-      ctl.save = U.btn(t('txv_dl_save'), 'btn-primary', function () { saveFile(file, sel.value, li, set, sel, ctl); }, { 'data-act': 'txv-save' });
+      ctl.save = U.btn(t('txv_dl_save'), 'btn-primary', function () { saveFile(file, sel.value, li, set, sel, ctl, act); }, { 'data-act': 'txv-save' });
       ctl.drop = U.btn(t('txv_dl_drop'), 'btn-ghost', function () { if (li.parentNode) li.parentNode.removeChild(li); }, { 'data-act': 'txv-discard' });
       if (!guess) ctl.save.disabled = true;
       sel.addEventListener('change', function () { ctl.save.disabled = !sel.value; });
-      set(guess ? t(preset ? 'txv_dl_preset' : 'txv_dl_guess') : t('txv_dl_pick'), guess ? '' : 'warning');
+      var guessTxt = act && act.sets ? t('txv_act_dl_sets', { item: act.label, q: act.sets.q, v: act.sets.v })
+        : t(act ? 'txv_act_dl_for' : preset ? 'txv_dl_preset' : 'txv_dl_guess', act ? { item: act.label } : undefined);
+      set(guess ? guessTxt : t('txv_dl_pick'), guess ? '' : 'warning');
+      // another type chosen: the file is saved as a plain file, not as this item's receipt
+      if (act) sel.addEventListener('change', function () { if (sel.value && sel.value !== act.kind) set(t('txv_dl_preset'), ''); });
       li.appendChild(el('div', { class: 'txv-dl-acts' }, [sel, ctl.save, ctl.drop]));
     }
-    function saveFile(file, kind, li, set, sel, ctl) {
+    function saveFile(file, kind, li, set, sel, ctl, act) {
       if (!kind || !canWrite()) return;
       sel.disabled = ctl.save.disabled = ctl.drop.disabled = true;
       set(t('txv_dl_saving'), '');
       // the upload goes on even if the screen is left meanwhile (the file is never lost); only the row update needs the screen
-      U.call(api, 'uploadDocument', { file: file, transactionId: id, kind: kind, source: 'upload' }).then(function (r) {
+      var up = { file: file, transactionId: id, kind: kind, source: 'upload' };
+      if (act && kind !== act.kind) act = null;   // saved under another type: a plain file
+      if (act) up.sourceRef = 'act:' + act.action_id;
+      U.call(api, 'uploadDocument', up).then(function (r) {
         var code = r && r.error ? U.errCode(r.error) : null;
         if (!sc.alive()) return;
         if (r && r.error && !(r.data && r.data.id)) {
@@ -483,11 +714,26 @@
           set(code === 'DUPLICATE' || code === 'MRS_DUPLICATE' || code === '23505' ? t('txv_dl_dup') : U.errMsg(r.error, api), 'danger');
           return;
         }
-        if (r && r.error) { set(t('txv_dl_partial'), 'warning'); loadDocs(); return; }
+        if ((r && r.error) || !(r && r.data && r.data.id)) { set(t('txv_dl_partial'), 'warning'); loadDocs(); return; }
         var acts = li.querySelector('.txv-dl-acts'); if (acts && acts.parentNode) acts.parentNode.removeChild(acts);
         set(t('txv_dl_saved', { kind: kindLabel(kind) }), 'success');
         markStage(kind, file.name || '');
         loadDocs();
+        // a checklist receipt: attached to its answer; a plain file may prove an item (proof_kind): the checklist reloads
+        if (act) attach(act, r.data.id, li, set);
+        else if (S.acts) loadActs();
+      });
+    }
+    // attaches a saved receipt to its item's answer; a failed attach says so on the file row, with a retry
+    function attach(act, docId, li, set) {
+      var it = null;
+      (S.acts && S.acts.items || []).forEach(function (x) { if (x && x.action_id === act.action_id) it = x; });
+      var old = li.querySelector('[data-act="txv-act-reattach"]'); if (old && old.parentNode) old.parentNode.removeChild(old);
+      return answer(it || { action_id: act.action_id }, act.question, act.value, docId).then(function (done) {
+        if (!sc.alive()) return;
+        if (done) { set(t('txv_act_attached', { item: act.label }), 'success'); return; }
+        set(t('txv_act_not_attached', { item: act.label }), 'warning');
+        li.appendChild(U.btn(t('txv_retry'), 'btn-secondary', function () { attach(act, docId, li, set); }, { 'data-act': 'txv-act-reattach' }));
       });
     }
     function readerHref(kind) {
@@ -511,6 +757,8 @@
     allow: 'staff', titleKey: 'ops.txv_nav', icon: 'file', nav: false,
     render: function (root, api, param) { return render(root, api, param); },
     _pure: { stepsOf: stepsOf, currentStep: currentStep, stepOfStage: stepOfStage, sectionsFor: sectionsFor, sectionsForStages: sectionsForStages,
-      nextAction: nextAction, kindFromName: kindFromName, SECTIONS_OF: SECTIONS_OF, STAGE_OF_KIND: STAGE_OF_KIND, KINDS: KINDS }
+      nextAction: nextAction, kindFromName: kindFromName, SECTIONS_OF: SECTIONS_OF, STAGE_OF_KIND: STAGE_OF_KIND, KINDS: KINDS,
+      actTone: actTone, actSign: actSign, visibleQuestions: visibleQuestions, actsForView: actsForView, actStatus: actStatus, lastAnswer: lastAnswer,
+      actDocId: actDocId, receiptTarget: receiptTarget }
   };
 })();

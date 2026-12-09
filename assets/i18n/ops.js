@@ -204,7 +204,16 @@
       txv_dl_guess: 'النوع مقترح من اسم الملف — تأكد منه ثم احفظ', txv_dl_pick: 'اختر نوع المستند ثم احفظ', txv_dl_dup: 'هذا الملف محفوظ في المعاملة من قبل.',
       txv_dl_saved: 'حُفظ: {kind}',
       txv_close: 'أغلق المعاملة — تم التحصيل', txv_close_confirm: 'إغلاق المعاملة بعد تحصيل الفاتورة؟ إعادتها بعد الإغلاق للمدير فقط.', txv_close_ok: 'أغلق',
-      txv_closed: 'أُغلقت المعاملة.', txv_close_hint: 'الإغلاق يدوي بعد تحصيل الفاتورة.', txv_move_role: 'هذا الانتقال لصلاحية أخرى (المحاسبة أو الإدارة).'
+      txv_closed: 'أُغلقت المعاملة.', txv_close_hint: 'الإغلاق يدوي بعد تحصيل الفاتورة.', txv_move_role: 'هذا الانتقال لصلاحية أخرى (المحاسبة أو الإدارة).',
+      // phase 3: the stage's checklist «الإجراءات» (tx_actions / answer_tx_action, 20261216011100)
+      txv_act_title: 'الإجراءات', txv_act_readonly: 'الإجابة لمن يملك صلاحية العمليات في فرع المعاملة.',
+      txv_act_carry: 'لم تكتمل من مراحل سابقة', txv_act_this: 'إجراءات هذه المرحلة', txv_act_from: 'من مرحلة «{step}»',
+      txv_act_done: 'تم', txv_act_open: 'لم يكتمل', txv_act_late: 'متأخر — منذ {n} يوم', txv_act_todo: 'لم يحن وقته',
+      txv_act_archive: 'غير موثّق — أرشيف', txv_act_clear: 'اضغط مرة أخرى لإلغاء الإجابة',
+      txv_act_by: 'آخر إجابة: {who} · {date}', txv_act_by_doc: 'تم بالمستند المرفوع في المعاملة',
+      txv_act_receipt: 'ارفع الإيصال', txv_act_receipt_open: 'افتح المستند', txv_act_doc_missing: 'المستند غير موجود في ملفات المعاملة الآن.',
+      txv_act_error: 'تعذّر تحميل الإجراءات.', txv_act_dl_for: 'إيصال «{item}» — احفظ', txv_act_attached: 'حُفظ وأُرفق بإجراء «{item}»',
+      txv_act_dl_sets: 'إيصال «{item}» — عند الحفظ تُسجَّل الإجابة «{q}: {v}»', txv_act_not_attached: 'حُفظ الملف ولم يُرفق بإجراء «{item}» — أعد المحاولة'
     },
     en: {
       nav_group: 'Operations', nav_alerts: 'Alerts', nav_schedule: 'Daily schedule', nav_exceptions: 'Exceptions',
@@ -391,7 +400,16 @@
       txv_dl_guess: 'Type suggested from the file name — check it, then save', txv_dl_pick: 'Choose the document type, then save', txv_dl_dup: 'This file is already saved in the transaction.',
       txv_dl_saved: 'Saved: {kind}',
       txv_close: 'Close the transaction — collected', txv_close_confirm: 'Close the transaction after its invoice is collected? Only an admin can reopen it.', txv_close_ok: 'Close',
-      txv_closed: 'The transaction was closed.', txv_close_hint: 'Closing is by hand after the invoice is collected.', txv_move_role: 'This move belongs to another role (accounts or management).'
+      txv_closed: 'The transaction was closed.', txv_close_hint: 'Closing is by hand after the invoice is collected.', txv_move_role: 'This move belongs to another role (accounts or management).',
+      // phase 3: the stage's checklist (tx_actions / answer_tx_action, 20261216011100)
+      txv_act_title: 'Actions', txv_act_readonly: 'Answering is for ops staff of the transaction\'s branch.',
+      txv_act_carry: 'Not finished from earlier stages', txv_act_this: 'This stage\'s actions', txv_act_from: 'From the stage «{step}»',
+      txv_act_done: 'Done', txv_act_open: 'Not finished', txv_act_late: 'Late — {n} days', txv_act_todo: 'Not yet due',
+      txv_act_archive: 'Not documented — archive', txv_act_clear: 'Click again to clear the answer',
+      txv_act_by: 'Last answer: {who} · {date}', txv_act_by_doc: 'Done by the document uploaded to the transaction',
+      txv_act_receipt: 'Upload the receipt', txv_act_receipt_open: 'Open the document', txv_act_doc_missing: 'The document is not in the transaction files now.',
+      txv_act_error: 'The actions could not be loaded.', txv_act_dl_for: 'Receipt of «{item}» — save', txv_act_attached: 'Saved and attached to «{item}»',
+      txv_act_dl_sets: 'Receipt of «{item}» — saving records the answer «{q}: {v}»', txv_act_not_attached: 'Saved but not attached to «{item}» — retry'
     }
   };
   window.MarsaOpsDict = DICT;

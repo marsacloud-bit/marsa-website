@@ -155,7 +155,8 @@
   // allow: any of these roles in the active org · platform: is_platform_admin · client: client account
   // key: full i18n key of the label (G3 views: assets/i18n/ops.js, OPS_NAV below as fallback)
   // badge: live count kind ('alerts', see "Open-alerts badge"). The ops views' allow sets mirror
-  // MarsaOps.views[id].allow (alerts / schedule / exceptions / parties: staff · requirements: orgAdmin).
+  // MarsaOps.views[id].allow (alerts / schedule / exceptions / parties: staff · requirements / stage_actions: orgAdmin;
+  // stage_actions is listed by admin.js NAV_GROUPS only, not here).
   var NAV = [
     { id: 'work', label: 'grp_work', items: [
       { id: 'dashboard', href: 'admin.html#dashboard', icon: 'home', allow: R.staff },

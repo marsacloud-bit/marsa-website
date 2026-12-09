@@ -182,12 +182,15 @@ async function secFile() {
     const blocks = s.split('-- from ').slice(1);
     return (blocks.length === 10 && blocks.every(b => /^20\d{12}_\w+\.sql \(latest\)/.test(b) && /CS/.test(b))) || blocks.map(b => b.slice(0, 60));
   });
-  await check('this file is the latest migration', () => migFiles().slice(-1)[0] === MIG || migFiles().slice(-1)[0]);
+  const LATER_PHASES = ['20261216011100_tx_stage_actions.sql'];
+  await check('this file is the latest migration (later phases excepted)', () => J(migFiles().filter(f => f > MIG)) === J(LATER_PHASES) || 'later ' + J(migFiles().filter(f => f > MIG)));
   const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
-  await check('all_migrations.sql: appended verbatim as the last section; the paste note names it', () => {
+  await check('all_migrations.sql: appended verbatim (up to the next section); the paste note names it', () => {
     const h = '-- ===== migrations/' + MIG + ' =====\n', i = all.indexOf(h);
     const order = (all.match(/^-- ===== migrations\/(\S+) =====$/gm) || []).map(l => l.split('/')[1].split(' ')[0]);
-    return (i > 0 && all.slice(i + h.length).trim() === s.trim() && J(order) === J(migFiles()) && all.slice(0, 40000).includes('Then supabase/migrations/' + MIG)) || 'all';
+    const nx = all.indexOf('\n-- ===== migrations/', i + h.length);
+    const body = nx < 0 ? all.slice(i + h.length) : all.slice(i + h.length, nx);
+    return (i > 0 && body.trim() === s.trim() && J(order) === J(migFiles()) && all.slice(0, 40000).includes('Then supabase/migrations/' + MIG)) || 'all';
   });
 }
 

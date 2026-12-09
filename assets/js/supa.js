@@ -2121,6 +2121,50 @@
   //   docs_missing:[kind]}|null, pending_containers:[container_no], follow_up_required}
   function txLifecycle(id) { return rpc('tx_lifecycle', { p_tx: id }); }
 
+  /* per-stage checklists «إجراءات» (20261216011100) */
+  // the checklist of one transaction (staff of its branch) → {transaction_id, is_archive, cancelled, can_answer, today,
+  //   steps:[{code, label_ar, label_en, sort, state, reached_at}], items:[{action_id, code, step_code, step_state, label_ar,
+  //   label_en, sort, note, red_after_days, allows_receipt, receipt_kind, proof_kind, status:'done'|'todo'|'open'|'late'|'archive',
+  //   done_by:'answers'|'stop'|'document'|null, days_open, proof_document_id, questions:[{key, label_ar, label_en, kind,
+  //   options:[{value, label_ar, label_en}], done, stop, after, show_if, pay_link, visible, answer:{value, label_ar, label_en, by,
+  //   by_name, at, document_id, note, source}|null}]}]}
+  function txActions(txId) { return rpc('tx_actions', { p_tx: txId }); }
+  // one answer: o = { transactionId, actionId, question, value (null/'' = clear), documentId?, note? }; opts.idemKey optional
+  // → the txActions shape + item (the answered item, null when no longer shown) + cleared (answers removed with it)
+  function answerTxAction(o, opts) {
+    o = o || {}; opts = opts || {};
+    if (!o.transactionId || !o.actionId || !o.question) return Promise.resolve(fail('MRS_REQUIRED', !o.transactionId ? 'transaction' : !o.actionId ? 'action' : 'question'));
+    return idemRpc('answer_tx_action', opts.idemKey, function (k) {
+      return { p_tx: o.transactionId, p_action: o.actionId, p_question: o.question,
+        p_value: o.value == null || o.value === '' ? null : String(o.value), p_document_id: o.documentId || null,
+        p_note: o.note == null || o.note === '' ? null : String(o.note), p_idem_key: k };
+    });
+  }
+  // the checklist item settings of the org (staff read; the org admin edits through saveStageAction). Kept for a minute per
+  // org unless fresh. f = { orgId?, fresh? } → rows ordered by step, sort, code (inactive rows included)
+  var ACT_COLS = 'id,org_id,code,step_code,operation,mode,transaction_type,cargo_unit_type,label_ar,label_en,sort_order,questions,' +
+    'depends_on,red_after_days,allows_receipt,receipt_kind,proof_kind,hidden,is_active,note,created_at,updated_at';
+  var stageActCache = {};
+  function listStageActions(f) {
+    f = f || {};
+    if (!configured) return demoOnly();
+    return inActiveOrg(f.orgId, function (oid) {
+      var hit = stageActCache[oid];
+      if (hit && !f.fresh && Date.now() - hit.at < 60000) return hit.p;
+      var p = online(function (c) {
+        return c.from('tx_stage_actions').select(ACT_COLS).eq('org_id', oid)
+          .order('step_code').order('sort_order').order('code');
+      }).then(function (r) { if (!r || r.error) delete stageActCache[oid]; return r; });
+      stageActCache[oid] = { at: Date.now(), p: p };
+      return p;
+    });
+  }
+  // insert (no id) or update (id) of an item (org admin; RLS). code is fixed once saved; no delete (is_active = false)
+  function saveStageAction(p) {
+    stageActCache = {};
+    return saveRow('tx_stage_actions', ACT_COLS, p, function () { return orgId(); });
+  }
+
   /* ------------------------------------------------------------------
      One stage list everywhere (owner review 2026-11-26). The 11 internal stages (operational_status) are the engine;
      a user sees the OWNER step that holds the internal stage, from the transaction's stage set (tx_stage_sets /
@@ -5235,6 +5279,8 @@
     issueTrackingToken: issueTrackingToken, listEvents: listEvents, addNote: addNote,
     // legacy step 2 (20261118000100)
     cancelTransaction: cancelTransaction, checkTxDuplicates: checkTxDuplicates, txLifecycle: txLifecycle, saveMovement: saveMovement,
+    // per-stage checklists «إجراءات» (20261216011100)
+    txActions: txActions, answerTxAction: answerTxAction, listStageActions: listStageActions, saveStageAction: saveStageAction,
     // one stage list everywhere (20261216007100): the owner steps (pure helpers), the org's stage sets, the steps per transaction
     stages: STAGES, listStageSets: listStageSets, txStageSteps: txStageSteps,
     listMovements: listMovements, driverDirectory: driverDirectory, portOperators: portOperators, listCustomsPorts: listCustomsPorts,
