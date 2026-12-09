@@ -179,7 +179,7 @@
       drv2_err_class: 'اختر التصنيف.', drv2_err_party: 'اختر الجهة التي يتبعها السائق.',
       // the three-pane transaction screen (ops/tx-view.js, owner design 2026-12-01, phase 1)
       txv_nav: 'المعاملة — الشاشة الجديدة', txv_title: 'معاملة', txv_bad_id: 'رابط المعاملة غير صحيح.', txv_not_found: 'المعاملة غير موجودة أو لا تملك صلاحية عرضها.',
-      txv_old_page: 'الشاشة القديمة', txv_cancelled: 'ملغاة', txv_draft_pending: 'بانتظار الاعتماد', txv_steps_aria: 'مراحل المعاملة',
+      txv_old_page: 'الشاشة القديمة', txv_cancelled: 'ملغاة', txv_draft_pending: 'بانتظار الاعتماد', txv_from_archive: 'من الأرشيف', txv_steps_aria: 'مراحل المعاملة',
       txv_now: 'الآن', txv_skipped: 'لا تنطبق', txv_no_steps: 'تعذّر تحميل مراحل المعاملة.', txv_steps_note: 'المراحل من الإعدادات بحسب نوع المعاملة.',
       txv_since: 'دخلت هذه المرحلة {date}', txv_now_here: 'المعاملة في هذه المرحلة الآن', txv_done_at: 'تمت {date}', txv_done: 'تمت',
       txv_skipped_long: 'هذه المرحلة لا تنطبق على هذه المعاملة.', txv_waiting: 'لم يحن وقت هذه المرحلة بعد.',
@@ -375,7 +375,7 @@
       drv2_err_class: 'Choose the classification.', drv2_err_party: 'Choose the party the driver belongs to.',
       // the three-pane transaction screen (ops/tx-view.js, owner design 2026-12-01, phase 1)
       txv_nav: 'Transaction — new screen', txv_title: 'Transaction', txv_bad_id: 'The transaction link is not valid.', txv_not_found: 'The transaction does not exist or you may not view it.',
-      txv_old_page: 'Old screen', txv_cancelled: 'Cancelled', txv_draft_pending: 'Awaiting approval', txv_steps_aria: 'Transaction stages',
+      txv_old_page: 'Old screen', txv_cancelled: 'Cancelled', txv_draft_pending: 'Awaiting approval', txv_from_archive: 'From the archive', txv_steps_aria: 'Transaction stages',
       txv_now: 'Now', txv_skipped: 'Not applicable', txv_no_steps: 'The transaction stages could not be loaded.', txv_steps_note: 'The stages come from the settings by transaction type.',
       txv_since: 'Entered this stage {date}', txv_now_here: 'The transaction is in this stage now', txv_done_at: 'Done {date}', txv_done: 'Done',
       txv_skipped_long: 'This stage does not apply to this transaction.', txv_waiting: 'This stage has not started yet.',

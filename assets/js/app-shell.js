@@ -166,7 +166,9 @@
       { id: 'messages', href: 'admin.html#messages', icon: 'mail', allow: R.contact },
       { id: 'bulk', href: 'bulk-upload.html', icon: 'upload', allow: R.opsWriter },     // bulk-upload.js: ops writer
       { id: 'ocr', href: 'ocr.html', icon: 'scan', allow: R.staff },                     // ocr.js: isStaff
-      { id: 'imports', href: 'admin.html#imports', icon: 'history', allow: R.opsWriter }
+      { id: 'imports', href: 'admin.html#imports', icon: 'history', allow: R.opsWriter },
+      // owner phase 7 (20261220000100): «إدخال المعاملات المنتهية» — the finished transactions from their folders (assets/js/arc/arc-entry.js)
+      { id: 'archive_entry', key: 'arc.nav_title', href: 'admin.html#archive_entry', icon: 'upload', allow: R.opsWriter }
     ] },
     { id: 'ops', key: 'ops.nav_group', items: [
       { id: 'alerts', key: 'ops.nav_alerts', href: 'admin.html#alerts', icon: 'bell', allow: R.staff, badge: 'alerts' },
@@ -252,6 +254,7 @@
       'rpt.cmdk_advanced': 'بحث متقدم عن «{q}»…',
       'lrpt.nav_register': 'كشف المعاملات', 'tts.nav_title': 'كشف حركة النقل', 'lrpt.nav_fasah_recon': 'المطابقة الشهرية مع فسح', 'lrpt.nav_rules': 'قواعد المتابعة', 'lrpt.nav_changes': 'سجل العمليات',
       'limp.nav_legacy_import': 'استيراد النظام القديم',
+      'arc.nav_title': 'إدخال المعاملات المنتهية',
       'msg.nav_group': 'المراسلات', 'msg.nav_inbox': 'صندوق المراسلات', 'msg.nav_contacts': 'جهات الاتصال',
       'msg.nav_templates': 'القوالب والتعليمات', 'msg.nav_channels': 'القنوات', 'msg.nav_inbox_badge': 'محادثات غير مسندة أو تحتاج مراجعة ربط: {n}',
       'app.grp_support': 'المساعدة', 'app.nav_help': 'دليل الاستخدام' },
@@ -265,6 +268,7 @@
       'rpt.cmdk_advanced': 'Advanced search for "{q}"…',
       'lrpt.nav_register': 'Transactions statement', 'tts.nav_title': 'Transport statement', 'lrpt.nav_fasah_recon': 'Monthly Fasah reconciliation', 'lrpt.nav_rules': 'Follow-up rules', 'lrpt.nav_changes': 'Operations log',
       'limp.nav_legacy_import': 'Legacy import',
+      'arc.nav_title': 'Finished transactions entry',
       'msg.nav_group': 'Communications', 'msg.nav_inbox': 'Inbox', 'msg.nav_contacts': 'Contacts',
       'msg.nav_templates': 'Templates & instructions', 'msg.nav_channels': 'Channels', 'msg.nav_inbox_badge': 'Unassigned or link-review conversations: {n}',
       'app.grp_support': 'Help', 'app.nav_help': 'User guide' }

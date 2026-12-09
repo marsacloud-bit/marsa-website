@@ -71,7 +71,7 @@ check('plat-chrome.js: tx_fees in the finance group after custody', () => /'paym
 check('sw.js: VERSION 2026-12-07.13 or newer, comment starts with "owner: ", earlier notes kept; fee.css / fee-statement.js / i18n/fee.js / ops/fee-reader.js / i18n/feer.js precached', () => {
   const m = SW.match(/var VERSION = '([^']+)';\s+\/\/ (.{7})/) || [];
   return ((m[1] || '').localeCompare('2026-12-07.13', undefined, { numeric: true }) >= 0 && m[2] === 'owner: ' && /owner: new transaction flow, phase 5/.test(SW)
-    && /ops\/fee-reader\.js new/.test(SW.slice(0, 4000))
+    && /ops\/fee-reader\.js new/.test(SW.slice(0, 6000))   // later notes are prepended: the window grows with them
     && SW.indexOf('owner: new transaction flow, phase 4 — the read-only search in the accounting program') !== -1
     && ["'assets/css/pages/fee.css'", "'assets/js/fin/fee-statement.js'", "'assets/i18n/fee.js'", "'assets/js/ops/fee-reader.js'", "'assets/i18n/feer.js'"]
       .every(x => SW.indexOf(x) !== -1)) || J(m.slice(1));

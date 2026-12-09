@@ -73,9 +73,9 @@ check('app-shell.js: reports item #transport_sheet for staff + fallback labels a
   (/\{ id: 'transport_sheet', key: 'tts\.nav_title', href: 'admin\.html#transport_sheet', icon: 'truck', allow: R\.staff \}/.test(SRC.shell)
     && (SRC.shell.match(/'tts\.nav_title':/g) || []).length === 2) || 'shell');
 check('plat-chrome.js: transport_sheet in the reports group after reports', () => /'reports', 'transport_sheet', 'fasah_recon', 'changes'/.test(SRC.chrome) || 'chrome');
-check('sw.js: VERSION 2026-12-07.14, comment starts with "owner: ", the phase 5 note kept; tts.css / transport-sheet.js / i18n/tts.js precached', () => {
+check('sw.js: VERSION 2026-12-07.14 or newer, comment starts with "owner: ", the phase 5 note kept; tts.css / transport-sheet.js / i18n/tts.js precached', () => {
   const m = SW.match(/var VERSION = '([^']+)';\s+\/\/ (.{7})/) || [];
-  return (m[1] === '2026-12-07.14' && m[2] === 'owner: ' && /owner: new transaction flow, phase 6 — the transport statement/.test(SW)
+  return ((m[1] || '').localeCompare('2026-12-07.14', undefined, { numeric: true }) >= 0 && m[2] === 'owner: ' && /owner: new transaction flow, phase 6 — the transport statement/.test(SW)
     && SW.indexOf('owner: new transaction flow, phase 5 — the transactions\' fee invoices') !== -1
     && ["'assets/css/pages/tts.css'", "'assets/js/rpt/transport-sheet.js'", "'assets/i18n/tts.js'"].every(x => SW.indexOf(x) !== -1)) || J(m.slice(1));
 });

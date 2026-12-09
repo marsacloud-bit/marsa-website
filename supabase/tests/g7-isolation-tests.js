@@ -715,7 +715,15 @@ const NOT_EXERCISED = ['accept_invitation', 'ack_alert', 'import_commit', 'porta
   'get_tx_fee_invoice', 'hide_tx_fee_invoice', 'record_fee_invoice_payment', 'record_fee_invoice_payment[min]', 'save_tx_fee_invoice[min]',
   // tx transport (20261219000100): transport_sheet_pick takes an appointment id (the builder sends a transaction id → MRS_NOT_FOUND
   // appointment); isolation (other branch / org / roles / client / anon) is asserted by tx-transport-sql-tests.js
-  'transport_sheet_pick'];
+  'transport_sheet_pick',
+  // tx archive entry (20261220000100): they take an archive batch / group / file id (the builder sends a transaction id →
+  // MRS_NOT_FOUND archive_*); isolation (other branch / org / roles / client / anon) is asserted by tx-archive-intake-sql-tests.js
+  // and rls-tests.js
+  'archive_approve[min]', 'archive_approve_eir[min]', 'archive_choose[min]', 'archive_claim', 'archive_claim[min]', 'archive_close',
+  'archive_file_result', 'archive_file_result[min]', 'archive_get_group', 'archive_hide_file', 'archive_list_groups', 'archive_list_groups[min]',
+  'archive_mark_stored', 'archive_move_file', 'archive_move_file[min]', 'archive_pause', 'archive_progress', 'archive_register_files',
+  'archive_register_files[min]', 'archive_regroup', 'archive_resolve_duplicate[min]', 'archive_resume', 'archive_retry_file',
+  'archive_set_client[min]', 'archive_set_kind', 'archive_skip_group'];
 async function positiveControl() {
   section('8. positive control: the §1 argument builder with B\'s own staff');
   const fns = (await listRpcs()).filter(f => !PUBLIC_BY_DESIGN[f.proname] && !/^platform_/.test(f.proname));

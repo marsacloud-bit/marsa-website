@@ -211,7 +211,8 @@
       imports_sub: 'دفعات ملفات Excel / CSV. كل صف له معرّف مصدر فريد (بصمة الملف + الورقة + رقم الصف) فلا يُستورد مرتين.',
       imports_new: 'رفع ملف جديد', client_new: 'عميل جديد',
       // status words used inside detail views
-      late: 'متأخرة', voided: 'ملغى', backward: 'تصحيح للخلف', client_visible: 'يظهر للعميل',
+      late: 'متأخرة', voided: 'ملغى', backward: 'تصحيح للخلف', client_visible: 'يظهر للعميل', ev_archive: 'أرشيف',
+      ai_boost: 'رفع مؤقت من المنصة', ai_boost_val: '+{daily} قراءة في اليوم و+{budget} حتى {until}',
       // confirmations
       confirm_show_client_title: 'إظهار المستند للعميل', confirm_show_client_ok: 'إظهار للعميل',
       confirm_show_client: 'سيظهر المستند «{name}» للعميل في بوابته. هل تريد المتابعة؟',
@@ -536,7 +537,8 @@
       messages_sub: 'Messages from the contact form. Personal data: read it only to reply.',
       imports_sub: 'Excel / CSV batches. Every row has a unique source id (file fingerprint + sheet + row), so nothing is imported twice.',
       imports_new: 'Upload a new file', client_new: 'New client',
-      late: 'Overdue', voided: 'Voided', backward: 'Backward correction', client_visible: 'Visible to client',
+      late: 'Overdue', voided: 'Voided', backward: 'Backward correction', client_visible: 'Visible to client', ev_archive: 'Archive',
+      ai_boost: 'Temporary raise from the platform', ai_boost_val: '+{daily} readings a day and +{budget} until {until}',
       confirm_show_client_title: 'Show the document to the client', confirm_show_client_ok: 'Show to client',
       confirm_show_client: 'The document “{name}” will appear in the client\'s portal. Continue?',
       confirm_cancel_batch_title: 'Cancel batch', confirm_cancel_batch_ok: 'Cancel batch',

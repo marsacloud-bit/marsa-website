@@ -8,6 +8,8 @@
 --   · clients of the org whose name starts with «تجريبي — » (the roots), and every transaction of those clients;
 --   · parties «تجريبي — …», drivers «تجريبي — …», trucks TST…, B/Ls TESTBL…;
 --   · payment-register entries that have an allocation on a test transaction;
+--   · trial archive batches («إدخال المعاملات المنتهية», is_trial) with their files and groups, and the readings only
+--     those files use (not linked to a document or a transaction) — the archive tables exist from 20261220000100;
 --   · and every row hanging off any of these through a foreign key (containers, declarations, events, appointments,
 --     trips, return plans, cost accruals, payments / allocations / supplier invoices + payments booked by them, custody
 --     entries, documents rows, drafts, alerts, …) — found by walking the foreign keys, so rows added later while testing
@@ -63,7 +65,8 @@ DECLARE
   v_tables text[] := '{}'; v_trg jsonb := '[]'::jsonb; v_protected text[] := '{}';
   v_allow boolean := coalesce(current_setting('marsa.cleanup_allow_external', true), '') = 'yes';
   v_files text; v_breaks jsonb := '[]'::jsonb;   -- [{t, set, p}]: FK columns nulled first to break a cycle
-  c_owner_roots constant text[] := ARRAY['public.clients','public.transactions','public.client_disbursements'];
+  c_owner_roots constant text[] := ARRAY['public.clients','public.transactions','public.client_disbursements',
+                                         'public.archive_batches','public.document_extractions'];
   v_ok int[] := '{}';                             -- directory-rooted nodes whose rows are all test data
 BEGIN
   SELECT o.id INTO v_org FROM public.organizations o WHERE o.slug = 'marsa';
@@ -79,6 +82,22 @@ BEGIN
   INSERT INTO _test_cleanup_root SELECT 'bills_of_lading', b.id FROM public.bills_of_lading b WHERE b.org_id = v_org AND b.bl_number LIKE 'TESTBL%';
   INSERT INTO _test_cleanup_root SELECT DISTINCT 'client_disbursements', a.disbursement_id FROM public.disbursement_allocations a
    WHERE a.org_id = v_org AND a.transaction_id IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'transactions');
+  -- trial archive batches (skipped before 20261220000100): the batch is the root (its files / groups hang off it); the
+  -- readings used only by its files and never linked to a document / transaction go too; a client chosen on a trial
+  -- group that is not a test client is only a pointer on a row deleted here: cleared so R2 does not stop on it
+  IF to_regclass('public.archive_batches') IS NOT NULL THEN
+    INSERT INTO _test_cleanup_root SELECT 'archive_batches', b.id FROM public.archive_batches b WHERE b.org_id = v_org AND b.is_trial;
+    INSERT INTO _test_cleanup_root SELECT DISTINCT 'document_extractions', e.id
+      FROM public.document_extractions e JOIN public.archive_files af ON af.extraction_id = e.id AND af.org_id = e.org_id
+     WHERE e.org_id = v_org AND e.document_id IS NULL AND e.transaction_id IS NULL
+       AND af.batch_id IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'archive_batches')
+       AND NOT EXISTS (SELECT 1 FROM public.archive_files ao WHERE ao.extraction_id = e.id
+                          AND ao.batch_id NOT IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'archive_batches'));
+    UPDATE public.archive_groups ag SET client_id = NULL
+     WHERE ag.org_id = v_org AND ag.client_id IS NOT NULL AND ag.transaction_id IS NULL
+       AND ag.batch_id IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'archive_batches')
+       AND ag.client_id NOT IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'clients');
+  END IF;
 
   -- R1: a marked transaction of a client that is not a test client
   SELECT string_agg(t.ref, ', ') INTO v_msg FROM public.transactions t
@@ -216,6 +235,11 @@ BEGIN
   SELECT string_agg(d.storage_bucket || '/' || d.storage_path, E'\n') INTO v_files FROM public.documents d
    WHERE d.transaction_id IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'transactions');
   IF v_files IS NOT NULL THEN RAISE NOTICE 'TEST CLEANUP: delete these files in Storage yourself:%', E'\n' || v_files; END IF;
+  IF to_regclass('public.archive_files') IS NOT NULL THEN
+    SELECT string_agg('documents/' || af.storage_path, E'\n') INTO v_files FROM public.archive_files af
+     WHERE af.batch_id IN (SELECT id FROM _test_cleanup_root WHERE tbl = 'archive_batches') AND af.dup_of IS NULL AND af.document_id IS NULL;
+    IF v_files IS NOT NULL THEN RAISE NOTICE 'TEST CLEANUP: delete these trial archive files in Storage yourself:%', E'\n' || v_files; END IF;
+  END IF;
 
   -- the usage counter: minus the test transactions, per month they were counted in
   UPDATE public.org_usage_counters u SET value = greatest(u.value - x.n, 0), updated_at = now()

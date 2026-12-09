@@ -1102,7 +1102,7 @@
   // Each link carries data-nav-id so MarsaShell.setActive / setBadge('alerts') find it.
   var NAV_EXTERNAL = ['bulk', 'ocr', 'platform', 'help'];  // G7: help = the user guide (help.html), the "link from admin"
   // daily work → G3 operations → G6a reports & search → G6b messaging → G4 operating finance → G5 billing → management (unknown module views go last, stable)
-  var NAV_ORDER = ['dashboard', 'requests', 'transactions', 'register', 'clients', 'messages', 'imports', 'alerts', 'schedule', 'exceptions', 'parties', 'drivers',
+  var NAV_ORDER = ['dashboard', 'requests', 'transactions', 'register', 'clients', 'messages', 'imports', 'archive_entry', 'alerts', 'schedule', 'exceptions', 'parties', 'drivers',
     'search', 'reports', 'transport_sheet', 'fasah_recon',
     'inbox', 'contacts', 'templates', 'channels',
     'costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra',
@@ -1115,7 +1115,7 @@
   // 'transactions' only shows when the register module is missing (the owner merged the old list into the register;
   // #transactions still works and opens the register, see route()).
   var NAV_GROUPS = [
-    { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'clients', 'messages', 'imports'] },
+    { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'clients', 'messages', 'imports', 'archive_entry'] },
     { id: 'ops', items: ['alerts', 'schedule', 'exceptions', 'parties', 'drivers'] },
     { id: 'reports', items: ['search', 'reports', 'transport_sheet', 'fasah_recon'] },
     { id: 'msg', items: ['inbox', 'contacts', 'templates', 'channels'] },
@@ -1709,6 +1709,8 @@
     else if (e.event_type === 'finance' && p.op) s += ': ' + lbl('fin_event_op', p.op);
     else if (e.event_type === 'billing' && p.op) s += ': ' + lbl('bill_event_op', p.op);
     else if (e.event_type === 'message' && p.op) s += ': ' + lbl('msg_event_op', p.op);
+    // an event written by the archive entry (back-dated): tagged «أرشيف»
+    if (p.source === 'archive') s += ' · ' + t('ev_archive');
     return s;
   }
   // G3 KPI counts: alerts by severity (status open / acknowledged) and today's appointments (not cancelled /
@@ -2984,6 +2986,8 @@
       } else if (e.event_type === 'tracking_token') {
         title += p.reissued ? ' (إعادة إصدار؛ الرمز السابق لم يعد صالحًا)' : '';
       }
+      // an event written by the archive entry (back-dated to the document dates): tagged «أرشيف»
+      if (p.source === 'archive') detail += pillHtml('neutral', t('ev_archive')) + ' ';
       if (e.note) detail += '<span class="adm-pre">' + esc(e.note) + '</span>';
       return '<li class="' + (i === 0 ? 'is-current' : 'is-done') + '"><span class="tl-dot" aria-hidden="true"></span><span class="tl-title">' + title + '</span>' +
         (detail ? '<span class="adm-tl-note">' + detail + '</span>' : '') +
@@ -4201,11 +4205,27 @@
     try { return n.toLocaleString(isEn() ? 'en-GB' : 'ar-SA-u-nu-latn', { maximumFractionDigits: digits == null ? 0 : digits, minimumFractionDigits: digits || 0 }); }
     catch (e) { return String(digits ? n.toFixed(digits) : n); }
   }
+  // a day (YYYY-MM-DD) as Gregorian + Hijri (Umm al-Qura, digits 0-9): '2026-12-16 / 1448/06/26 هـ'; Gregorian only without Intl
+  function dualDay(iso) {
+    var s = String(iso || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    try {
+      var p = {};
+      new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' })
+        .formatToParts(new Date(s + 'T12:00:00Z')).forEach(function (x) { p[x.type] = x.value; });
+      return p.year && p.month && p.day ? s + ' / ' + String(p.year).replace(/\D/g, '') + '/' + p.month + '/' + p.day + ' ' + (isEn() ? 'AH' : 'هـ') : s;
+    } catch (e) { return s; }
+  }
   function aiSettingsCard() {
     if (!api || typeof api.aiGetSettings !== 'function') return Promise.resolve(null);
-    return call('aiGetSettings', S.orgId).then(function (r) {
+    // ai_access (20261220000100) carries a temporary quota raise set from the platform panel (read-only here); a failed or
+    // older answer simply shows no raise
+    var acc = typeof api.aiAccess === 'function' ? call('aiAccess', S.orgId) : Promise.resolve(null);
+    return Promise.all([call('aiGetSettings', S.orgId), acc]).then(function (rr) {
+      var r = rr[0], ac = rr[1] && !rr[1].error ? rr[1].data : null;
       if (r.error) return dCard(t('ai_title'), [dAlert('danger', apiErr(r.error))]);
       var a = r.data || {}, u = a.usage || {}, m = u.month || {};
+      var boost = ac && ac.boost && typeof ac.boost === 'object' && ac.boost.until ? ac.boost : null;
       // the providers order (20261208000100): codes of app.ai_providers, labels from i18n (ai_prov_<code>)
       var provs = Array.isArray(a.providers) ? a.providers.map(function (x) { return x && x.provider; }).filter(Boolean) : null;
       var order = Array.isArray(a.provider_order) ? a.provider_order.slice() : ['anthropic'];
@@ -4217,7 +4237,10 @@
         [t('ai_consent_at'), a.consent_ack_at ? fmtWhen(a.consent_ack_at, true) : T.common.none]
       ]);
       var usage = dKv([
-        [t('ai_today'), t('ai_of', { a: aiNum(u.today_requests), b: aiNum(a.daily_request_cap) })],
+        [t('ai_today'), t('ai_of', { a: aiNum(u.today_requests), b: aiNum(boost && ac.daily_cap_effective != null ? ac.daily_cap_effective : a.daily_request_cap) })]
+      ].concat(boost ? [
+        [t('ai_boost'), dBadge('info', t('ai_boost_val', { daily: aiNum(boost.daily || 0), budget: '$' + aiNum(boost.budget_usd || 0, 2), until: dualDay(boost.until) }))]
+      ] : []).concat([
         [t('ai_month') + ' — ' + t('ai_requests'), aiNum(m.requests)],
         [t('ai_ok') + ' / ' + t('ai_refused') + ' / ' + t('ai_errors'), aiNum(m.ok) + ' / ' + aiNum(m.refused) + ' / ' + aiNum(m.error)],
         [t('ai_tokens'), aiNum(m.input_tokens) + ' / ' + aiNum(m.output_tokens)],
@@ -4226,7 +4249,7 @@
         [t('ai_by_provider'), Object.keys(m.by_provider || {}).length
           ? Object.keys(m.by_provider).map(function (c) { return provName(c) + ': ' + aiNum(m.by_provider[c]); }).join(' · ') : T.common.none],
         [t('ai_fell_back'), aiNum(m.fell_back || 0)]
-      ] : []));
+      ] : [])));
       // three choices: provider 1 (required), 2 and 3 (optional)
       var orderFields = provs ? [0, 1, 2].map(function (i) {
         return dField({ name: 'ai_order_' + i, label: t('ai_order_n', { n: i + 1 }), type: 'select', value: order[i] || '',

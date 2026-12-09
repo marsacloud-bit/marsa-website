@@ -29,7 +29,7 @@
   // the owner's order (2026-11-23); ids of app-shell.js NAV
   var GROUPS = [
     { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'clients', 'ocr', 'alerts', 'schedule'] },
-    { id: 'ops', items: ['exceptions', 'parties', 'drivers', 'bulk', 'imports'] },
+    { id: 'ops', items: ['exceptions', 'parties', 'drivers', 'bulk', 'imports', 'archive_entry'] },
     { id: 'msg', items: ['inbox', 'messages', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'reports', items: ['reports', 'transport_sheet', 'fasah_recon', 'changes'] },

@@ -130,6 +130,14 @@
       const r = await userDb.from('document_extractions').select(DEDUPE_COLS).eq('org_id', v.org_id).eq('source_sha256', sha)
         .is('voided_at', null).order('created_at', { ascending: false }).limit(20);
       if (!r || r.error || !Array.isArray(r.data)) return null;
+      // 20261220000100: an archive request is answered by any live full v3 AI reading of the same bytes whose kind is a
+      // read kind (an unlinked one first); never by a quick one, never by an OCR / v2 reading
+      if (X.ARCHIVE_TYPE && v.doc_type === X.ARCHIVE_TYPE) {
+        const ok = r.data.filter(x => x && x.id && x.ai_usage_id && x.ai_detail && x.ai_detail.prompt_version === X.PROMPT_VERSION_V3
+          && !(X.isQuickDetail && X.isQuickDetail(x.ai_detail)) && (X.ARCHIVE_READ_DOC_KINDS || []).indexOf(x.doc_type) !== -1
+          && (!v.archive_kind || x.doc_type === v.archive_kind));
+        return ok.find(x => !x.transaction_id) || ok[0] || null;
+      }
       // 20261121000100: an appointment card / EIR read is only answered with a stored reading of the same kind
       const kind = X.isOps && X.isOps(v.doc_type) ? X.KIND_OF[v.doc_type] : null;
       // quick reading (2026-11-14): a quick request may be answered by any reading (a full one is a superset); a full
@@ -316,6 +324,8 @@
     }
     /* -------------------------------------------------------------- v3: same file already read → reuse, no charge */
     const v3 = v.prompt_version === X.PROMPT_VERSION_V3;
+    // 20261220000100: the archive request (two model steps, one reservation)
+    const archive = v3 && !!X.ARCHIVE_TYPE && v.doc_type === X.ARCHIVE_TYPE;
     let sha = null;
     if (v3) {
       try { sha = await sha256Hex(v.data_b64); } catch (e) { return fail('bad_request', 400, origin); }
@@ -326,7 +336,9 @@
       if (prior) {
         v.data_b64 = '';
         log('ai-extract: reading reused (no charge)');
-        return json(reusedBody(prior, X), 200, origin);
+        const rb = reusedBody(prior, X);
+        if (archive) rb.archive = X.archiveFromRow(prior);
+        return json(rb, 200, origin);
       }
     }
     // the providers to try, in the organisation's order, that this server holds a key for (owner, 21 Nov 2026)
@@ -346,7 +358,8 @@
 
     /* -------------------------------------------------------------- reserve */
     // the hold covers one full reading per provider that may be tried (capped as ai_reserve's p_est_usd)
-    const hold1 = X.estimateHoldUsd(v.media_type, v.bytes, v.pages, X.maxTokensFor(v.doc_type, v.prompt_version, v.reading_mode));
+    const hold1 = archive ? X.archiveHoldUsd(v.media_type, v.bytes, v.pages)
+      : X.estimateHoldUsd(v.media_type, v.bytes, v.pages, X.maxTokensFor(v.doc_type, v.prompt_version, v.reading_mode));
     const svc = d.serviceClient();
     const res = await svc.rpc('ai_reserve', { p_org: v.org_id, p_user: user.id, p_purpose: 'doc_extract',
       p_est_usd: Math.round(Math.min(50, hold1 * chain.length) * 10000) / 10000 });
@@ -385,7 +398,10 @@
     const attempts = [];                                // ai_settle p_attempts
     let anyUnknown = false, lastStatus = 'error', lastModel = X.MODEL;
     let params = null;
-    try { params = X.buildRequest(v); } catch (e) { params = null; }
+    try { params = archive ? X.buildRequestArchiveClassify(v) : X.buildRequest(v); } catch (e) { params = null; }
+    // the archive request builds step 2 from the same file once step 1 has answered
+    let readParams = null, readType = null, cls = null, corrections = [], step2Failed = null;
+    const vRead = archive ? Object.assign({}, v) : null;
     v.data_b64 = '';
     // the HTTP status, the API error type (a fixed enum) and the API's own short reason (printable ASCII only, any
     // key-like token removed, ≤ 240 chars — the API's validation text, never document content) say why a call failed
@@ -404,7 +420,7 @@
       return c;
     };
     // one Claude attempt (streamed SDK call, the 400 retry without the fallback beta) → {msg} | {fail: {code, status, settle}}
-    async function readClaude(ms) {
+    async function readClaude(params, ms) {
       try {
         return { msg: await X.callClaude(d.claudeClient(), params, { deadlineMs: ms() }) };
       } catch (e) {
@@ -423,7 +439,7 @@
       }
     }
     // one OpenAI / Gemini attempt through index.ts' send(provider, model, body, {deadlineMs}) → {status, json}
-    async function readHttp(p, ms) {
+    async function readHttp(params, p, ms) {
       try {
         const body = p.provider === 'openai' ? X.buildOpenAi(params, p.model) : X.buildGemini(params);
         const r = await d.send(p.provider, p.model, body, { deadlineMs: ms() });
@@ -445,43 +461,82 @@
       const claudeMs = Number.isFinite(d.claudeTimeoutMs) && d.claudeTimeoutMs > 0 ? d.claudeTimeoutMs : CLAUDE_DEADLINE_MS;
       const deadline = Math.min(now() + claudeMs, t0 + REQUEST_BUDGET_MS);
       // < 1 s left → 0: the call is refused without sending (upstream_error, settled 'error' at no cost)
-      const left = () => { const r = deadline - now(); return r >= 1000 ? r : 0; };
-      for (let i = 0; i < chain.length && !out; i++) {
-        const p = chain[i], isLast = i === chain.length - 1;
-        if (i > 0 && left() < X.PROVIDER_MIN_MS) { log('ai-extract: no time left for the next provider'); break; }
-        // a provider that is not the last one leaves time for the next
-        const ms = () => (isLast ? left() : Math.min(left(), X.PROVIDER_DEADLINE_MS));
-        const t1 = now(), before = attempts.length;
-        const r = p.provider === 'anthropic' ? await readClaude(ms) : await readHttp(p, ms);
-        lastModel = p.model;
-        let outcome;
-        if (r.fail) {
-          errCode = r.fail.code; errStatus = r.fail.status;
-          if (r.fail.settle === 'unknown') anyUnknown = true;
-          lastStatus = 'error';
-          outcome = r.fail.code;
-        } else {
-          const parsed = r.msg ? X.parseMessage(r.msg, v.prompt_version, v.doc_type) : X.parseAnswer(r.norm, v.prompt_version, v.doc_type);
-          (parsed.usage.attempts || []).forEach(a => attempts.push(a));
-          lastModel = parsed.model;
-          if (parsed.ok) {
-            try { out = X.postProcess(parsed.data, v.doc_type, v.prompt_version, v.reading_mode); served = { provider: p.provider, model: parsed.model, engine: p.provider === 'anthropic' ? X.ENGINE : p.model }; outcome = 'ok'; }
-            catch (e) { errCode = 'internal'; errStatus = 500; lastStatus = 'error'; outcome = 'internal'; log('ai-extract: post-processing failed'); }
-          } else if (parsed.code === 'refused') { errCode = 'refused'; errStatus = 422; lastStatus = 'refused'; outcome = 'refused'; }
-          else if (parsed.code === 'truncated') { errCode = 'truncated'; errStatus = 422; lastStatus = 'error'; outcome = 'truncated'; }
-          else { errCode = 'bad_output'; errStatus = 502; lastStatus = 'error'; outcome = 'bad_output'; }
+      // stepEnd: the end of the current archive step (step 1 is capped so step 2 keeps time); Infinity otherwise
+      let stepEnd = Infinity;
+      const left = () => { const r = Math.min(deadline, stepEnd) - now(); return r >= 1000 ? r : 0; };
+      // one model step through the providers in order → the post-processed answer, or null (errCode / errStatus say why)
+      // parseType: the answer checks (answerOf); post(data): the server post-processing of a checked answer
+      async function runChain(params, parseType, post) {
+        let res = null;
+        for (let i = 0; i < chain.length && !res; i++) {
+          const p = chain[i], isLast = i === chain.length - 1;
+          if (i > 0 && left() < X.PROVIDER_MIN_MS) { log('ai-extract: no time left for the next provider'); break; }
+          // a provider that is not the last one leaves time for the next
+          const ms = () => (isLast ? left() : Math.min(left(), X.PROVIDER_DEADLINE_MS));
+          const t1 = now(), before = attempts.length;
+          const r = p.provider === 'anthropic' ? await readClaude(params, ms) : await readHttp(params, p, ms);
+          lastModel = p.model;
+          let outcome;
+          if (r.fail) {
+            errCode = r.fail.code; errStatus = r.fail.status;
+            if (r.fail.settle === 'unknown') anyUnknown = true;
+            lastStatus = 'error';
+            outcome = r.fail.code;
+          } else {
+            const parsed = r.msg ? X.parseMessage(r.msg, v.prompt_version, parseType) : X.parseAnswer(r.norm, v.prompt_version, parseType);
+            (parsed.usage.attempts || []).forEach(a => attempts.push(a));
+            lastModel = parsed.model;
+            if (parsed.ok) {
+              try { res = post(parsed.data); served = { provider: p.provider, model: parsed.model, engine: p.provider === 'anthropic' ? X.ENGINE : p.model }; outcome = 'ok'; }
+              catch (e) { errCode = 'internal'; errStatus = 500; lastStatus = 'error'; outcome = 'internal'; log('ai-extract: post-processing failed'); }
+            } else if (parsed.code === 'refused') { errCode = 'refused'; errStatus = 422; lastStatus = 'refused'; outcome = 'refused'; }
+            else if (parsed.code === 'truncated') { errCode = 'truncated'; errStatus = 422; lastStatus = 'error'; outcome = 'truncated'; }
+            else { errCode = 'bad_output'; errStatus = 502; lastStatus = 'error'; outcome = 'bad_output'; }
+          }
+          const took = Math.max(0, now() - t1);
+          tried.push({ provider: p.provider, model: lastModel, outcome, ms: took });
+          // a database with the providers list (20261208000100) keeps every attempt with its provider, outcome and time
+          // (ai_settle → app.ai_usage.provider / call_meta), also an attempt that billed nothing
+          if (withMeta) {
+            if (attempts.length === before) attempts.push({ model: lastModel, input_tokens: 0, output_tokens: 0 });
+            const mine = attempts.slice(before);
+            mine.forEach(x => { x.provider = p.provider; });
+            Object.assign(mine[mine.length - 1], { outcome, ms: took });
+          }
+          if (!res && !isLast) log('ai-extract: ' + p.provider + ' did not answer (' + outcome + '); trying the next provider');
         }
-        const took = Math.max(0, now() - t1);
-        tried.push({ provider: p.provider, model: lastModel, outcome, ms: took });
-        // a database with the providers list (20261208000100) keeps every attempt with its provider, outcome and time
-        // (ai_settle → app.ai_usage.provider / call_meta), also an attempt that billed nothing
-        if (withMeta) {
-          if (attempts.length === before) attempts.push({ model: lastModel, input_tokens: 0, output_tokens: 0 });
-          const mine = attempts.slice(before);
-          mine.forEach(x => { x.provider = p.provider; });
-          Object.assign(mine[mine.length - 1], { outcome, ms: took });
+        return res;
+      }
+      if (!archive) {
+        out = await runChain(params, v.doc_type, data => X.postProcess(data, v.doc_type, v.prompt_version, v.reading_mode));
+      } else {
+        // step 1: the classification of every page (skipped when staff chose the kind: their choice is never overridden)
+        if (v.archive_kind) cls = X.archiveForcedCls(v.archive_kind);
+        else {
+          stepEnd = now() + X.ARCHIVE_STEP1_MS;
+          cls = await runChain(params, X.ARCHIVE_TYPE, data => X.archiveClassifyPost(data));
+          stepEnd = Infinity;
         }
-        if (!out && !isLast) log('ai-extract: ' + p.provider + ' did not answer (' + outcome + '); trying the next provider');
+        readType = cls ? X.archiveReadType(cls) : null;
+        if (cls && !readType) out = { archiveOnly: true };
+        else if (cls) {
+          // step 2: the existing per-type reading of the main document (+ the Jeddah correction of a prepared declaration)
+          served = null;
+          const vr = X.archiveReadRequest(vRead, readType);
+          try { readParams = X.buildRequest(vr); } catch (e) { readParams = null; }
+          if (!readParams) { errCode = 'internal'; errStatus = 500; lastStatus = 'error'; log('ai-extract: request build failed'); }
+          else {
+            out = await runChain(readParams, readType, data => {
+              const fx = X.jeddahFixRaw(data, cls, readType);
+              corrections = fx.corrections;
+              return X.archiveMarkStage(X.archiveMarkCorrections(X.postProcess(fx.data, readType, v.prompt_version, X.ARCHIVE_MODE), fx.corrections), cls, readType);
+            });
+          }
+          // step 1 answered, step 2 did not: the kind step 1 found is returned (the file failed, retried with that kind)
+          if (!out) step2Failed = X.archiveStep2Failed(cls, errCode);
+          readParams = null;
+        }
+        vRead.data_b64 = '';
       }
       const tok = attempts.slice(0, 10);
       settle = {
@@ -499,7 +554,24 @@
         p_status: settle.status, p_model: settle.model, p_attempts: settle.attempts });
       if (st.error) log('ai-extract: settle failed');
     } catch (e) { log('ai-extract: settle failed'); }
+    if (!out && step2Failed) {
+      return json({ usage_id: reservation, engine: X.ENGINE, model: settle.model, prompt_version: X.PROMPT_VERSION_V3, doc_type: X.ARCHIVE_TYPE,
+        detected_type: step2Failed.kind, kind: step2Failed.kind, transaction_id: null, fields: [], extracted_fields: {}, line_items: [], warnings: [],
+        containers: [], mean_confidence: null, raw_text: '', ai_detail: null, source_sha256: sha, archive: step2Failed, reused: false,
+        extraction_id: null, provider: null, fell_back: tried.length > 1, tried,
+        usage: { input_tokens: settle.input, output_tokens: settle.output, cost_usd: st && st.data ? st.data.cost_usd : null } }, 200, origin);
+    }
     if (!out) return fail(errCode, errStatus, origin);
+    // 20261220000100: the archive part of the answer; an unread kind (or a final declaration, or a document the step-2 reader
+    // rejected) has no reading to save: the file is stored as an attachment of that kind
+    const arcInfo = archive ? X.archiveInfo(cls, out.archiveOnly ? null : out, corrections) : null;
+    if (arcInfo && !arcInfo.read) {
+      return json({ usage_id: reservation, engine: served ? served.engine : X.ENGINE, model: settle.model, prompt_version: X.PROMPT_VERSION_V3,
+        doc_type: X.ARCHIVE_TYPE, detected_type: arcInfo.kind, kind: arcInfo.kind, transaction_id: null, fields: [], extracted_fields: {},
+        line_items: [], warnings: [], containers: [], mean_confidence: null, raw_text: '', ai_detail: null, source_sha256: sha,
+        archive: arcInfo, reused: false, extraction_id: null, provider: served ? served.provider : null, fell_back: tried.length > 1, tried,
+        usage: { input_tokens: settle.input, output_tokens: settle.output, cost_usd: st && st.data ? st.data.cost_usd : null } }, 200, origin);
+    }
     // 20261121000100: the wrong document for an appointment card / EIR read (billed: Claude ran) — nothing to save
     if (out.rejected) {
       log('ai-extract: wrong document type (' + out.rejected.reason + ')');
@@ -530,6 +602,7 @@
       // which provider read it, whether an earlier one in the order failed, and each attempt (provider, model, outcome, ms)
       body.provider = served ? served.provider : null; body.fell_back = tried.length > 1; body.tried = tried;
       if (out.reading_mode === 'quick') body.reading_mode = 'quick';   // quick reading (2026-11-14); a full one: absent, as before
+      if (arcInfo) body.archive = arcInfo;                             // archive entry (20261220000100): kind, stage, corrections …
     }
     return json(body, 200, origin);
   }

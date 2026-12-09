@@ -33,6 +33,7 @@
   <link rel="stylesheet" href="assets/css/pages/txv.css">
   <link rel="stylesheet" href="assets/css/pages/fee.css">
   <link rel="stylesheet" href="assets/css/pages/tts.css">
+  <link rel="stylesheet" href="assets/css/pages/arc.css">
 </head>
 <body data-page="admin" class="plat-v2">
   <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
@@ -278,6 +279,7 @@
   <script src="assets/i18n/rpt.js" defer></script>
   <script src="assets/i18n/lrpt.js" defer></script>
   <script src="assets/i18n/tts.js" defer></script>
+  <script src="assets/i18n/arc.js" defer></script>
   <script src="assets/i18n/limp.js" defer></script>
   <script src="assets/i18n/msg.js" defer></script>
   <script src="assets/i18n/docb.js" defer></script>
@@ -349,6 +351,10 @@
   <script src="assets/js/rpt/rules.js" defer></script>
   <!-- legacy step 9: legacy data import, owner only (#legacy_import; docs/online/LEGACY_IMPORT_AR.md) -->
   <script src="assets/js/imp/legacy-import.js" defer></script>
+  <!-- owner phase 7: «إدخال المعاملات المنتهية» #archive_entry (doc-batch.js: the reading row helper used by the queue) -->
+  <script src="assets/js/doc-batch.js" defer></script>
+  <script src="assets/js/arc/arc-queue.js" defer></script>
+  <script src="assets/js/arc/arc-entry.js" defer></script>
   <!-- G6b messaging: kit + views (#inbox #channels #contacts #templates) + the tx section 'msg-thread' (docs/online/G6B_SPEC.md) -->
   <script src="assets/js/msg/kit.js" defer></script>
   <script src="assets/js/msg/inbox.js" defer></script>

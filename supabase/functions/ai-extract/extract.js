@@ -149,7 +149,7 @@
   });
   // v3: + packing_list (requested and detected); 20261121000100: + appointment_ticket, empty_return_receipt
   const DOC_TYPES_V3 = Object.freeze(['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'supplier_invoice', 'auto',
-    'appointment_ticket', 'empty_return_receipt', 'appointment_invoice', 'payment_proof', 'fee_invoice']);
+    'appointment_ticket', 'empty_return_receipt', 'appointment_invoice', 'payment_proof', 'fee_invoice', 'archive']);
   const DETECTED_TYPES_V3 = Object.freeze(['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'supplier_invoice', 'other']);
   // 20261121000100: the operational readings (v3 only): an appointment card and an empty-return receipt (EIR)
   const OPS_TYPES = Object.freeze(['appointment_ticket', 'empty_return_receipt']);
@@ -217,7 +217,16 @@
     'appointment_gate_instructions', 'driver_license', 'vehicle_ref_id', 'vehicle_serial_id']);
   const EIR_KEYS = Object.freeze(['return_delivered_at', 'return_depot']);
   const SHIP_KEYS_V3 = Object.freeze(ALL_KEYS.concat(V3_KEYS, DECL_KEYS));   // the shipment / declaration keys (auto reads these)
-  const ALL_KEYS_V3 = Object.freeze(SHIP_KEYS_V3.concat(APPT_KEYS, EIR_KEYS));
+  // 20261220000100 (archive entry): the invoice type (invoice + declaration) and the Fasah importer number (declaration),
+  // read only by the archive reading (ARCHIVE_EXTRA_KEYS); appended last so the earlier key order is unchanged
+  const ARCHIVE_KEYS = Object.freeze(['invoice_type', 'importer_no']);
+  const ALL_KEYS_V3 = Object.freeze(SHIP_KEYS_V3.concat(APPT_KEYS, EIR_KEYS, ARCHIVE_KEYS));
+  const ARCHIVE_TYPE = 'archive';                        // the request doc_type (v3 only)
+  const ARCHIVE_MODE = 'archive';                        // internal reading mode of step 2 (never accepted from a request)
+  const ARCHIVE_EXTRA_KEYS = Object.freeze({
+    commercial_invoice: Object.freeze(['invoice_type']),
+    customs_declaration: Object.freeze(['invoice_type', 'importer_no'])
+  });
   const KEYS_FOR_V3 = Object.freeze({
     bill_of_lading: KEYS_FOR.bill_of_lading.concat(['seal_numbers', 'consignee_name', 'notify_party', 'booking_number',
       'place_of_receipt', 'place_of_delivery', 'freight_terms', 'measurement_cbm', 'temperature_c', 'shipping_line']),
@@ -349,7 +358,10 @@
     vehicle_ref_id: 'the vehicle reference ID as printed, when printed',
     vehicle_serial_id: 'the vehicle serial / sequence number as printed, when printed',
     return_delivered_at: 'the actual delivery / gate-in date AND time of the empty container, local time, YYYY-MM-DDTHH:mm; the date alone (YYYY-MM-DD) when no time is printed',
-    return_depot: 'the depot / yard / terminal that received the empty container, as printed'
+    return_depot: 'the depot / yard / terminal that received the empty container, as printed',
+    // archive entry (20261220000100)
+    invoice_type: 'the invoice type / delivery term exactly as printed (e.g. COMMERCIAL INVOICE, PROFORMA, C&F, CIF, FOB); never corrected or re-ordered',
+    importer_no: 'the importer number in Fasah (رقم المستورد / Importer No.), digits as printed'
   });
   // 20261122000100: the payment documents (legacy paymentDocAiV2Prompt_ / analyzePaymentDocumentsR12)
   const PAY_HINTS = Object.freeze({
@@ -583,6 +595,8 @@
   // mode 'quick' (v3 shipping types) → QUICK_KEYS; anything else → the full key list (unchanged)
   function keysFor(docType, version, mode) {
     if (isQuick(mode, docType, version)) return QUICK_KEYS[docType];
+    // archive entry (20261220000100): the step-2 reading of the archive request = the per-type keys + ARCHIVE_EXTRA_KEYS
+    if (mode === ARCHIVE_MODE && isV3(version) && ARCHIVE_EXTRA_KEYS[docType]) return KEYS_FOR_V3[docType].concat(ARCHIVE_EXTRA_KEYS[docType]);
     return isV3(version) ? (KEYS_FOR_V3[docType] || ALL_KEYS_V3) : (KEYS_FOR[docType] || ALL_KEYS);
   }
   function outputSchema(docType, version, mode) {
@@ -721,7 +735,7 @@
     if (isPay(docType)) return outputSchemaPay(docType);
     if (isFee(docType)) return outputSchemaFee();
     const quick = isQuick(mode, docType, PROMPT_VERSION_V3);
-    const keys = (quick ? QUICK_KEYS[docType] : (KEYS_FOR_V3[docType] || ALL_KEYS_V3)).slice();
+    const keys = keysFor(docType, PROMPT_VERSION_V3, mode).slice();
     const itemKeys = quick ? QUICK_ITEM_KEYS : ITEM_KEYS_V3;
     const itemProps = { description: { type: 'string' } };
     // the API compiles at most 16 union-typed (nullable) parameters per schema: the text columns of line_items and
@@ -829,7 +843,7 @@
   // fixed code. prompt_version: 'ai-doc-v2' (default, also when absent) | 'ai-doc-v3' (packing_list + the extended keys)
   function validateRequest(body) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AiError('bad_request', 400);
-    const allowed = ['org_id', 'doc_type', 'file', 'transaction_id', 'lang', 'prompt_version', 'reading_mode'];
+    const allowed = ['org_id', 'doc_type', 'file', 'transaction_id', 'lang', 'prompt_version', 'reading_mode', 'archive_kind'];
     if (Object.keys(body).some(k => allowed.indexOf(k) === -1)) throw new AiError('bad_request', 400);
     if (typeof body.org_id !== 'string' || !UUID_RE.test(body.org_id)) throw new AiError('bad_request', 400);
     const version = body.prompt_version == null ? PROMPT_VERSION : body.prompt_version;
@@ -840,6 +854,14 @@
     const mode = body.reading_mode == null ? 'full' : body.reading_mode;
     if (READING_MODES.indexOf(mode) === -1) throw new AiError('bad_request', 400);
     if (mode === 'quick' && !isQuick(mode, docType, version)) throw new AiError('bad_request', 400);
+    // 20261220000100: the archive request is read for no transaction (the archive files are not linked yet)
+    if (docType === ARCHIVE_TYPE && body.transaction_id != null) throw new AiError('bad_request', 400);
+    // the kind staff chose for an archive file (a document kind the archive reads): step 1 is skipped, never overridden
+    let archiveKind = null;
+    if (body.archive_kind != null) {
+      if (docType !== ARCHIVE_TYPE || ARCHIVE_READ_DOC_KINDS.indexOf(body.archive_kind) === -1) throw new AiError('bad_request', 400);
+      archiveKind = body.archive_kind;
+    }
     let tx = null;
     if (body.transaction_id != null) {
       if (typeof body.transaction_id !== 'string' || !UUID_RE.test(body.transaction_id)) throw new AiError('bad_request', 400);
@@ -865,7 +887,7 @@
     if (isFee(docType) && bytes > MAX_FEE_BYTES) throw new AiError('too_large', 413);
     const pages = f.media_type === 'application/pdf' ? pdfPageCount(f.data_b64) : 1;
     return { org_id: body.org_id.toLowerCase(), doc_type: docType, media_type: f.media_type, data_b64: f.data_b64, bytes, pages,
-      transaction_id: tx, lang, prompt_version: version, reading_mode: mode };
+      transaction_id: tx, lang, prompt_version: version, reading_mode: mode, archive_kind: archiveKind };
   }
 
   // page objects of a PDF (`/Type /Page`, not `/Pages`) — for the hold estimate only; 0 when the pages sit in compressed
@@ -895,7 +917,7 @@
     if (pay) return buildRequestPay(v, fileBlock);
     if (v3 && isFee(v.doc_type)) return buildRequestFee(v, fileBlock);
     if (isQuick(v.reading_mode, v.doc_type, v.prompt_version)) return buildRequestQuick(v, fileBlock);
-    const keys = keysFor(v.doc_type, v.prompt_version);
+    const keys = keysFor(v.doc_type, v.prompt_version, v.reading_mode);
     const ops = isOps(v.doc_type);
     const typeLine = ops
       ? 'Document type (as chosen by the user): ' + v.doc_type + '. Set doc_type to what the document actually is.'
@@ -917,7 +939,7 @@
       max_tokens: maxTokensFor(v.doc_type, v.prompt_version),
       betas: BETAS.slice(),
       fallbacks: FALLBACKS,
-      output_config: { effort: EFFORT, format: { type: 'json_schema', schema: outputSchema(v.doc_type, v.prompt_version) } },
+      output_config: { effort: EFFORT, format: { type: 'json_schema', schema: outputSchema(v.doc_type, v.prompt_version, v.reading_mode) } },
       system: ops ? SYSTEM_OPS : (v3 ? SYSTEM_V3 : SYSTEM),
       messages: [{ role: 'user', content: [fileBlock, { type: 'text', text }] }]
     };
@@ -1067,6 +1089,8 @@
     let data;
     try { data = JSON.parse(text); } catch (e) { return null; }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+    // 20261220000100: step 1 of the archive request (the page classification)
+    if (docType === ARCHIVE_TYPE) return isV3(version) && shapeOkArchive(data) ? data : null;
     if (isV3(version) && !isOps(docType) && !isPay(docType) && !isFee(docType)) blankToNull(data);
     const okShape = isV3(version) && isOps(docType) ? shapeOkOps(data, docType)
       : (isV3(version) && isPay(docType) ? shapeOkPay(data, docType)
@@ -1998,6 +2022,11 @@
       else value = code + value.replace(/^\s*[A-Za-z&]{3}/, '');
     } else if (k === 'consignee_name') {
       value = (identityName(value) || cleanLine(value)).slice(0, 160);
+    } else if (k === 'invoice_type') {
+      value = cleanLine(value).slice(0, 60);
+    } else if (k === 'importer_no') {
+      value = western(value).replace(/[\s\u200e\u200f]/g, '');
+      if (!/^[0-9]{1,30}$/.test(value)) { valid = false; W('server', 'importer_no_format', 'The importer number is not digits only.', k); }
     } else if (k === 'packing_list_date') {
       if (!isIsoDate(value)) { valid = false; W('server', 'date_format', 'Date is not a valid YYYY-MM-DD date.', k); }
     } else if (k === 'measurement_cbm') {
@@ -2478,6 +2507,298 @@
     return out;
   }
 
+  /* ------------------------------------------------------------------ archive entry (20261220000100) */
+  // «إدخال المعاملات المنتهية»: ONE request per archive file (doc_type 'archive', v3, no transaction), TWO model steps inside
+  // it (CLAUDE.md «خطوتان»): step 1 classifies every page (ARCHIVE_KINDS) and, for a customs declaration, whether it is the
+  // prepared or the final one; step 2 reads the main document with the EXISTING per-type template (+ ARCHIVE_EXTRA_KEYS) only
+  // when its kind is a read kind (ARCHIVE_READ; a final declaration is not read). The other kinds are stored as attachments.
+  // Step 2 of a prepared Jeddah declaration corrects the right-to-left reversal (jeddahFixRaw, customs rule 3) and reports
+  // the printed value (corrections + warning jeddah_fixed_*); a correct value is never changed.
+  const ARCHIVE_KINDS = Object.freeze(['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'appointment_ticket',
+    'fee_invoice', 'delivery_order', 'empty_return_receipt', 'other']);
+  const ARCHIVE_READ = Object.freeze({ bill_of_lading: 'bill_of_lading', commercial_invoice: 'commercial_invoice', packing_list: 'packing_list',
+    customs_declaration: 'customs_declaration', appointment_ticket: 'appointment_ticket' });
+  // classified kind → app.document_kinds() (archive_files.kind / document_extractions.doc_type)
+  const ARCHIVE_DOC_KIND = Object.freeze({ bill_of_lading: 'bill_of_lading', commercial_invoice: 'commercial_invoice', packing_list: 'packing_list',
+    customs_declaration: 'customs_declaration', appointment_ticket: 'appointment', fee_invoice: 'fee_invoice', delivery_order: 'delivery_order',
+    empty_return_receipt: 'empty_return_receipt', other: 'other' });
+  // the document kinds the archive reads (= the status_labels domain archive_read_kind of the migration)
+  const ARCHIVE_READ_DOC_KINDS = Object.freeze(['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'appointment']);
+  const ARCHIVE_STAGES = Object.freeze(['prepared', 'final', 'unknown']);
+  const MAX_TOKENS_ARCHIVE_CLASSIFY = 4000;
+  // step 1 (classification only) may use at most this much of the request's time, so step 2 keeps the rest
+  const ARCHIVE_STEP1_MS = 40000;
+  const ARCHIVE_MAX_PAGES = 200;
+  const SYSTEM_ARCHIVE = [SYSTEM,
+    'This is step 1 of an archive entry: classify the file only. Do NOT extract field values.',
+    'Classify by the content of each page only, never by the file name. The kinds are: bill_of_lading; commercial_invoice (a',
+    'commercial / proforma / tax invoice of the goods); packing_list (packing list / weight list); customs_declaration (a Saudi',
+    'Fasah customs declaration); appointment_ticket (a port / terminal appointment card or TAS ticket, not its invoice);',
+    'fee_invoice (a fee invoice or payment receipt: port, discharge, storage extension, SADAD, the invoice of a delivery order or of an',
+    'appointment); delivery_order (a delivery order / إذن تسليم itself); empty_return_receipt (an empty container return receipt /',
+    'EIR / interchange); other (anything else).',
+    'page_types: one entry per page (1-based page number) with its kind. doc_kind is the main document of the file (the kind of',
+    'most pages; a bill of lading, declaration or invoice before an attachment).',
+    'declaration_stage, for a customs declaration only: prepared = the preliminary declaration (البيان التحضيري / المبدئي) printed',
+    'before release; final = the final declaration printed after release (البيان النهائي, with a release / فسح status); unknown',
+    'when it cannot be told or the file is not a customs declaration.',
+    'port_hint: the Saudi port of entry printed on a customs declaration (for example JEDDAH ISLAMIC PORT, ميناء جدة الإسلامي,',
+    'DAMMAM), as printed; an empty string when none.',
+    'confidence: your probability (0 to 1) that doc_kind is right.'
+  ].join('\n');
+  function outputSchemaArchive() {
+    return {
+      type: 'object', additionalProperties: false,
+      required: ['doc_kind', 'page_types', 'declaration_stage', 'port_hint', 'confidence', 'warnings'],
+      properties: {
+        doc_kind: { type: 'string', enum: ARCHIVE_KINDS.slice() },
+        page_types: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['page', 'kind'],
+          properties: { page: { type: 'integer' }, kind: { type: 'string', enum: ARCHIVE_KINDS.slice() } } } },
+        declaration_stage: { type: 'string', enum: ARCHIVE_STAGES.slice() },
+        port_hint: { type: 'string' },
+        confidence: { type: 'number' },
+        warnings: { type: 'array', items: { type: 'string' } }
+      }
+    };
+  }
+  function shapeOkArchive(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+    if (ARCHIVE_KINDS.indexOf(d.doc_kind) === -1) return false;
+    if (d.page_types != null && !(Array.isArray(d.page_types) && d.page_types.every(x => x && typeof x === 'object' && !Array.isArray(x)
+      && Number.isInteger(x.page) && typeof x.kind === 'string'))) return false;
+    if (d.declaration_stage != null && ARCHIVE_STAGES.indexOf(d.declaration_stage) === -1) return false;
+    if (d.port_hint != null && typeof d.port_hint !== 'string') return false;
+    if (d.confidence != null && typeof d.confidence !== 'number') return false;
+    return d.warnings == null || (Array.isArray(d.warnings) && d.warnings.every(w => typeof w === 'string'));
+  }
+  // step 1: the same SDK call shape (model, betas, fallbacks, json_schema), a short answer, effort 'low'
+  function buildRequestArchiveClassify(v) {
+    const fileBlock = v.media_type === 'application/pdf'
+      ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: v.data_b64 } }
+      : { type: 'image', source: { type: 'base64', media_type: v.media_type, data: v.data_b64 } };
+    const text = ['Classify this archive file page by page.', 'Write warnings in ' + (v.lang === 'en' ? 'English' : 'Arabic') + '.'].join('\n');
+    return {
+      model: MODEL, max_tokens: MAX_TOKENS_ARCHIVE_CLASSIFY, betas: BETAS.slice(), fallbacks: FALLBACKS,
+      output_config: { effort: EFFORT_QUICK, format: { type: 'json_schema', schema: outputSchemaArchive() } },
+      system: SYSTEM_ARCHIVE,
+      messages: [{ role: 'user', content: [fileBlock, { type: 'text', text }] }]
+    };
+  }
+  // step 2 request: the per-type template of the read kind (archive mode: + ARCHIVE_EXTRA_KEYS); an appointment card is read
+  // here without a transaction (only the archive request may, validateRequest still refuses it elsewhere)
+  function archiveReadRequest(v, readType) {
+    return Object.assign({}, v, { doc_type: readType, reading_mode: ARCHIVE_MODE });
+  }
+  // the checked step-1 answer → {kind, page_types [{page, kind}], declaration_stage prepared|final|null, port_hint, confidence,
+  // mixed, warnings [codes]}. Plain code only; never throws.
+  function archiveClassifyPost(data) {
+    const d = data || {};
+    const kind = ARCHIVE_KINDS.indexOf(d.doc_kind) !== -1 ? d.doc_kind : 'other';
+    const seen = {}, pages = [];
+    (Array.isArray(d.page_types) ? d.page_types : []).forEach(x => {
+      if (!x || !Number.isInteger(x.page) || x.page < 1 || x.page > 1000 || seen[x.page] || pages.length >= ARCHIVE_MAX_PAGES) return;
+      seen[x.page] = 1;
+      pages.push({ page: x.page, kind: ARCHIVE_KINDS.indexOf(x.kind) !== -1 ? x.kind : 'other' });
+    });
+    pages.sort((a, b) => a.page - b.page);
+    const distinct = pages.map(x => x.kind).filter((k, i, a) => k !== 'other' && a.indexOf(k) === i);
+    const mixed = distinct.length > 1;
+    const stage = kind === 'customs_declaration' && (d.declaration_stage === 'prepared' || d.declaration_stage === 'final') ? d.declaration_stage : null;
+    const port = clean(d.port_hint, 80).replace(/\s+/g, ' ');
+    const warnings = [];
+    if (mixed) warnings.push('mixed_file');
+    if (kind === 'customs_declaration' && stage === 'final') warnings.push('final_declaration');
+    return { kind, page_types: pages, declaration_stage: stage, port_hint: port || null, confidence: conf(d.confidence), mixed, warnings };
+  }
+  // the classification → the step-2 doc type, or null (an unread kind, or a final declaration)
+  function archiveReadType(cls) {
+    if (!cls) return null;
+    if (cls.kind === 'customs_declaration' && cls.declaration_stage === 'final') return null;
+    return ARCHIVE_READ[cls.kind] || null;
+  }
+  const JEDDAH_RE = /\bJED\b|JEDDAH|JIDDAH|SAJED|جد[ةه]/i;
+  // known invoice type words: a printed value whose reverse is one of them was reversed by the Jeddah print
+  const INVOICE_TYPE_WORDS = Object.freeze(['C&F', 'CFR', 'CNF', 'CIF', 'FOB', 'EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DDP', 'COMMERCIAL',
+    'PROFORMA', 'TAX', 'INVOICE', 'COMMERCIAL INVOICE', 'PROFORMA INVOICE', 'TAX INVOICE', 'CASH', 'CREDIT']);
+  const BIDI_RE = /[‎‏‪-‮⁦-⁩]/g;
+  function isJeddah(cls, data) {
+    if (cls && cls.port_hint && JEDDAH_RE.test(cls.port_hint)) return true;
+    const f = (data && Array.isArray(data.fields) ? data.fields : []).find(x => x && x.name === 'port_of_discharge' && typeof x.value === 'string');
+    if (f && JEDDAH_RE.test(f.value)) return true;
+    return !!(data && data.declaration && data.declaration.bl_rtl_affected === true);
+  }
+  function blKey(s) { return western(s).toUpperCase().replace(BIDI_RE, '').replace(/[\s\-./]/g, ''); }
+  // a reversed container as printed ('7654320TSTU' / '7654320 TSTU') → the ISO 6346 number, or '' (nothing to correct)
+  function unreverseContainer(x) {
+    const c = normContainer(western(x)).replace(BIDI_RE, '');
+    if (isValidContainer(c)) return '';
+    const m = /^([0-9]{7})([A-Z]{4})$/.exec(c);
+    if (!m) return '';
+    const sw = m[2] + m[1];
+    return isValidContainer(sw) ? sw : '';
+  }
+  // a reversed B/L number → the candidate it matches (token swap '7654321TST' → 'TST7654321', or the characters reversed),
+  // only when the model listed that form among declaration.bl_candidates; else ''
+  function unreverseBl(printed, candidates) {
+    const p = blKey(printed);
+    if (!p) return '';
+    const forms = [];
+    const m = /^([0-9]+)([A-Z]+)$/.exec(p);
+    if (m) forms.push(m[2] + m[1]);
+    forms.push(p.split('').reverse().join(''));
+    const cands = (Array.isArray(candidates) ? candidates : []).filter(c => typeof c === 'string');
+    for (const f of forms) {
+      if (f === p) continue;
+      const hit = cands.find(c => blKey(c) === f);
+      if (hit) return clean(hit, 80);
+    }
+    return '';
+  }
+  function unreverseInvoiceType(printed) {
+    const v = cleanLine(printed).toUpperCase();
+    if (!v || INVOICE_TYPE_WORDS.indexOf(v) !== -1) return '';
+    const rev = v.split('').reverse().join('');
+    if (INVOICE_TYPE_WORDS.indexOf(rev) !== -1) return rev;
+    const words = v.split(' ').reverse().join(' ');
+    if (words !== v && INVOICE_TYPE_WORDS.indexOf(words) !== -1) return words;
+    const revWords = v.split(' ').map(w => w.split('').reverse().join('')).join(' ');
+    return INVOICE_TYPE_WORDS.indexOf(revWords) !== -1 ? revWords : '';
+  }
+  // step 2 of a PREPARED Jeddah customs declaration, on the model's answer before postProcess (so the corrected values go
+  // through the normal checks): containers, the B/L number and the invoice type printed reversed are corrected. → {data,
+  // corrections [{field, printed, corrected, rule}]}; data is a copy, the input is not changed. Anything else: unchanged.
+  function jeddahFixRaw(data, cls, readType) {
+    const out = { data, corrections: [] };
+    // a final declaration is never read; a prepared one or one of unknown stage (a reused / staff-forced file) is corrected:
+    // only a value that is invalid as printed and valid reversed changes, so a correct value is never touched
+    if (readType !== 'customs_declaration' || !cls || cls.declaration_stage === 'final' || !data || !isJeddah(cls, data)) return out;
+    const d = JSON.parse(JSON.stringify(data));
+    const corr = out.corrections;
+    const add = (field, printed, corrected, rule) => {
+      if (!corr.some(c => c.field === field && c.corrected === corrected) && corr.length < 50) corr.push({ field, printed: clean(printed, 80), corrected, rule });
+    };
+    (Array.isArray(d.fields) ? d.fields : []).forEach(f => {
+      if (!f || typeof f.value !== 'string') return;
+      if (f.name === 'container_numbers') {
+        f.value = f.value.split(/[,;\n]+/).map(x => {
+          const sw = unreverseContainer(x);
+          if (sw) { add('containers', x.trim(), sw, 'jeddah_container_swap'); return sw; }
+          return x.trim();
+        }).filter(Boolean).join(', ');
+      } else if (f.name === 'bl_number') {
+        const fixed = unreverseBl(f.value, d.declaration && d.declaration.bl_candidates);
+        if (fixed) { add('bl_number', f.value, fixed, 'jeddah_bl_reverse'); f.value = fixed; }
+      } else if (f.name === 'invoice_type') {
+        const fixed = unreverseInvoiceType(f.value);
+        if (fixed) { add('invoice_type', f.value, fixed, 'jeddah_invoice_type_reverse'); f.value = fixed; }
+      }
+    });
+    [d.containers, d.line_items].forEach(rows => (Array.isArray(rows) ? rows : []).forEach(r => {
+      if (!r || typeof r.container_number !== 'string') return;
+      const sw = unreverseContainer(r.container_number);
+      if (sw) { add('containers', r.container_number.trim(), sw, 'jeddah_container_swap'); r.container_number = sw; }
+    }));
+    out.data = d;
+    return out;
+  }
+  // the declaration stage step 1 found, kept on a declaration reading as a server warning (archive_stage_prepared|final|
+  // unknown): the database reuses a declaration reading for the archive only with that marker (app.archive_reading_stage)
+  const ARCHIVE_STAGE_TEXT = 'Archive reading (declaration stage: ';
+  function archiveMarkStage(result, cls, readType) {
+    if (!result || readType !== 'customs_declaration') return result;
+    const stage = cls && (cls.declaration_stage === 'prepared' || cls.declaration_stage === 'final') ? cls.declaration_stage : 'unknown';
+    const w = { source: 'server', code: 'archive_stage_' + stage, text: ARCHIVE_STAGE_TEXT + stage + ')' };
+    result.warnings = [w].concat(result.warnings || []).slice(0, 60);
+    if (result.ai_detail && typeof result.ai_detail === 'object') result.ai_detail.warnings = [Object.assign({}, w)].concat(result.ai_detail.warnings || []).slice(0, 60);
+    return result;
+  }
+  function stageOf(detail) {
+    const w = (detail && Array.isArray(detail.warnings) ? detail.warnings : [])
+      .find(x => x && x.source === 'server' && /^archive_stage_(prepared|final|unknown)$/.test(x.code || ''));
+    const s = w ? w.code.slice(14) : null;
+    return s === 'prepared' || s === 'final' ? s : null;
+  }
+  // a kind staff chose (validateRequest archive_kind) → the step-1 result without a model call
+  function archiveForcedCls(docKind) {
+    const kind = docKind === 'appointment' ? 'appointment_ticket' : docKind;
+    return { kind: ARCHIVE_KINDS.indexOf(kind) !== -1 ? kind : 'other', page_types: [], declaration_stage: null, port_hint: null,
+      confidence: null, mixed: false, warnings: ['forced_kind'] };
+  }
+  // step 1 answered, step 2 did not: the kind (and stage) step 1 found, nothing to save; the file is reported failed with
+  // read_failed_step2 so a retry reads it again with that kind (no second classification)
+  function archiveStep2Failed(cls, code) {
+    const kind = ARCHIVE_DOC_KIND[cls.kind] || 'other';
+    return { kind, read: false, read_type: null, page_types: cls.page_types || [], declaration_stage: cls.declaration_stage || null,
+      port_hint: cls.port_hint || null, importer_no: null, corrections: [], warnings: (cls.warnings || []).concat('read_failed_step2').slice(0, 50),
+      confidence: cls.confidence == null ? null : cls.confidence, step2_error: typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? code : 'upstream_error' };
+  }
+  const JEDDAH_CODE = Object.freeze({ containers: 'jeddah_fixed_container', bl_number: 'jeddah_fixed_bl', invoice_type: 'jeddah_fixed_invoice_type' });
+  const JEDDAH_TEXT = 'Jeddah reversed value corrected (printed → corrected): ';
+  // the corrections → server warnings on the reading (saved with it in ai_detail.warnings, so a reused reading still says
+  // «صُحّح» and what was printed: archiveFromRow reads them back)
+  function archiveMarkCorrections(result, corrections) {
+    if (!result || !Array.isArray(corrections) || !corrections.length) return result;
+    const add = corrections.map(c => ({ source: 'server', code: JEDDAH_CODE[c.field] || 'jeddah_fixed', field: c.field === 'containers' ? 'container_numbers' : c.field,
+      text: clean(JEDDAH_TEXT + c.printed + ' → ' + c.corrected, 300) }));
+    result.warnings = add.concat(result.warnings || []).slice(0, 60);
+    if (result.ai_detail && typeof result.ai_detail === 'object') {
+      result.ai_detail.warnings = add.map(w => Object.assign({}, w)).concat(result.ai_detail.warnings || []).slice(0, 60);
+    }
+    result.raw_text = renderText(result);
+    return result;
+  }
+  // the corrections of a saved reading (its jeddah_fixed_* warnings)
+  function correctionsOf(detail) {
+    const w = detail && Array.isArray(detail.warnings) ? detail.warnings : [];
+    const out = [];
+    const inv = { jeddah_fixed_container: 'containers', jeddah_fixed_bl: 'bl_number', jeddah_fixed_invoice_type: 'invoice_type' };
+    w.forEach(x => {
+      if (!x || x.source !== 'server' || !inv[x.code] || typeof x.text !== 'string' || x.text.indexOf(JEDDAH_TEXT) !== 0) return;
+      const parts = x.text.slice(JEDDAH_TEXT.length).split(' → ');
+      if (parts.length !== 2 || out.length >= 50) return;
+      out.push({ field: inv[x.code], printed: parts[0], corrected: parts[1], rule: x.code });
+    });
+    return out;
+  }
+  // the archive part of the answer: {kind (app.document_kinds()), read (a reading to save / reuse), read_type, page_types,
+  // declaration_stage, port_hint, importer_no, corrections, warnings [codes], confidence}
+  function archiveInfo(cls, out, corrections) {
+    const readType = archiveReadType(cls);
+    const read = !!(readType && out && !out.rejected);
+    const ef = out && out.extracted_fields ? out.extracted_fields : {};
+    const warnings = (cls.warnings || []).slice();
+    if (readType && out && out.rejected) warnings.push('read_rejected');
+    (corrections || []).forEach(c => { const code = JEDDAH_CODE[c.field]; if (code && warnings.indexOf(code) === -1) warnings.push(code); });
+    let kind = ARCHIVE_DOC_KIND[cls.kind] || 'other';
+    // the reader found another document than step 1 (an appointment invoice read as a card …): kept as an attachment
+    if (readType && out && out.rejected) kind = out.detected_type === 'appointment_invoice' || out.detected_type === 'supplier_invoice' ? 'fee_invoice' : 'other';
+    return {
+      kind, read, read_type: read ? readType : null, page_types: cls.page_types || [], declaration_stage: cls.declaration_stage || null,
+      port_hint: cls.port_hint || null, importer_no: read && typeof ef.importer_no === 'string' ? ef.importer_no : null,
+      corrections: (corrections || []).slice(0, 50), warnings: warnings.slice(0, 50), confidence: cls.confidence == null ? null : cls.confidence
+    };
+  }
+  // a saved reading reused for an archive request (no AI call) → the same archive part (no page types: not stored)
+  function archiveFromRow(row) {
+    const det = row && row.ai_detail && typeof row.ai_detail === 'object' ? row.ai_detail : {};
+    const ef = row && row.extracted_fields && typeof row.extracted_fields === 'object' ? row.extracted_fields : {};
+    const kind = row && typeof row.doc_type === 'string' ? row.doc_type : 'other';
+    const corrections = correctionsOf(det);
+    const warnings = ['reused'];
+    corrections.forEach(c => { const code = JEDDAH_CODE[c.field]; if (code && warnings.indexOf(code) === -1) warnings.push(code); });
+    const read = ARCHIVE_READ_DOC_KINDS.indexOf(kind) !== -1;
+    return {
+      kind, read, read_type: read ? (kind === 'appointment' ? 'appointment_ticket' : kind) : null, page_types: [],
+      declaration_stage: kind === 'customs_declaration' ? stageOf(det) : null, port_hint: null, importer_no: typeof ef.importer_no === 'string' ? ef.importer_no : null,
+      corrections, warnings, confidence: null
+    };
+  }
+  // the hold of an archive request: step 1 + step 2 (one reservation, one usage row)
+  function archiveHoldUsd(mediaType, bytes, pages) {
+    return Math.round(Math.min(50, estimateHoldUsd(mediaType, bytes, pages, MAX_TOKENS_ARCHIVE_CLASSIFY)
+      + estimateHoldUsd(mediaType, bytes, pages, MAX_TOKENS_DOC)) * 10000) / 10000;
+  }
+
   const API = {
     MODEL, ENGINE, EFFORT, MAX_TOKENS, MAX_TOKENS_DOC, maxTokensFor, BETAS, FALLBACKS, MAX_BYTES, MAX_IMAGE_BYTES, PROMPT_VERSION, MEDIA_TYPES, DOC_TYPES,
     DETECTED_TYPES, KIND_OF, ALL_KEYS, KEYS_FOR, MATCH_KEYS, INCOTERMS, MAX_WEIGHT_KG, MAX_PACKAGES, SYSTEM,
@@ -2505,7 +2826,13 @@
     PROVIDERS, PROVIDER_DEADLINE_MS, PROVIDER_MIN_MS, specOf, buildOpenAi, buildGemini, normOpenAi, normGemini, parseAnswer, answerOf,
     classifyHttpError, providerChain,
     // key sources (owner, 23 Nov 2026)
-    KEY_SOURCES, keySources
+    KEY_SOURCES, keySources,
+    // archive entry (20261220000100)
+    ARCHIVE_TYPE, ARCHIVE_MODE, ARCHIVE_KEYS, ARCHIVE_EXTRA_KEYS, ARCHIVE_KINDS, ARCHIVE_READ, ARCHIVE_DOC_KIND, ARCHIVE_READ_DOC_KINDS,
+    ARCHIVE_STAGES, MAX_TOKENS_ARCHIVE_CLASSIFY, SYSTEM_ARCHIVE, INVOICE_TYPE_WORDS, outputSchemaArchive, shapeOkArchive,
+    buildRequestArchiveClassify, archiveReadRequest, archiveClassifyPost, archiveReadType, isJeddah, unreverseContainer, unreverseBl,
+    unreverseInvoiceType, jeddahFixRaw, archiveMarkCorrections, correctionsOf, archiveInfo, archiveFromRow, archiveHoldUsd,
+    archiveMarkStage, archiveForcedCls, archiveStep2Failed, ARCHIVE_STEP1_MS
   };
   (typeof module === 'object' && module.exports) ? (module.exports = API) : (globalThis.MarsaAiExtract = Object.assign(globalThis.MarsaAiExtract || {}, API));
 })();

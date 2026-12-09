@@ -82,9 +82,9 @@ const BIDI = /[‎‏‪-‮⁦-⁩؜﻿]/;
       && unions(sc) <= 16 && unions(sc) === unions(without)
       && J(sc.required) === J(['doc_type', 'document_title', 'invoice_signals', 'fields', 'entry', 'exit', 'port', 'warnings'])) || J({ req: sc.required, u: unions(sc) });
   });
-  await check('no new field key: ALL_KEYS_V3 (= app.extraction_field_keys) has 66 keys, none about the port of a card; the card fields enum unchanged', () => {
+  await check('no new field key: ALL_KEYS_V3 (= app.extraction_field_keys) has 68 keys (66 + the 2 archive keys of 20261220000100), none about the port of a card; the card fields enum unchanged', () => {
     const k = X.KEYS_FOR_V3.appointment_ticket;
-    return (X.ALL_KEYS_V3.length === 66 && X.APPT_KEYS.length === 14 && !X.ALL_KEYS_V3.some(x => /^appointment_port|^card_port|^port$/.test(x))
+    return (X.ALL_KEYS_V3.length === 68 && X.APPT_KEYS.length === 14 && !X.ALL_KEYS_V3.some(x => /^appointment_port|^card_port|^port$/.test(x))
       && J(X.outputSchema('appointment_ticket', 'ai-doc-v3').properties.fields.items.properties.name.enum) === J(k) && k.indexOf('port') === -1) || 'keys';
   });
   await check('the EIR / payment / fee / shipping schemas carry no port property', () => {

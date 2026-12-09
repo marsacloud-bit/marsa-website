@@ -844,6 +844,8 @@
           ? h('button', { class: 'btn btn-sm btn-primary', type: 'button', text: tr('activate'), 'data-pf-sub-act': 'activate', on: { click: function () { openActivate(s); } } })
           : h('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: tr('suspendSub'), 'data-pf-sub-act': 'suspend', on: { click: function () { openSuspend(s); } } }),
         h('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: tr('usage'), 'data-pf-sub-act': 'usage', on: { click: function () { openUsage(s); } } }),
+        typeof api.platformAiBoost === 'function'
+          ? h('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: tr('aiBoost'), 'data-pf-sub-act': 'boost', on: { click: function () { openAiBoost(s); } } }) : null,
         (function () { var b = h('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: tr('recount'), 'data-pf-sub-act': 'recount' }); b.addEventListener('click', function () { recount(s, b); }); return b; })()
       ]);
       cells.push(h('td', null, acts));
@@ -990,6 +992,63 @@
       done: function (data) {
         showMsg(data.unchanged ? tr('unchangedSub', { name: name }) : tr('activatedSub', { name: name }), 'success');
         reloadAfterChange();
+      }
+    });
+  }
+  // «رفع حصة القراءة مؤقتًا» (20261220000100 platform_ai_boost): extra readings per day + extra monthly budget until a day
+  // (at most 30 days ahead), with a reason; «إلغاء الرفع» clears it. Audited on the server.
+  var BOOST_MAX_DAILY = 5000, BOOST_MAX_BUDGET = 500, BOOST_MAX_DAYS = 30;
+  function addDays(iso, n) {
+    var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  // the boost form values → {ok, payload} or {ok:false, field, key}
+  function boostPayload(v, today) {
+    if (v.clear) return { ok: true, payload: { until: null, reason: v.reason } };
+    var daily = v.daily === '' ? 0 : Number(v.daily), budget = v.budget === '' ? 0 : Number(v.budget);
+    if (!isFinite(daily) || daily < 0 || daily > BOOST_MAX_DAILY || Math.floor(daily) !== daily) return { ok: false, field: 'daily', key: 'boostErrDaily' };
+    if (!isFinite(budget) || budget < 0 || budget > BOOST_MAX_BUDGET) return { ok: false, field: 'budget', key: 'boostErrBudget' };
+    if (!daily && !budget) return { ok: false, field: 'daily', key: 'boostErrNone' };
+    if (!validDay(v.until) || v.until < today || v.until > addDays(today, BOOST_MAX_DAYS)) return { ok: false, field: 'until', key: 'boostErrUntil' };
+    return { ok: true, payload: { daily_extra: daily, budget_extra_usd: budget, until: v.until, reason: v.reason } };
+  }
+  // a day (YYYY-MM-DD) as Gregorian + Hijri (Umm al-Qura, digits 0-9): '2026-12-16 / 1448/06/26 هـ'; Gregorian only without Intl
+  function dualDay(iso) {
+    var s = String(iso || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    try {
+      var p = {};
+      new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' })
+        .formatToParts(new Date(s + 'T12:00:00Z')).forEach(function (x) { p[x.type] = x.value; });
+      return p.year && p.month && p.day ? s + ' / ' + String(p.year).replace(/\D/g, '') + '/' + p.month + '/' + p.day + ' ' + (lang() === 'en' ? 'AH' : 'هـ') : s;
+    } catch (e) { return s; }
+  }
+  function openAiBoost(s) {
+    var name = subOrgName(s), today = riyadhToday(), f = {};
+    return reasonFlow({
+      id: 'pf-boost-dialog', title: tr('boostTitle', { name: name }), lead: tr('boostLead'), okText: tr('aiBoost'),
+      extra: function (d) {
+        f.daily = fieldEl({ id: 'pf-boost-daily', label: tr('boostDaily'), type: 'number', min: 0, step: 1, inputmode: 'numeric', dir: 'ltr', value: '', hint: tr('boostDailyHint') });
+        f.budget = fieldEl({ id: 'pf-boost-budget', label: tr('boostBudget'), type: 'number', min: 0, step: 'any', inputmode: 'decimal', dir: 'ltr', value: '', hint: tr('boostBudgetHint') });
+        f.until = fieldEl({ id: 'pf-boost-until', label: tr('boostUntil'), type: 'date', dir: 'ltr', value: addDays(today, 7), hint: tr('boostUntilHint') });
+        f.clear = fieldEl({ id: 'pf-boost-clear', type: 'checkbox', label: tr('boostClear'), hint: tr('boostClearHint') });
+        d.body.appendChild(grid([f.daily.group, f.budget.group, f.until.group]));
+        d.body.appendChild(f.clear.group);
+        return f;
+      },
+      confirmText: function (a) {
+        return a.extra.clear.input.checked ? tr('boostConfirmClear', { name: name })
+          : tr('boostConfirm', { name: name, daily: fmtNum(Number(inputVal(a.extra.daily.input)) || 0), budget: fmtNum(Number(inputVal(a.extra.budget.input)) || 0), until: dualDay(inputVal(a.extra.until.input)) });
+      },
+      run: function (a) {
+        var x = boostPayload({ daily: inputVal(f.daily.input), budget: inputVal(f.budget.input), until: inputVal(f.until.input), clear: f.clear.input.checked, reason: a.reason }, today);
+        [f.daily, f.budget, f.until].forEach(function (g) { fieldError(g.input, null); });
+        if (!x.ok) { fieldError(f[x.field].input, tr(x.key)); return Promise.resolve({ data: null, error: { code: 'MRS_INVALID', field: x.field, message: tr(x.key) } }); }
+        return api.platformAiBoost(s.org_id, x.payload);
+      },
+      done: function (data, a) {
+        showMsg(a.extra.clear.input.checked ? tr('boostCleared', { name: name })
+          : tr('boostSaved', { name: name, cap: fmtNum(Number(data.daily_cap_effective) || 0) }), 'success');
       }
     });
   }

@@ -2310,6 +2310,208 @@
   }
 
   /* ------------------------------------------------------------------
+     «إدخال المعاملات المنتهية» — the archive entry of finished transactions (20261220000100). A batch of files (a
+     folder per transaction, or one folder of everything): register (sha256 + size first) → upload the bytes to the
+     registered path (the documents bucket, once, upsert false) → mark stored → the reading queue (claim ≤ 3 → the Edge
+     Function ai-extract doc_type 'archive' → file result) → the groups (one per transaction, rebuilt by regroup) → staff
+     review → archiveApprove (one atomic call: the transaction, its documents, the back-dated stages; nothing is shown
+     to the client, no notification). Files are never deleted (hide); every write is version-checked on the group.
+     ------------------------------------------------------------------ */
+  function arcPick(src, keys) {
+    var out = {};
+    src = src && typeof src === 'object' ? src : {};
+    keys.forEach(function (k) { if (src[k] !== undefined) out[k] = src[k]; });
+    return out;
+  }
+  function arcId(id, field) { return isUuid(id) ? null : Promise.resolve(fail('MRS_REQUIRED', field)); }
+  var ARC_BATCH_KEYS = ['branch_id', 'title', 'is_trial', 'idempotencyKey'];
+  var ARC_FILE_KEYS = ['client_key', 'folder', 'name', 'mime', 'size', 'sha256', 'kind_hint'];
+  var ARC_RESULT_KEYS = ['outcome', 'extraction_id', 'kind', 'page_types', 'declaration_stage', 'meta', 'usage_id', 'reused', 'error_code'];
+  var ARC_GROUP_FILTER_KEYS = ['status', 'q', 'limit', 'offset'];
+  var ARC_EIR_KEYS = ['version', 'file_id', 'container_no', 'returned_at', 'depot'];
+  var ARC_BOOST_KEYS = ['daily_extra', 'budget_extra_usd', 'until', 'reason'];
+  var ARC_MAX_BYTES = 26214400;
+  // o = { orgId?, title, branchId?, isTrial?, idempotencyKey? } → batch { id, org_id, branch_id, title, is_trial, status
+  //   open|paused|closed, pause_reason, created_at, …, progress }
+  function archiveCreateBatch(o) {
+    o = o || {};
+    var p = arcPick({ title: o.title, branch_id: o.branchId || undefined, is_trial: o.isTrial ? true : undefined }, ARC_BATCH_KEYS);
+    return inActiveOrg(o.orgId, function (oid) {
+      return idemRpc('archive_create_batch', o.idempotencyKey, function (k) { return { p_org: oid, p_payload: withKey(p, k) }; });
+    });
+  }
+  // filter = { status? open|paused|closed|live } → [batch + progress]
+  function archiveListBatches(orgIdArg, filter) {
+    if (!configured) return demoOnly();
+    var f = arcPick(filter, ['status']);
+    return aiOrg(orgIdArg).then(function (r) { return r.error ? r : rpc('archive_list_batches', { p_org: r.data, p_filter: f }); });
+  }
+  // files = [≤ 200 {client_key, folder?, name, mime?, size, sha256, kind_hint?}] → [{client_key, file_id, storage_path, state
+  //   registered|duplicate|…, stored, dup_of, again, reused:{kind, extraction_id}|null}] — upload only rows with state
+  //   'registered' and stored false
+  function archiveRegisterFiles(batchId, files) {
+    if (!configured) return demoOnly();
+    var bad = arcId(batchId, 'archive_batch'); if (bad) return bad;
+    if (!Array.isArray(files) || !files.length || files.length > 200) return Promise.resolve(fail('MRS_INVALID', 'files'));
+    return rpc('archive_register_files', { p_batch: batchId, p_payload: { files: files.map(function (x) { return arcPick(x, ARC_FILE_KEYS); }) } });
+  }
+  // the bytes of a registered file to its storage_path (the archive insert policy: once, by the registering user)
+  function archiveUploadBytes(path, file) {
+    if (!configured) return demoOnly();
+    if (!file || typeof path !== 'string' || !/^[0-9a-f-]{36}\/a_[0-9a-f-]{36}\/[0-9a-f-]{36}\/[^/]+$/i.test(path)) return Promise.resolve(fail('MRS_INVALID', 'storage_path'));
+    if (file.size > ARC_MAX_BYTES) return Promise.resolve(fail('MRS_FILE_TOO_LARGE'));
+    return online(function (c) {
+      return c.storage.from('documents').upload(path, file, { upsert: false, contentType: file.type || 'application/octet-stream' });
+    });
+  }
+  // the stored bytes of an archive file (for the reading queue / the preview) → Blob
+  function archiveFileBlob(path) {
+    if (!configured) return demoOnly();
+    if (typeof path !== 'string' || !/^[0-9a-f-]{36}\/a_[0-9a-f-]{36}\//i.test(path)) return Promise.resolve(fail('MRS_INVALID', 'storage_path'));
+    return online(function (c) { return c.storage.from('documents').download(path); });
+  }
+  // after the upload → file (state queued | attachment | reused); MRS_ARCHIVE_NOT_STORED = the bytes are not there yet
+  function archiveMarkStored(fileId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(fileId, 'archive_file'); if (bad) return bad;
+    return rpc('archive_mark_stored', { p_file: fileId });
+  }
+  // n 1..3 → { files:[{file_id, storage_path, name, mime, sha256, size_bytes}], daily_remaining } (a 10 minute lease)
+  //   (MRS_ARCHIVE_PAUSED quota|budget|staff, MRS_ARCHIVE_CLOSED)
+  function archiveClaim(batchId, n) {
+    if (!configured) return demoOnly();
+    var bad = arcId(batchId, 'archive_batch'); if (bad) return bad;
+    var k = Math.max(1, Math.min(3, parseInt(n, 10) || 1));
+    return rpc('archive_claim', { p_batch: batchId, p_payload: { n: k } });
+  }
+  // the reading of a claimed file (the lease holder). payload = { outcome read|failed, extraction_id? (a read kind: the saved
+  //   reading of these bytes), kind?, page_types?, declaration_stage? prepared|final, meta? {importer_no, port_hint,
+  //   corrections, warnings}, usage_id?, reused?, error_code? (daily_cap / budget pause the batch) } → { file, progress }
+  function archiveFileResult(fileId, payload) {
+    if (!configured) return demoOnly();
+    var bad = arcId(fileId, 'archive_file'); if (bad) return bad;
+    return rpc('archive_file_result', { p_file: fileId, p_payload: arcPick(payload, ARC_RESULT_KEYS) });
+  }
+  function archivePause(batchId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(batchId, 'archive_batch'); if (bad) return bad;
+    return rpc('archive_pause', { p_batch: batchId });
+  }
+  function archiveResume(batchId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(batchId, 'archive_batch'); if (bad) return bad;
+    return rpc('archive_resume', { p_batch: batchId });
+  }
+  function archiveClose(batchId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(batchId, 'archive_batch'); if (bad) return bad;
+    return rpc('archive_close', { p_batch: batchId });
+  }
+  // the groups rebuilt (staff moves are kept) → progress
+  function archiveRegroup(batchId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(batchId, 'archive_batch'); if (bad) return bad;
+    return rpc('archive_regroup', { p_batch: batchId });
+  }
+  // → { files:{total, registered, stored, queued, reading, read, failed, …}, groups:{total, …}, paused, pause_reason, … }
+  function archiveProgress(batchId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(batchId, 'archive_batch'); if (bad) return bad;
+    return rpc('archive_progress', { p_batch: batchId });
+  }
+  // filter = { status? reading|ready|review|conflict|approved|attached|skipped|open, q?, limit? ≤ 200, offset? }
+  //   → { rows:[group row], total, is_trial, provider, provider_label }
+  function archiveListGroups(batchId, filter) {
+    if (!configured) return demoOnly();
+    var bad = arcId(batchId, 'archive_batch'); if (bad) return bad;
+    return rpc('archive_list_groups', { p_batch: batchId, p_filter: arcPick(filter, ARC_GROUP_FILTER_KEYS) });
+  }
+  // → the plan (bl_number, containers, client {chosen, method, …}, values, steps, final_status, duplicates, eir, …) + group,
+  //   files, blocking
+  function archiveGetGroup(groupId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(groupId, 'archive_group'); if (bad) return bad;
+    return rpc('archive_get_group', { p_group: groupId });
+  }
+  // the staff choice of a value: key bl_number|invoice_number|invoice_type|currency|total|declaration_number|operation|mode|
+  //   cargo_unit_type; value null clears → group row (MRS_ARCHIVE_STALE: reload the group)
+  function archiveChoose(groupId, version, key, value, fileId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(groupId, 'archive_group'); if (bad) return bad;
+    var p = { version: version, key: key, value: value == null || value === '' ? null : String(value) };
+    if (isUuid(fileId)) p.file_id = fileId;
+    return rpc('archive_choose', { p_group: groupId, p_payload: p });
+  }
+  function archiveSetClient(groupId, version, clientId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(groupId, 'archive_group'); if (bad) return bad;
+    if (clientId != null && !isUuid(clientId)) return Promise.resolve(fail('MRS_INVALID', 'client'));
+    return rpc('archive_set_client', { p_group: groupId, p_payload: { version: version, client_id: clientId || null } });
+  }
+  // target = a group id, or 'new' → { file, from, to }
+  function archiveMoveFile(fileId, target) {
+    if (!configured) return demoOnly();
+    var bad = arcId(fileId, 'archive_file'); if (bad) return bad;
+    if (target !== 'new' && !isUuid(target)) return Promise.resolve(fail('MRS_REQUIRED', 'group_id'));
+    return rpc('archive_move_file', { p_file: fileId, p_payload: target === 'new' ? { new_group: true } : { group_id: target } });
+  }
+  function archiveSetKind(fileId, kind) {
+    if (!configured) return demoOnly();
+    var bad = arcId(fileId, 'archive_file'); if (bad) return bad;
+    return rpc('archive_set_kind', { p_file: fileId, p_kind: kind == null ? null : String(kind) });
+  }
+  // hidden, never deleted (the bytes stay); reason required
+  function archiveHideFile(fileId, reason) {
+    if (!configured) return demoOnly();
+    var bad = arcId(fileId, 'archive_file'); if (bad) return bad;
+    if (reason == null || String(reason).trim() === '') return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    return rpc('archive_hide_file', { p_file: fileId, p_reason: String(reason) });
+  }
+  function archiveRetryFile(fileId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(fileId, 'archive_file'); if (bad) return bad;
+    return rpc('archive_retry_file', { p_file: fileId });
+  }
+  // a transport writer approves an empty-return receipt: { version, file_id, container_no (null removes), returned_at (date
+  //   AND time), depot } → group row
+  function archiveApproveEir(groupId, payload) {
+    if (!configured) return demoOnly();
+    var bad = arcId(groupId, 'archive_group'); if (bad) return bad;
+    return rpc('archive_approve_eir', { p_group: groupId, p_payload: arcPick(payload, ARC_EIR_KEYS) });
+  }
+  // action skip | attach (+ transactionId: one of plan.duplicates) → group row
+  function archiveResolveDuplicate(groupId, version, action, transactionId) {
+    if (!configured) return demoOnly();
+    var bad = arcId(groupId, 'archive_group'); if (bad) return bad;
+    var p = { version: version, action: action };
+    if (action === 'attach') p.transaction_id = transactionId || null;
+    return rpc('archive_resolve_duplicate', { p_group: groupId, p_payload: p });
+  }
+  function archiveSkipGroup(groupId, reason) {
+    if (!configured) return demoOnly();
+    var bad = arcId(groupId, 'archive_group'); if (bad) return bad;
+    if (reason == null || String(reason).trim() === '') return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    return rpc('archive_skip_group', { p_group: groupId, p_reason: String(reason) });
+  }
+  // «اعتماد المعاملة كمنتهية» (after the staff confirmation): → { transaction_id, ref, final_status, group, opening {status},
+  //   steps, events_n, documents_n, declaration, appointments, eir }
+  //   (MRS_ARCHIVE_BLOCKED client|bl_number|containers|conflict, MRS_ARCHIVE_READING, MRS_ARCHIVE_TRIAL_CLIENT, MRS_ARCHIVE_STALE)
+  function archiveApprove(groupId, version, idempotencyKey) {
+    if (!configured) return demoOnly();
+    var bad = arcId(groupId, 'archive_group'); if (bad) return bad;
+    return idemRpc('archive_approve', idempotencyKey, function (k) {
+      return { p_group: groupId, p_payload: withKey({ version: version, confirm: true }, k) };
+    });
+  }
+  // a platform admin raises an org's reading quota for a while: { daily_extra 0..5000, budget_extra_usd 0..500, until
+  //   (≤ today + 30; leave out to clear), reason } → { org_id, boost {daily, budget_usd, until, reason}|null, daily_cap_effective }
+  function platformAiBoost(orgIdArg, payload) {
+    if (!configured) return demoOnly();
+    if (!isUuid(orgIdArg)) return Promise.resolve(fail('MRS_REQUIRED', 'org'));
+    return rpc('platform_ai_boost', { p_org: orgIdArg, p_payload: arcPick(payload, ARC_BOOST_KEYS) });
+  }
+
+  /* ------------------------------------------------------------------
      One stage list everywhere (owner review 2026-11-26). The 11 internal stages (operational_status) are the engine;
      a user sees the OWNER step that holds the internal stage, from the transaction's stage set (tx_stage_sets /
      tx_stage_steps, 20261204000100: per org and transaction kind) — the same list as the #tx timeline
@@ -3418,9 +3620,12 @@
   // 20261121000100: + appointment_ticket (needs transactionId) / empty_return_receipt (≤ 8 MB)
   // 20261122000100: + payment_proof / appointment_invoice (the payment form: ≤ 4 MB each, ≤ 6 documents, one per call)
   var AI_DOC_TYPES_V3 = ['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'supplier_invoice', 'auto',
-    'appointment_ticket', 'empty_return_receipt', 'payment_proof', 'appointment_invoice', 'fee_invoice'];
+    'appointment_ticket', 'empty_return_receipt', 'payment_proof', 'appointment_invoice', 'fee_invoice', 'archive'];
+  // 20261220000100: + archive (the archive entry: page classification + the reading of the main kind, one call per file)
   // 20261218000100: + fee_invoice (the transaction's fee invoices: ≤ 4 MB like the payment documents)
   var AI_FEE_TYPES = ['fee_invoice'];
+  // the document kinds the archive reads (extract.js ARCHIVE_READ_DOC_KINDS): o.archiveKind of an archive request
+  var AI_ARCHIVE_KINDS = ['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'appointment'];
   var AI_MAX_EIR_BYTES = 8 * 1024 * 1024;
   var AI_PAY_TYPES = ['payment_proof', 'appointment_invoice'];
   var AI_MAX_PAY_BYTES = 4 * 1024 * 1024;
@@ -3453,6 +3658,8 @@
       var code = b && typeof b.error === 'string' && Object.prototype.hasOwnProperty.call(AI_EDGE_ERRORS, b.error) ? AI_EDGE_ERRORS[b.error] : null;
       if (code === 'MRS_AI_WRONG_DOCUMENT') return fail(code, typeof b.reason === 'string' ? b.reason : null);
       if (b && b.error === 'transaction_required') return fail('MRS_REQUIRED', 'transaction_id');
+      // a request the function refused (bad_request): field says so, e.g. an ai-extract not redeployed after an update
+      if (b && b.error === 'bad_request') return fail(code, 'bad_request');
       if (code) return fail(code);
       if (err && (err.name === 'FunctionsFetchError' || err.name === 'FunctionsRelayError')) return fail('MRS_NETWORK');
       return fail('MRS_AI_FAILED');
@@ -3460,7 +3667,8 @@
   }
   // o = { orgId?, docType: bill_of_lading|commercial_invoice|customs_declaration|supplier_invoice|auto (+ packing_list with v3),
   //       file: { media_type, data_b64 }, transactionId?, lang?, promptVersion?: 'ai-doc-v3',
-  //       readingMode?: 'quick' (v3 shipping documents / auto: the key fields + compact items; the answer says reading_mode) }
+  //       readingMode?: 'quick' (v3 shipping documents / auto: the key fields + compact items; the answer says reading_mode),
+  //       archiveKind?: a read kind for docType 'archive' (the kind staff chose: no page classification) }
   // → { usage_id, engine, model, prompt_version, doc_type, detected_type, kind, fields [{name, value, confidence 0..1, page, valid}],
   //     extracted_fields, line_items, warnings [{source, code, text, field}], mean_confidence (0..100), raw_text, usage }
   //   (20261121000100: docType appointment_ticket → + appointment {booking_ref, operator_ticket_no, operator_name, appointment_at
@@ -3491,6 +3699,8 @@
       // quick reading (2026-11-14): sent only for 'quick' on a v3 shipping document / auto (a full request is unchanged)
       if (v3 && o.readingMode === 'quick' && AI_QUICK_TYPES.indexOf(docType) !== -1) body.reading_mode = 'quick';
       if (o.transactionId) body.transaction_id = o.transactionId;
+      // 20261220000100: the kind staff chose for an archive file (the reader then skips the page classification)
+      if (v3 && docType === 'archive' && AI_ARCHIVE_KINDS.indexOf(o.archiveKind) !== -1) body.archive_kind = o.archiveKind;
       return ready().then(function (c) {
         return c.functions.invoke('ai-extract', { body: body }).then(function (res) {
           if (res && !res.error && res.data && typeof res.data === 'object' && res.data.usage_id) return ok(res.data);
@@ -5468,6 +5678,15 @@
     listTxFeeInvoices: listTxFeeInvoices, recordFeeInvoicePayment: recordFeeInvoicePayment, listTxFeeTypes: listTxFeeTypes, saveTxFeeType: saveTxFeeType,
     // the transport statement «كشف حركة النقل» (20261219000100)
     transportSheet: transportSheet, transportSheetPick: transportSheetPick, transportSheetFindTx: transportSheetFindTx,
+    // the archive entry of finished transactions «إدخال المعاملات المنتهية» (20261220000100)
+    archiveCreateBatch: archiveCreateBatch, archiveListBatches: archiveListBatches, archiveRegisterFiles: archiveRegisterFiles,
+    archiveUploadBytes: archiveUploadBytes, archiveFileBlob: archiveFileBlob, archiveMarkStored: archiveMarkStored,
+    archiveClaim: archiveClaim, archiveFileResult: archiveFileResult, archivePause: archivePause, archiveResume: archiveResume,
+    archiveClose: archiveClose, archiveRegroup: archiveRegroup, archiveProgress: archiveProgress, archiveListGroups: archiveListGroups,
+    archiveGetGroup: archiveGetGroup, archiveChoose: archiveChoose, archiveSetClient: archiveSetClient, archiveMoveFile: archiveMoveFile,
+    archiveSetKind: archiveSetKind, archiveHideFile: archiveHideFile, archiveRetryFile: archiveRetryFile,
+    archiveApproveEir: archiveApproveEir, archiveResolveDuplicate: archiveResolveDuplicate, archiveSkipGroup: archiveSkipGroup,
+    archiveApprove: archiveApprove, platformAiBoost: platformAiBoost,
     // one stage list everywhere (20261216007100): the owner steps (pure helpers), the org's stage sets, the steps per transaction
     stages: STAGES, listStageSets: listStageSets, txStageSteps: txStageSteps,
     listMovements: listMovements, driverDirectory: driverDirectory, portOperators: portOperators, listCustomsPorts: listCustomsPorts,

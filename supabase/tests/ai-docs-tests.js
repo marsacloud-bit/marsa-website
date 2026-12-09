@@ -198,7 +198,7 @@ async function secFile() {
   // later phases may follow this file (20261115000100 convert_in_place, 20261116000100 doc_match); none may sort before it unnoticed
   const LATER_PHASES = ['20261115000100_convert_in_place.sql', '20261116000100_doc_match.sql', '20261117000100_legacy_core.sql',
     '20261118000100_legacy_tx.sql', '20261119000100_legacy_docs.sql', '20261120000100_legacy_decl.sql', '20261121000100_legacy_appt.sql',
-    '20261122000100_legacy_pay.sql', '20261123000100_legacy_daftra.sql', '20261124000100_legacy_reports.sql', '20261125000100_legacy_import.sql', '20261126000100_doc_match_packing.sql', '20261127000100_tx_draft_approval.sql', '20261128000100_return_extension.sql', '20261129000100_mfa_off.sql', '20261130000100_tx_container_count.sql', '20261201000100_legacy_gaps.sql', '20261202000100_org_logo.sql', '20261203000100_draft_client_hidden.sql', '20261204000100_tx_stage_sets.sql', '20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql', '20261216010100_collection_stage.sql', '20261216011100_tx_stage_actions.sql', '20261217000100_acct_opening_search.sql', '20261218000100_tx_fee_invoices.sql', '20261219000100_tx_transport.sql'];
+    '20261122000100_legacy_pay.sql', '20261123000100_legacy_daftra.sql', '20261124000100_legacy_reports.sql', '20261125000100_legacy_import.sql', '20261126000100_doc_match_packing.sql', '20261127000100_tx_draft_approval.sql', '20261128000100_return_extension.sql', '20261129000100_mfa_off.sql', '20261130000100_tx_container_count.sql', '20261201000100_legacy_gaps.sql', '20261202000100_org_logo.sql', '20261203000100_draft_client_hidden.sql', '20261204000100_tx_stage_sets.sql', '20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql', '20261216010100_collection_stage.sql', '20261216011100_tx_stage_actions.sql', '20261217000100_acct_opening_search.sql', '20261218000100_tx_fee_invoices.sql', '20261219000100_tx_transport.sql', '20261220000100_tx_archive_entry.sql'];
   await check('this file is present; only the listed later phases follow it', () => {
     const later = migFiles().filter(f => f > MIG);
     return (migFiles().includes(MIG) && later.every(f => LATER_PHASES.includes(f))) || 'unexpected later files: ' + later.join(', ');
@@ -307,7 +307,7 @@ async function secGrants() {
                          FROM pg_proc p WHERE p.pronamespace = 'app'::regnamespace AND (p.proname LIKE 'ai\\_%' OR p.proname = 'tg_ai_usage_guard')`);
     // 20261208000100: + ai_provider_chain (no API role) and ai_is_engine (authenticated: the extraction trigger)
     const bad = r.filter(x => x.a || x.s || (x.u && !['ai_model', 'ai_usage_claimable', 'ai_usage_source_ok', 'ai_is_engine'].includes(x.proname)));
-    return (r.length === 14 && bad.length === 0) || J(r);   // 20261209000100: + ai_key_json (no API role); 20261212000100: + ai_check_tier (no API role)
+    return (r.length === 19 && bad.length === 0) || J(r);   // 20261220000100: + ai_boost_on / ai_boost_daily / ai_boost_budget / ai_daily_remaining / ai_budget_left (no API role); 20261209000100: + ai_key_json (no API role); 20261212000100: + ai_check_tier (no API role)
   });
   await check('ai_access / ai_get_settings / ai_save_settings: authenticated only (not anon, not service_role), SECURITY DEFINER', async () => {
     const r = await q(`SELECT p.proname, p.prosecdef d, has_function_privilege('anon', p.oid, 'EXECUTE') a,
@@ -1249,7 +1249,7 @@ async function secV3() {
   section('7e. prompt ai-doc-v3: packing_list, extended keys, containers, compatibility, dedupe-before-call (mocked Claude)');
   await check('v3 exports; the default stays ai-doc-v2 (v2 callers unchanged): DOC_TYPES / ALL_KEYS / SYSTEM untouched', () =>
     (X.PROMPT_VERSION === 'ai-doc-v2' && X.PROMPT_VERSION_V3 === 'ai-doc-v3' && J(X.PROMPT_VERSIONS) === J(['ai-doc-v2', 'ai-doc-v3'])
-      && !X.DOC_TYPES.includes('packing_list') && X.DOC_TYPES_V3.includes('packing_list') && X.ALL_KEYS.length === 28 && X.ALL_KEYS_V3.length === 66 /* 42 + the 8 declaration keys (20261120000100) + the 16 card / EIR keys (20261121000100) */ && X.SHIP_KEYS_V3.length === 50
+      && !X.DOC_TYPES.includes('packing_list') && X.DOC_TYPES_V3.includes('packing_list') && X.ALL_KEYS.length === 28 && X.ALL_KEYS_V3.length === 68 /* 42 + the 8 declaration keys (20261120000100) + the 16 card / EIR keys (20261121000100) + the 2 archive keys (20261220000100) */ && X.SHIP_KEYS_V3.length === 50
       && J(X.ALL_KEYS_V3.slice(0, 28)) === J(X.ALL_KEYS) && X.KIND_OF.packing_list === 'packing_list' && X.SYSTEM_V3.startsWith(X.SYSTEM)) || 'exports');
   await check('validateRequest: packing_list only with prompt_version ai-doc-v3; an unknown version → bad_request; no version → ai-doc-v2', () => {
     const t = b => { try { return X.validateRequest(b).prompt_version + ':' + X.validateRequest(b).doc_type; } catch (e) { return e.code; } };
@@ -1686,7 +1686,7 @@ async function secOpsV3(v3Deps, body3, stored) {
   section('7g. ai-doc-v3 appointment card + empty-return receipt (EIR): schemas, normalisation, structure check, wrong document type (mocked Claude)');
   await check('exports: OPS_TYPES are v3 doc types only; ALL_KEYS_V3 = the 50 shipment keys + APPT_KEYS (14) + EIR_KEYS (2); auto keeps the 50; kinds appointment / empty_return_receipt', () =>
     (J(X.OPS_TYPES) === J(['appointment_ticket', 'empty_return_receipt']) && X.OPS_TYPES.every(t => X.DOC_TYPES_V3.includes(t) && !X.DOC_TYPES.includes(t))
-      && J(X.ALL_KEYS_V3.slice(50)) === J(X.APPT_KEYS.concat(X.EIR_KEYS)) && X.APPT_KEYS.length === 14 && X.EIR_KEYS.length === 2
+      && J(X.ALL_KEYS_V3.slice(50, 66)) === J(X.APPT_KEYS.concat(X.EIR_KEYS)) && J(X.ALL_KEYS_V3.slice(66)) === J(['invoice_type', 'importer_no']) && X.APPT_KEYS.length === 14 && X.EIR_KEYS.length === 2
       && J(X.KEYS_FOR_V3.auto) === J(X.SHIP_KEYS_V3) && X.KIND_OF.appointment_ticket === 'appointment' && X.KIND_OF.empty_return_receipt === 'empty_return_receipt'
       && !X.APPT_KEYS.some(k => X.KEYS_FOR_V3.bill_of_lading.includes(k))) || 'exports');
   await check('validateRequest: appointment_ticket / empty_return_receipt only with ai-doc-v3; a card needs transaction_id (transaction_required); an EIR above 8 MB → too_large', () => {
@@ -1859,7 +1859,7 @@ async function secPayV3(v3Deps, body3, stored) {
   section('7h. ai-doc-v3 payment documents: entity / appointment invoice + payment proof (schemas, Fasah rules, channels, wrong document, merge / fill-empty; mocked Claude)');
   await check('exports: PAY_TYPES are v3 doc types only; ALL_KEYS_V3 / KEYS_FOR_V3 unchanged (the readings are not saved as extractions); 4 MB, 6 docs, 12 MB', () =>
     (J(X.PAY_TYPES) === J(['appointment_invoice', 'payment_proof']) && X.PAY_TYPES.every(t => X.DOC_TYPES_V3.includes(t) && !X.DOC_TYPES.includes(t))
-      && X.ALL_KEYS_V3.length === 66 && !X.KEYS_FOR_V3.payment_proof && X.MAX_PAY_BYTES === 4 * 1024 * 1024 && X.PAY_MAX_DOCS === 6
+      && X.ALL_KEYS_V3.length === 68 /* + the archive keys (20261220000100) */ && !X.KEYS_FOR_V3.payment_proof && X.MAX_PAY_BYTES === 4 * 1024 * 1024 && X.PAY_MAX_DOCS === 6
       && X.PAY_MAX_TOTAL_BYTES === 12 * 1024 * 1024 && J(X.PAY_METHODS) === J(['sadad', 'mada', 'fasah_wallet', 'dry_port_wallet', 'bank_transfer', 'cash', 'cheque', 'other'])
       && PAYAI.MAX_DOCS === 6 && PAYAI.MAX_BYTES === X.MAX_PAY_BYTES && PAYAI.MAX_TOTAL_BYTES === X.PAY_MAX_TOTAL_BYTES) || 'exports');
   await check('validateRequest: payment types only with ai-doc-v3; above 4 MB → too_large; no transaction needed', () => {

@@ -286,6 +286,8 @@
       else if (cur) pills.push(U.pill(tx.is_draft ? 'warning' : 'brand', cur.label + (cur.detail ? ' — ' + cur.detail : '')));
       else if (api.label && tx.operational_status) pills.push(U.pill('neutral', api.label('operational_status', tx.operational_status)));
       if (tx.is_draft && !tx.cancelled_at) pills.push(U.pill('warning', t('txv_draft_pending')));
+      // entered after the fact («إدخال المعاملات المنتهية» / the legacy import): tx_actions says so (is_archive is not API-readable)
+      if (S.acts && S.acts.is_archive) pills.push(U.pill('neutral', t('txv_from_archive')));
       var sub = [tx.clients ? tx.clients.name_ar : null, tx.branches ? tx.branches.name_ar : null,
         api.label && tx.operation ? api.label('direction', tx.operation) : null].filter(Boolean).join(' · ');
       P.head.appendChild(el('div', { class: 'txv-head-main' }, [el('h2', { class: 'txv-title' }, [t('txv_title') + ' ', U.ltr(tx.ref)]), el('span', { class: 'txv-pills' }, pills)]));

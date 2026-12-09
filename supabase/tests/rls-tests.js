@@ -663,6 +663,11 @@ const TENANT_TABLES = [
   // no write grant at all: written only through save / hide / record RPCs and the checklist sync)
   ['tx_fee_types', `SELECT id::text id FROM public.tx_fee_types WHERE org_id = $1 LIMIT 1`, 'id::text', 'sort_order = sort_order'],
   ['tx_fee_invoices', `SELECT id::text id FROM public.tx_fee_invoices WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
+  // archive entry (20261220000100): batches / groups / files of the finished-transaction entry (staff of the batch's branch read;
+  // no write grant at all: written only through the archive_* RPCs)
+  ['archive_batches', `SELECT id::text id FROM public.archive_batches WHERE org_id = $1 LIMIT 1`, 'id::text', 'title = title'],
+  ['archive_groups', `SELECT id::text id FROM public.archive_groups WHERE org_id = $1 LIMIT 1`, 'id::text', 'seq = seq'],
+  ['archive_files', `SELECT id::text id FROM public.archive_files WHERE org_id = $1 LIMIT 1`, 'id::text', 'name = name'],
   // storage gate (20261206000100): the ports where an unpaid storage invoice blocks the appointment; the manager overrides
   ['storage_gate_ports', `SELECT id::text id FROM public.storage_gate_ports WHERE org_id = $1 LIMIT 1`, 'id::text', 'is_active = is_active'],
   ['tx_storage_overrides', `SELECT id::text id FROM public.tx_storage_overrides WHERE org_id = $1 LIMIT 1`, 'id::text', 'reason = reason'],
@@ -792,6 +797,22 @@ async function main() {
                    ON CONFLICT DO NOTHING`);
     pass('storage gate fixtures: one override + one container storage row per org');
   } catch (e) { fail('storage gate fixtures', errText(e)); return finish(); }
+  // archive entry (20261220000100): one batch, one group and one registered file per org (as the table owner)
+  try {
+    await db.exec(`WITH o AS (SELECT DISTINCT ON (b.org_id) b.org_id, b.id branch_id,
+                                     (SELECT m.user_id FROM public.memberships m WHERE m.org_id = b.org_id ORDER BY m.created_at LIMIT 1) u
+                                FROM public.branches b WHERE b.org_id = ANY (ARRAY['${A}','${B}']::uuid[]) ORDER BY b.org_id, b.created_at, b.id),
+                   bt AS (INSERT INTO public.archive_batches (org_id, branch_id, title, created_by) SELECT org_id, branch_id, 'أرشيف', u FROM o RETURNING *),
+                   g AS (INSERT INTO public.archive_groups (org_id, batch_id, branch_id, seq) SELECT org_id, id, branch_id, 1 FROM bt RETURNING *),
+                   x AS (SELECT g.*, md5(g.id::text || 'f')::uuid fid FROM g)
+                   INSERT INTO public.archive_files (id, org_id, batch_id, group_id, name, size_bytes, sha256, storage_path, created_by)
+                   SELECT x.fid, x.org_id, x.batch_id, x.id, 'a.pdf', 10, md5(x.id::text) || md5(x.batch_id::text),
+                          x.org_id || '/a_' || x.batch_id || '/' || x.fid || '/a.pdf', bt.created_by
+                     FROM x JOIN bt ON bt.id = x.batch_id`);
+    const n = (await q(`SELECT count(DISTINCT org_id)::int n FROM public.archive_files WHERE org_id = ANY($1)`, [[A, B]]))[0].n;
+    if (n !== 2) throw new Error('archive files for ' + n + ' of the 2 orgs');
+    pass('archive entry fixtures: one batch + group + file per org');
+  } catch (e) { fail('archive entry fixtures', errText(e)); return finish(); }
 
   /* ---------------------------------------------------------------- catalog */
   section('catalog: RLS, grants, function privileges');
@@ -946,6 +967,11 @@ async function main() {
       'save_tx_fee_invoice', 'hide_tx_fee_invoice', 'tx_fee_invoices', 'get_tx_fee_invoice', 'list_tx_fee_invoices', 'record_fee_invoice_payment',
       // tx transport (20261219000100): the transport statement «كشف حركة النقل», the staff pick of a row's transaction, the pick search
       'transport_sheet', 'transport_sheet_pick', 'transport_sheet_find_tx',
+      // tx archive entry (20261220000100): the archive entry of finished transactions + the platform reading boost
+      'archive_create_batch', 'archive_list_batches', 'archive_register_files', 'archive_mark_stored', 'archive_claim', 'archive_file_result',
+      'archive_pause', 'archive_resume', 'archive_close', 'archive_regroup', 'archive_progress', 'archive_list_groups', 'archive_get_group',
+      'archive_choose', 'archive_set_client', 'archive_move_file', 'archive_set_kind', 'archive_hide_file', 'archive_retry_file',
+      'archive_approve_eir', 'archive_resolve_duplicate', 'archive_skip_group', 'archive_approve', 'platform_ai_boost',
       // legacy daftra review: the audited supplier unlink (bill_admin, reason)
       'unlink_daftra_supplier',
       // legacy reports (20261124000100): KPI counts, attention, movements / payments / Fasah scope readers, aging rules (owner write),
@@ -958,7 +984,7 @@ async function main() {
       'legacy_import_commit', 'legacy_import_void', 'legacy_import_get_run', 'legacy_import_list_runs', 'legacy_import_list_rows',
       'legacy_import_skip_rows', 'legacy_import_queue_daftra', 'legacy_import_daftra_candidates'];
     const got = r.map(x => x.proname);
-    if (exp.length !== 350) return 'expected list has ' + exp.length + ' names';   // + transport_sheet, transport_sheet_pick, transport_sheet_find_tx (20261219000100)   // + save_tx_fee_invoice, hide_tx_fee_invoice, tx_fee_invoices, get_tx_fee_invoice, list_tx_fee_invoices, record_fee_invoice_payment (20261218000100)   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
+    if (exp.length !== 374) return 'expected list has ' + exp.length + ' names';   // + 23 archive_* + platform_ai_boost (20261220000100)   // + transport_sheet, transport_sheet_pick, transport_sheet_find_tx (20261219000100)   // + save_tx_fee_invoice, hide_tx_fee_invoice, tx_fee_invoices, get_tx_fee_invoice, list_tx_fee_invoices, record_fee_invoice_payment (20261218000100)   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
     const extra = got.filter(x => !exp.includes(x));
     const missing = exp.filter(x => !got.includes(x));
     return (extra.length === 0 && missing.length === 0) || 'unexpected: ' + extra.join(', ') + ' missing: ' + missing.join(', ');
@@ -1167,7 +1193,17 @@ async function main() {
     ['list_tx_fee_invoices', `SELECT public.list_tx_fee_invoices('${A}', '{}')`],
     ['record_fee_invoice_payment', `SELECT public.record_fee_invoice_payment(gen_random_uuid(), '{}'::jsonb)`],
     ['app.seed_tx_fee_types', `SELECT app.seed_tx_fee_types('${A}')`],
-    ['app.fee_sync_answers', `SELECT app.fee_sync_answers('${TX1}', gen_random_uuid(), 'paid')`]
+    ['app.fee_sync_answers', `SELECT app.fee_sync_answers('${TX1}', gen_random_uuid(), 'paid')`],
+    // tx archive entry (20261220000100)
+    ['archive_create_batch', `SELECT public.archive_create_batch('${A}', '{}'::jsonb)`],
+    ['archive_list_batches', `SELECT public.archive_list_batches('${A}', '{}'::jsonb)`],
+    ['archive_register_files', `SELECT public.archive_register_files(gen_random_uuid(), '{}'::jsonb)`],
+    ['archive_claim', `SELECT public.archive_claim(gen_random_uuid(), '{}'::jsonb)`],
+    ['archive_file_result', `SELECT public.archive_file_result(gen_random_uuid(), '{}'::jsonb)`],
+    ['archive_get_group', `SELECT public.archive_get_group(gen_random_uuid())`],
+    ['archive_approve', `SELECT public.archive_approve(gen_random_uuid(), '{}'::jsonb)`],
+    ['platform_ai_boost', `SELECT public.platform_ai_boost('${A}', '{}'::jsonb)`],
+    ['app.archive_eval', `SELECT app.archive_eval(gen_random_uuid())`]
   ]) await expectErr(`anon cannot call ${fn}`, () => as('anon', sql), /permission denied/);
 
   /* ---------------------------------------------------------------- tenant isolation */
@@ -2053,6 +2089,17 @@ async function main() {
       if (leak.length) return who + ' sees TX1: ' + JSON.stringify(leak);
     }
     return true;
+  });
+  await check('archive entry (20261220000100): adminA reads the org-A batch / group / file; staffB and clientA read nothing of org A; no direct write; RPCs refuse org B', async () => {
+    const n = who => as(who, `SELECT (SELECT count(*) FROM public.archive_batches WHERE org_id = $1) + (SELECT count(*) FROM public.archive_groups WHERE org_id = $1)
+                                     + (SELECT count(*) FROM public.archive_files WHERE org_id = $1) n`, [A]).then(r => Number(r[0].n));
+    const [ad, sb, ca] = [await n('adminA'), await n('staffB'), await n('clientA')];
+    let w = 'ok';
+    try { await as('adminA', `UPDATE public.archive_files SET name = 'x' WHERE org_id = $1`, [A]); } catch (e) { w = /permission denied/.test(e.message) ? 'perm' : e.message; }
+    const batch = (await q(`SELECT id FROM public.archive_batches WHERE org_id = $1 LIMIT 1`, [A]))[0].id;
+    let r = 'ok';
+    try { await as('staffB', `SELECT public.archive_progress($1)`, [batch]); } catch (e) { r = e.message; }
+    return (ad === 3 && sb === 0 && ca === 0 && w === 'perm' && /MRS_NOT_FOUND/.test(r)) || JSON.stringify({ ad, sb, ca, w, r });
   });
   await check('tx_fee_invoices: staffA reads its org-A rows; staffB reads its own and nothing of org A; clientA reads none; no direct write', async () => {
     const a = (await as('staffA', `SELECT count(*)::int n FROM public.tx_fee_invoices WHERE org_id = $1`, [A]))[0].n;

@@ -439,6 +439,11 @@ const P = context().w.MarsaOps.views.txv._pure;
   };
   v = await show({ tx: txRow(), lc: lifecycle('o_active', { next: { code: 'appointment' } }), acts: ACTS(), answer: answered, docs: [] });
   check('loads tx_actions with the transaction and its lifecycle', () => v.rc.some(c => c[0] === 'txActions' && c[1] === TX) || J(v.rc));
+  check('not an archive transaction: no «من الأرشيف» pill', () => !/من الأرشيف/.test(txt(v.root.querySelector('.txv-pills'))) || txt(v.root.querySelector('.txv-pills')));
+  {
+    const va = await show({ tx: txRow(), lc: lifecycle('o_opdone'), acts: ACTS({ is_archive: true }), docs: [] });
+    check('an archive transaction (tx_actions is_archive): the header says «من الأرشيف»', () => /من الأرشيف/.test(txt(va.root.querySelector('.txv-pills'))) || txt(va.root.querySelector('.txv-pills')));
+  }
   check('the checklist sits after the mark box, before the stage\'s sections', () => {
     const m = v.root.querySelector('.txv-pane-main'), kids = m.children.map(n => n.className);
     const iMark = kids.indexOf('txv-markbox'), iActs = kids.indexOf('txv-acts'), iSec = kids.indexOf('txv-sections');
@@ -641,6 +646,13 @@ const P = context().w.MarsaOps.views.txv._pure;
   });
   check('txv.css: the checklist rules (.txv-act*, a red late dot, aria-pressed state)', () =>
     (/\.txv-acts \{/.test(CSS) && /\.txv-dot-act-late \{[^}]*--danger/.test(CSS) && /\.txv-act-opt\[aria-pressed="true"\]/.test(CSS)) || 'css');
+  check('admin.js: both event renderers tag an archive event (payload.source archive) «أرشيف»; the key in ar + en', () => {
+    const adm = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'admin.js'), 'utf8');
+    const ctx = { window: { MarsaI18n: { register(ns, d) { ctx.got = d; } } } }; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'assets', 'i18n', 'admin.js'), 'utf8'), ctx);
+    const d = ctx.got || {};
+    const n = (adm.match(/p\.source === 'archive'/g) || []).length;
+    return (n === 2 && /t\('ev_archive'\)/.test(adm) && d.ar && d.ar.ev_archive === 'أرشيف' && d.en && d.en.ev_archive === 'Archive') || J({ n, ar: d.ar && d.ar.ev_archive });
+  });
   check('tx-view.js: answers go only through answerTxAction (no direct table write)', () => (/'answerTxAction'/.test(SRC.view) && !/tx_action_answers/.test(SRC.view)) || 'write');
 
   console.log('\n' + '-'.repeat(70));
