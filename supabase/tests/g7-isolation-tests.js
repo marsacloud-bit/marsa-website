@@ -712,7 +712,10 @@ const NOT_EXERCISED = ['accept_invitation', 'ack_alert', 'import_commit', 'porta
   // tx fee invoices (20261218000100): get / hide / record take a fee invoice id (the builder sends a transaction id → MRS_NOT_FOUND
   // fee_invoice); the minimal save payload has no fee type (MRS_REQUIRED for B too); isolation (other branch / org / roles / client /
   // anon) is asserted by tx-fee-invoices-sql-tests.js and rls-tests.js
-  'get_tx_fee_invoice', 'hide_tx_fee_invoice', 'record_fee_invoice_payment', 'record_fee_invoice_payment[min]', 'save_tx_fee_invoice[min]'];
+  'get_tx_fee_invoice', 'hide_tx_fee_invoice', 'record_fee_invoice_payment', 'record_fee_invoice_payment[min]', 'save_tx_fee_invoice[min]',
+  // tx transport (20261219000100): transport_sheet_pick takes an appointment id (the builder sends a transaction id → MRS_NOT_FOUND
+  // appointment); isolation (other branch / org / roles / client / anon) is asserted by tx-transport-sql-tests.js
+  'transport_sheet_pick'];
 async function positiveControl() {
   section('8. positive control: the §1 argument builder with B\'s own staff');
   const fns = (await listRpcs()).filter(f => !PUBLIC_BY_DESIGN[f.proname] && !/^platform_/.test(f.proname));

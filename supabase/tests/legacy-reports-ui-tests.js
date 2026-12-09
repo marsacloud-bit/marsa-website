@@ -254,7 +254,7 @@ check('app-shell NAV: register / fasah_recon (staff), attention_rules (staff), c
     && /\{ id: 'attention_rules', key: 'lrpt\.nav_rules', href: 'admin\.html#attention_rules', icon: 'clock', allow: R\.staff \}/.test(SRC.shell)
     && /\{ id: 'changes', key: 'lrpt\.nav_changes', href: 'admin\.html#changes', icon: 'history', allow: R\.auditRead \}/.test(SRC.shell)
     && (SRC.shell.match(/'lrpt\.nav_register':/g) || []).length === 2
-    && /'transactions', 'register',/.test(SRC.admin) && /'reports', 'fasah_recon',/.test(SRC.admin) && /'attention_rules', 'audit', 'changes',/.test(SRC.admin)) || 'nav');
+    && /'transactions', 'register',/.test(SRC.admin) && /'reports', (?:'transport_sheet', )?'fasah_recon',/.test(SRC.admin) && /'attention_rules', 'audit', 'changes',/.test(SRC.admin)) || 'nav');
 // owner decision 2026-11-18 (docs/owner/sections-decisions.md): the old list is merged into the register «المعاملات»,
 // so every #transactions (with or without a query) opens #register while the register is there; #tx/<id> is untouched
 // review fix 2026-11-20: a plain #transactions (menu, KPI tiles «المعاملات المفتوحة» / «مستندات», «عرض الكل», ?status=) opens it UNFILTERED (reset=1)
@@ -291,7 +291,7 @@ check('lrpt.css: phone width — grid / stack children min-width 0, the column f
     && /\.rpt-table tbody tr\.lrpt-stage-released > td \{ background-color:/.test(CSS) && /td\.is-tone-danger \{ background: #F8D7DA/.test(CSS)
     && !/prefers-color-scheme/.test(CSS) && /\.cf-row \{[^}]*min-block-size: 32px/.test(CSS)) || 'css');
 check('export kit: logReportExport knows the four new reports; every new def report is one of them', () =>
-  (/'movements', 'payments', 'tx_followup', 'fasah_recon'(, 'tx_fees')?\], EXPORT_FORMATS/.test(SRC.supa) && ['movements', 'payments', 'tx_followup'].every(k => K.defs[k] && K.defs[k].report === k)
+  (/'movements', 'payments', 'tx_followup', 'fasah_recon'(, 'tx_fees')?(, 'transport_sheet')?\], EXPORT_FORMATS/.test(SRC.supa) && ['movements', 'payments', 'tx_followup'].every(k => K.defs[k] && K.defs[k].report === k)
     && /report: 'fasah_recon'/.test(SRC.recon)) || 'reports');
 check('every MarsaApi function the step-8 UI calls is exported by supa.js', () => {
   const names = ['dashTxCounts', 'txAttention', 'reportMovements', 'reportPayments', 'reportFasahScope', 'getStatusAgingRules', 'setStatusAgingRules', 'setEmailOtpLogin',
@@ -931,7 +931,7 @@ function rtApi(calls, rows) {
     check('regression: a client / employee id that this org\'s complete lists do not contain is dropped (never sent); the vessel filter stays', () =>
       (first && !('client_id' in first[1]) && !('employee_id' in first[1]) && first[1].vessel === 'MSC X') || J(first));
     check('regression: after an org switch the register starts clean (no filters of the previous org); the org-switch handler resets register / fasah_recon / changes and strips their hash query', () =>
-      (second && !('vessel' in second[1]) && !('client_id' in second[1]) && /var ORG_VIEWS = \['search', 'reports', 'register', 'fasah_recon', 'changes'(, 'tx_fees')?\];/.test(SRC.exp)
+      (second && !('vessel' in second[1]) && !('client_id' in second[1]) && /var ORG_VIEWS = \['search', 'reports', 'register', 'fasah_recon', 'changes'(, 'tx_fees')?(, 'transport_sheet')?\];/.test(SRC.exp)
         && typeof ctx.w.MarsaOps.views.changes._reset === 'function') || J(second));
   }
 

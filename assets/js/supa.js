@@ -473,6 +473,9 @@
       'MRS_PAY_INVOICE_TAKEN:internal_invoice_no': 'الرقم الداخلي للفاتورة ({x}) مستخدم في فاتورة أو سداد آخر.',
       'MRS_INVALID:movement_type': 'نوع السداد لا يطابق من سدّد الفاتورة: المكتب ← «دفعت المؤسسة عن العميل»، والعميل ← «دفع العميل للجهة مباشرة».',
       'MRS_BAD_TRANSITION:not_paid': 'فاتورة السداد غير مسددة بعد (أو لم يُحدَّد من سدّدها)، فلا تُسجَّل في السدادات.',
+      // 20261219000100: the transport statement «كشف حركة النقل»
+      'MRS_BAD_TRANSITION:transaction_cancelled': 'المعاملة المختارة ملغاة؛ اختر معاملة قائمة.',
+      'MRS_BAD_TRANSITION:appointment_status': 'الموعد ملغى أو أُعيدت جدولته، فلا تُختار له معاملة في الكشف.',
       'MRS_INVALID:claim_no_fp': 'رسوم المواعيد: رقم المطالبة هو الرقم المرجعي (Reference No) في فاتورة فسح، وليس الرقم الداخلي FP…. ضع رقم FP في حقل الرقم الداخلي.',
       'MRS_INVALID:internal_invoice_mismatch': 'هذه الفاتورة مسجلة سابقًا برقم داخلي آخر ({x}). صحّح الرقم الداخلي أو اتركه فارغًا.',
       'MRS_BAD_TRANSITION:approved_documents': 'هذا السداد معتمد، فلا تُضاف مرفقاته ولا تُحذف. لتغيير المستندات صحّح السداد ليعود إلى المراجعة.',
@@ -577,6 +580,9 @@
         'cdetail_MRS_INVALID_movement_type': 'The payment type does not match who paid the invoice: office → "the organization paid for the client", client → "the client paid the entity directly".',
         'cdetail_MRS_AI_WRONG_DOCUMENT_not_fee_invoice': 'The document is not a fee invoice (port, discharge, extension or delivery order invoice). Upload the fee invoice itself.',
         'cdetail_MRS_BAD_TRANSITION_not_paid': 'The fee invoice is not paid yet (or who paid it is not set), so it cannot be recorded in the payments.',
+        // 20261219000100: the transport statement
+        'cdetail_MRS_BAD_TRANSITION_transaction_cancelled': 'The chosen transaction is cancelled; choose a live transaction.',
+        'cdetail_MRS_BAD_TRANSITION_appointment_status': 'The appointment is cancelled or rescheduled, so no transaction is chosen for it in the statement.',
         // organisation logo (20261202000100) + the session cap
         MRS_LOGO_TYPE: 'This logo format is not supported. Use a PNG, JPG or WEBP image.',
         MRS_LOGO_TOO_LARGE: 'The logo is larger than 1 MB.',
@@ -2262,6 +2268,45 @@
   // insert (no id) or update (id) of a type (org admin; RLS). code is fixed once saved; no delete (is_active = false)
   function saveTxFeeType(p) {
     return saveRow('tx_fee_types', FEE_TYPE_COLS, p, function () { return orgId(); });
+  }
+
+  /* the transport statement «كشف حركة النقل» from the appointment cards (20261219000100) */
+  // a row (app.tts_row) = { appointment_id, appointment_at, appointment_day (Riyadh YYYY-MM-DD), appointment_no, appointment_status,
+  //   movement_type, source card|manual, card_id, truck_plate, driver_name, driver_phone, declaration_no, container_no, bl_number,
+  //   port_name, port_code, port_source card|transaction|null, card:{declaration_no, bl_number, container_no, port},
+  //   transaction_id, tx_ref, client_id, client_name, branch_id, is_archive, tx_hidden, linked_transaction_id, linked_tx_ref,
+  //   resolved_transaction_id, match ok|review|picked, tone yellow|none, reasons:[no_match|no_numbers|conflict|linked_differs|
+  //   declaration|bl|container], candidates:[{transaction_id, tx_ref, client_name, is_archive, by:[declaration|bl|container],
+  //   linked}], tx_numbers:{declarations[], bls[], containers[]}, pick:{transaction_id, by, by_name, at, reason}|null, can_pick,
+  //   updated_at }
+  // filters = { period? today|week|month|all (default month when no date), date_from?, date_to?, q? (≥ 2), match? ok|review|picked,
+  //   archive? only|exclude, branch_id?, client_id?, transaction_id?, include_cancelled?, sort? appointment_asc|appointment_desc,
+  //   limit? ≤ 2000 (500), offset? } → { total, limit, offset, today, date_from, date_to, fingerprint, rows:[row],
+  //   totals:{count, ok, review, picked, archive, cards, manual} }
+  var TTS_FILTER_KEYS = ['period', 'date_from', 'date_to', 'q', 'match', 'archive', 'branch_id', 'client_id', 'transaction_id',
+    'include_cancelled', 'sort', 'limit', 'offset'];
+  function transportSheet(orgIdArg, filters) {
+    if (!configured) return demoOnly();
+    var src = filters && typeof filters === 'object' ? filters : {}, f = {};
+    TTS_FILTER_KEYS.forEach(function (k) { if (src[k] != null && src[k] !== '') f[k] = src[k]; });
+    return aiOrg(orgIdArg).then(function (r) { return r.error ? r : rpc('transport_sheet', { p_org: r.data, p_filters: f }); });
+  }
+  // the staff choose the transaction of a row (transport writers of the card's branch); txId null clears the pick → the row
+  //   (MRS_FORBIDDEN appointment, MRS_NOT_FOUND transaction, MRS_BAD_TRANSITION transaction_cancelled | appointment_status)
+  function transportSheetPick(appointmentId, txId, reason) {
+    if (!configured) return demoOnly();
+    if (!isUuid(appointmentId)) return Promise.resolve(fail('MRS_REQUIRED', 'appointment'));
+    if (txId != null && !isUuid(txId)) return Promise.resolve(fail('MRS_INVALID', 'transaction'));
+    return rpc('transport_sheet_pick', { p_appointment: appointmentId, p_tx: txId || null,
+      p_reason: reason == null || String(reason).trim() === '' ? null : String(reason) });
+  }
+  // the live transactions the caller may pick (reference, declaration, B/L, container, client; ≥ 2 characters) →
+  //   { items:[{transaction_id, tx_ref, client_id, client_name, branch_id, is_archive, declaration_no, bl_number, containers[]}] }
+  function transportSheetFindTx(orgIdArg, text) {
+    if (!configured) return demoOnly();
+    var t = text == null ? '' : String(text).trim();
+    if (t.length < 2) return Promise.resolve(fail('MRS_INVALID', 'search_query_short'));
+    return aiOrg(orgIdArg).then(function (r) { return r.error ? r : rpc('transport_sheet_find_tx', { p_org: r.data, p_q: t }); });
   }
 
   /* ------------------------------------------------------------------
@@ -4809,7 +4854,7 @@
   // p = { report, format, filters, row_count } — only these keys travel (never rows or totals); the filters are the
   // report's own filter object without limit / offset / empty values (G6a-9: the server stores who / what / how many)
   var EXPORT_REPORTS = ['search', 'transactions', 'containers', 'trips', 'margins', 'costs', 'fasah_sheet',
-    'movements', 'payments', 'tx_followup', 'fasah_recon', 'tx_fees'], EXPORT_FORMATS = ['xlsx', 'csv', 'print'];
+    'movements', 'payments', 'tx_followup', 'fasah_recon', 'tx_fees', 'transport_sheet'], EXPORT_FORMATS = ['xlsx', 'csv', 'print'];
   function logReportExport(p) {
     p = p || {};
     if (!configured) return demoOnly();
@@ -5421,6 +5466,8 @@
     txActions: txActions, answerTxAction: answerTxAction, listStageActions: listStageActions, saveStageAction: saveStageAction,
     saveTxFeeInvoice: saveTxFeeInvoice, hideTxFeeInvoice: hideTxFeeInvoice, txFeeInvoices: txFeeInvoices, getTxFeeInvoice: getTxFeeInvoice,
     listTxFeeInvoices: listTxFeeInvoices, recordFeeInvoicePayment: recordFeeInvoicePayment, listTxFeeTypes: listTxFeeTypes, saveTxFeeType: saveTxFeeType,
+    // the transport statement «كشف حركة النقل» (20261219000100)
+    transportSheet: transportSheet, transportSheetPick: transportSheetPick, transportSheetFindTx: transportSheetFindTx,
     // one stage list everywhere (20261216007100): the owner steps (pure helpers), the org's stage sets, the steps per transaction
     stages: STAGES, listStageSets: listStageSets, txStageSteps: txStageSteps,
     listMovements: listMovements, driverDirectory: driverDirectory, portOperators: portOperators, listCustomsPorts: listCustomsPorts,

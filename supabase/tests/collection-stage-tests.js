@@ -182,7 +182,7 @@ async function secFile() {
     const blocks = s.split('-- from ').slice(1);
     return (blocks.length === 10 && blocks.every(b => /^20\d{12}_\w+\.sql \(latest\)/.test(b) && /CS/.test(b))) || blocks.map(b => b.slice(0, 60));
   });
-  const LATER_PHASES = ['20261216011100_tx_stage_actions.sql', '20261217000100_acct_opening_search.sql', '20261218000100_tx_fee_invoices.sql'];
+  const LATER_PHASES = ['20261216011100_tx_stage_actions.sql', '20261217000100_acct_opening_search.sql', '20261218000100_tx_fee_invoices.sql', '20261219000100_tx_transport.sql'];
   await check('this file is the latest migration (later phases excepted)', () => J(migFiles().filter(f => f > MIG)) === J(LATER_PHASES) || 'later ' + J(migFiles().filter(f => f > MIG)));
   const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
   await check('all_migrations.sql: appended verbatim (up to the next section); the paste note names it', () => {

@@ -181,6 +181,8 @@
       { id: 'reports', key: 'rpt.nav_reports', href: 'admin.html#reports', icon: 'report', allow: R.staff },
       // legacy step 8 (assets/js/rpt/register.js, fasah-recon.js)
       { id: 'register', key: 'lrpt.nav_register', href: 'admin.html#register', icon: 'layers', allow: R.staff },
+      // phase 6 (20261219000100): the transport statement from the appointment cards (assets/js/rpt/transport-sheet.js)
+      { id: 'transport_sheet', key: 'tts.nav_title', href: 'admin.html#transport_sheet', icon: 'truck', allow: R.staff },
       { id: 'fasah_recon', key: 'lrpt.nav_fasah_recon', href: 'admin.html#fasah_recon', icon: 'listCheck', allow: R.staff }
     ] },
     // G6b messaging (assets/js/msg/*.js views, allow 'msgRead'). The G2 contact-form inbox ('messages') stays in 'work'.
@@ -248,7 +250,7 @@
       'bill.nav_billing': 'الفوترة', 'bill.nav_daftra': 'الربط المحاسبي',
       'rpt.nav_group': 'التقارير والبحث', 'rpt.nav_search': 'البحث المتقدم', 'rpt.nav_reports': 'التقارير',
       'rpt.cmdk_advanced': 'بحث متقدم عن «{q}»…',
-      'lrpt.nav_register': 'كشف المعاملات', 'lrpt.nav_fasah_recon': 'المطابقة الشهرية مع فسح', 'lrpt.nav_rules': 'قواعد المتابعة', 'lrpt.nav_changes': 'سجل العمليات',
+      'lrpt.nav_register': 'كشف المعاملات', 'tts.nav_title': 'كشف حركة النقل', 'lrpt.nav_fasah_recon': 'المطابقة الشهرية مع فسح', 'lrpt.nav_rules': 'قواعد المتابعة', 'lrpt.nav_changes': 'سجل العمليات',
       'limp.nav_legacy_import': 'استيراد النظام القديم',
       'msg.nav_group': 'المراسلات', 'msg.nav_inbox': 'صندوق المراسلات', 'msg.nav_contacts': 'جهات الاتصال',
       'msg.nav_templates': 'القوالب والتعليمات', 'msg.nav_channels': 'القنوات', 'msg.nav_inbox_badge': 'محادثات غير مسندة أو تحتاج مراجعة ربط: {n}',
@@ -261,7 +263,7 @@
       'bill.nav_billing': 'Billing', 'bill.nav_daftra': 'Accounting link',
       'rpt.nav_group': 'Reports & search', 'rpt.nav_search': 'Advanced search', 'rpt.nav_reports': 'Reports',
       'rpt.cmdk_advanced': 'Advanced search for "{q}"…',
-      'lrpt.nav_register': 'Transactions statement', 'lrpt.nav_fasah_recon': 'Monthly Fasah reconciliation', 'lrpt.nav_rules': 'Follow-up rules', 'lrpt.nav_changes': 'Operations log',
+      'lrpt.nav_register': 'Transactions statement', 'tts.nav_title': 'Transport statement', 'lrpt.nav_fasah_recon': 'Monthly Fasah reconciliation', 'lrpt.nav_rules': 'Follow-up rules', 'lrpt.nav_changes': 'Operations log',
       'limp.nav_legacy_import': 'Legacy import',
       'msg.nav_group': 'Communications', 'msg.nav_inbox': 'Inbox', 'msg.nav_contacts': 'Contacts',
       'msg.nav_templates': 'Templates & instructions', 'msg.nav_channels': 'Channels', 'msg.nav_inbox_badge': 'Unassigned or link-review conversations: {n}',

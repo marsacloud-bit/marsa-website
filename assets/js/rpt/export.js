@@ -331,7 +331,8 @@
       if (typeof o.rowFilter === 'function') { var kept = o.rowFilter(items.slice()); narrowed = kept.length !== items.length; items = kept; }
       if (!items.length) return { ok: false, error: exportErr('no_rows') };
       if (def.seq) items = items.map(function (x, i) { var y = Object.assign({}, x); y.__seq = i + 1; return y; });
-      var columns = def.columns(ctx);
+      // phase 6: a column drawn on the screen only (a combined cell) never goes to the file; its parts are fileOnly columns
+      var columns = def.columns(ctx).filter(function (c) { return !c.screenOnly; });
       // a numbered file («م») whose screen table has no sequence column (payments): the file gets one in front
       if (def.seq && !columns.some(function (c) { return c.key === 'seq'; })) {
         columns = [{ key: 'seq', label: lt('c_seq'), type: 'int', width: 5, value: function (x) { return x.__seq == null ? null : x.__seq; } }].concat(columns);
@@ -404,7 +405,7 @@
   // org switch (admin.js re-renders the same hash for the new org): drop the previous org's #search / #reports query
   // and the views' remembered filters, so no request carries the old org's branch / client / carrier ids.
   // This listener runs before admin.js' (load order). The boot-time event for the org already shown is ignored.
-  var ORG_VIEWS = ['search', 'reports', 'register', 'fasah_recon', 'changes', 'tx_fees'];
+  var ORG_VIEWS = ['search', 'reports', 'register', 'fasah_recon', 'changes', 'tx_fees', 'transport_sheet'];
   function onOrgSwitch(e) {
     var id = e && e.detail && e.detail.orgId;
     if (!ctxApi || !id || id === ctxApi.orgId) return;
@@ -1308,6 +1309,160 @@
     },
     criteria: function (f, ctx) { return criteriaFrom(f, FEE_FILTERS, ctx); }
   };
+  /* phase 6 (20261219000100): «كشف حركة النقل» — the transport statement from the approved appointment cards (transport_sheet,
+     staff of the org, rows of the caller's branches; owner request 1 Dec 2026, docs/owner/new-tx-flow-redesign-2026-12-01.md ج2).
+     Strings 'tts.<k>' (assets/i18n/tts.js). The same columns draw the screen (rpt/transport-sheet.js: ctx.canPick / ctx.onPick add
+     «اختر المعاملة» in the transaction cell) and the file: the screen's combined «العميل والمعاملة» cell is screenOnly; the file
+     gets the Hijri date, the client, the transaction and the match words as their own fileOnly columns. */
+  function tt(k, vars) {
+    var I = I18N(), key = 'tts.' + k;
+    if (I && typeof I.t === 'function') { var s = I.t(key, vars); if (s != null && s !== key) return s; }
+    return interp(k, vars);
+  }
+  // 'YYYY-MM-DD' (a Riyadh day) → 'yyyy/mm/dd' in the Umm al-Qura calendar, digits 0-9; '' when the browser has no such calendar
+  function hijriDay(day) {
+    var m = DAY_RE.test(day || '') ? String(day).split('-') : null;
+    if (!m || typeof Intl === 'undefined') return '';
+    try {
+      var parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' })
+        .formatToParts(new Date(Date.UTC(+m[0], +m[1] - 1, +m[2], 12)));
+      var o = {};
+      parts.forEach(function (p) { o[p.type] = p.value; });
+      var y = String(o.year || '').replace(/\D/g, ''), mo = String(o.month || '').replace(/\D/g, ''), d = String(o.day || '').replace(/\D/g, '');
+      if (!y || !mo || !d || +y < 1300) return '';
+      return y + '/' + (mo.length < 2 ? '0' + mo : mo) + '/' + (d.length < 2 ? '0' + d : d);
+    } catch (e) { return ''; }
+  }
+  var TTS_REASONS = ['no_match', 'no_numbers', 'conflict', 'linked_differs', 'declaration', 'bl', 'container'];
+  var TTS_MATCH = ['ok', 'review', 'picked'];
+  function ttsReasons(x) { return ((x && x.reasons) || []).filter(function (r) { return TTS_REASONS.indexOf(r) !== -1; }); }
+  function ttsJoin(list) { return list.join(isEn() ? '; ' : '؛ '); }
+  // the words of a row's state (colour never alone): «تحتاج مراجعة: …» / «اختارها الموظف» / «مطابقة»
+  function ttsState(x) {
+    if (!x || TTS_MATCH.indexOf(x.match) === -1) return '';
+    var words = ttsReasons(x).map(function (r) { return tt('reason_' + r); });
+    var head = tt('match_' + x.match);
+    if (x.match === 'picked' && x.pick && x.pick.by_name) head = tt('picked_by', { name: x.pick.by_name });
+    return words.length && x.match === 'review' ? head + ': ' + ttsJoin(words) : head;
+  }
+  function ttsTone(x) { return x && x.tone === 'yellow' ? 'warning' : null; }
+  function ttsTime(x) {
+    var dt = x && x.appointment_at ? riyadhDateTime(x.appointment_at) : '';
+    var tm = dt ? dt.slice(11) : '';
+    return tm && tm !== '00:00' ? tm : '';
+  }
+  // a number cell (truck, phone, declaration, container, B/L): LTR, fixed-width; a card number the shown transaction does not
+  // have is marked (+ the transaction's own numbers in the title); the words are in the transaction cell
+  var TTS_TX_NUM = { declaration: 'declarations', bl: 'bls', container: 'containers' };
+  function ttsNumCell(key, code) {
+    return function (x) {
+      var v = x && x[key];
+      if (v == null || v === '') return NONE;
+      var diff = !!code && ttsReasons(x).indexOf(code) !== -1;
+      var have = diff ? (((x.tx_numbers || {})[TTS_TX_NUM[code]]) || []).filter(Boolean) : [];
+      return el('bdi', { dir: 'ltr', class: 'tts-mono' + (diff ? ' tts-diff' : ''), 'data-diff': diff ? code : null,
+        title: diff ? (have.length ? tt('diff_title', { v: have.join(' · ') }) : tt('diff_none')) : null, text: String(v) });
+    };
+  }
+  var TTS_FILTERS = {
+    period: { label: function () { return tt('crit_period'); }, fmt: function (v) { return tt('period_' + v); } },
+    date_from: { label: function () { return tt('crit_from'); } }, date_to: { label: function () { return tt('crit_to'); } },
+    q: { label: function () { return tt('crit_q'); } },
+    match: { label: function () { return tt('crit_match'); }, fmt: function (v) { return tt('match_' + v); } },
+    archive: { label: function () { return tt('crit_archive'); }, fmt: function (v) { return tt('archive_' + v); } },
+    branch_id: { label: function () { return tt('crit_branch'); }, fmt: function (v) { return branchName(ctxApi, v) || v; } },
+    include_cancelled: { label: function () { return tt('crit_cancelled'); }, fmt: function (v) { return v ? tt('yes') : tt('no'); } },
+    sort: { label: function () { return tt('crit_sort'); }, fmt: function (v) { return tt(v === 'appointment_asc' ? 'sort_asc' : 'sort_desc'); } }
+  };
+  DEFS.transport_sheet = {
+    report: 'transport_sheet', method: 'transportSheet', pageSize: 500, paged: true, seq: true, rowId: function (x) { return x.appointment_id; },
+    read: function (api, f) { return call(api, 'transportSheet', (api && api.orgId) || null, f); },
+    title: function () { return tt('nav_title'); },
+    items: function (d) { return d && Array.isArray(d.rows) ? d.rows : []; },
+    columns: function () {
+      var u = U;
+      return [
+        { key: 'appointment_day', label: tt('c_date'), type: 'date', value: function (x) { return x.appointment_day || (x.appointment_at ? riyadhDay(x.appointment_at) : null); },
+          cell: function (x) {
+            var day = x.appointment_day || (x.appointment_at ? riyadhDay(x.appointment_at) : ''), tm = ttsTime(x), h = hijriDay(day), ui = u();
+            if (!day) return NONE;
+            return el('span', { class: 'tts-date' }, [
+              el('bdi', { dir: 'ltr', class: 'tts-greg', text: day + (tm ? ' ' + tm : '') }),
+              h ? el('span', { class: 'cell-sub tts-hijri' }, [el('bdi', { dir: 'ltr', text: h }), ' ' + tt('hijri_suffix')]) : null,
+              x.appointment_status === 'cancelled' ? (ui ? ui.pill('neutral', tt('cancelled')) : el('span', { text: tt('cancelled') })) : null
+            ]);
+          } },
+        { key: 'appointment_hijri', label: tt('c_hijri'), type: 'text', ltr: true, width: 12, fileOnly: true,
+          value: function (x) { var h = hijriDay(x.appointment_day || (x.appointment_at ? riyadhDay(x.appointment_at) : '')); return h ? h + ' ' + tt('hijri_suffix') : ''; } },
+        { key: 'truck_plate', label: tt('c_truck'), type: 'text', ltr: true, width: 12, cls: 'tts-num', value: function (x) { return x.truck_plate || ''; }, cell: ttsNumCell('truck_plate') },
+        { key: 'driver_name', label: tt('c_driver'), type: 'text', width: 20, cls: 'tts-name', value: function (x) { return x.driver_name || ''; } },
+        { key: 'driver_phone', label: tt('c_phone'), type: 'text', ltr: true, width: 14, cls: 'tts-num', value: function (x) { return x.driver_phone || ''; }, cell: ttsNumCell('driver_phone') },
+        { key: 'declaration_no', label: tt('c_declaration'), type: 'text', ltr: true, width: 14, cls: 'tts-num', value: function (x) { return x.declaration_no || ''; },
+          cell: ttsNumCell('declaration_no', 'declaration'), tone: function (x) { return ttsReasons(x).indexOf('declaration') !== -1 ? 'warning' : null; } },
+        { key: 'container_no', label: tt('c_container'), type: 'text', ltr: true, width: 14, cls: 'tts-num', value: function (x) { return x.container_no || ''; },
+          cell: ttsNumCell('container_no', 'container'), tone: function (x) { return ttsReasons(x).indexOf('container') !== -1 ? 'warning' : null; } },
+        { key: 'bl_number', label: tt('c_bl'), type: 'text', ltr: true, width: 16, cls: 'tts-num', value: function (x) { return x.bl_number || ''; },
+          cell: ttsNumCell('bl_number', 'bl'), tone: function (x) { return ttsReasons(x).indexOf('bl') !== -1 ? 'warning' : null; } },
+        { key: 'port', label: tt('c_port'), type: 'text', width: 14, cls: 'tts-port', value: function (x) { return x.port_name || x.port_code || ''; },
+          cell: function (x) {
+            var v = x.port_name || x.port_code || '';
+            if (!v) return NONE;
+            return el('span', { class: 'tts-port-name' + (x.port_source === 'transaction' ? ' is-from-tx' : ''), title: x.port_source === 'transaction' ? tt('port_from_tx') : null, text: v });
+          } },
+        // the screen: client + transaction (opens #txv/<id>) + the state words + «اختر المعاملة»
+        { key: 'party', label: tt('c_party'), type: 'text', screenOnly: true, cls: 'tts-party',
+          value: function (x) { return x.tx_hidden ? tt('tx_hidden') : [x.client_name || '', x.tx_ref || ''].join(' ').trim(); },
+          cell: function (x, ctx) {
+            var ui = u(), kids = [];
+            if (x.tx_hidden) kids.push(el('span', { class: 'text-muted tts-hidden', text: tt('tx_hidden') }));
+            else if (x.transaction_id && UUID_RE.test(x.transaction_id)) {
+              kids.push(el('span', { class: 'tts-client', text: x.client_name || NONE }));
+              var line = [el('a', { class: 'ops-ref tts-ref', href: '#txv/' + x.transaction_id }, el('bdi', { dir: 'ltr', text: x.tx_ref || String(x.transaction_id).slice(0, 8) }))];
+              if (x.is_archive) line.push(ui ? ui.pill('neutral', tt('archive')) : el('span', { text: tt('archive') }));
+              kids.push(el('span', { class: 'tts-ref-line' }, line));
+            } else kids.push(el('span', { class: 'text-muted tts-none', text: tt('no_tx') }));
+            if (x.match === 'review') {
+              kids.push(ui ? ui.pill('warning', tt('match_review')) : el('span', { text: tt('match_review') }));
+              var rs = ttsReasons(x).map(function (r) { return tt('reason_' + r); });
+              if (rs.length) kids.push(el('span', { class: 'cell-sub tts-why', text: ttsJoin(rs) }));
+            } else if (x.match === 'picked') {
+              kids.push(el('span', { class: 'cell-sub tts-picked-by', title: x.pick && x.pick.reason ? x.pick.reason : null,
+                text: x.pick && x.pick.by_name ? tt('picked_by', { name: x.pick.by_name }) : tt('match_picked') }));
+            }
+            if (ctx && typeof ctx.canPick === 'function' && ctx.canPick(x)) {
+              var review = x.match === 'review';
+              var b = el('button', { type: 'button', class: 'btn btn-sm ' + (review ? 'btn-secondary' : 'btn-ghost') + ' tts-pick', 'data-act': 'tts-pick',
+                'aria-label': tt('pick_aria', { truck: x.truck_plate || x.container_no || '' }), text: review ? tt('pick') : tt('pick_change') });
+              b.addEventListener('click', function (e) { e.preventDefault(); if (typeof ctx.onPick === 'function') ctx.onPick(x); });
+              kids.push(b);
+            }
+            return el('span', { class: 'tts-party-box' }, kids);
+          } },
+        // the file only: the client, the transaction and the state words as their own columns
+        { key: 'client_name', label: tt('c_client'), type: 'text', width: 24, fileOnly: true, value: function (x) { return x.tx_hidden ? '' : (x.client_name || ''); } },
+        { key: 'tx_ref', label: tt('c_tx'), type: 'text', ltr: true, width: 16, fileOnly: true, value: function (x) { return x.tx_hidden ? tt('tx_hidden') : (x.tx_ref || ''); } },
+        { key: 'state', label: tt('c_state'), type: 'text', width: 30, fileOnly: true, value: ttsState, tone: ttsTone }
+      ];
+    },
+    totalsRows: function (d) {
+      var tt0 = (d && d.totals) || {};
+      var total = d && d.total != null ? +d.total : (tt0.count != null ? +tt0.count : 0);
+      // a tile narrowed the rows (match / archive): the tile totals describe more than the file → a plain count line
+      if (tt0.count != null && +tt0.count !== total) return [{ truck_plate: totalLabel(total) }];
+      return [{ truck_plate: tt('tot_line', { n: fmtNum(total, 0), r: fmtNum(+tt0.review || 0, 0), p: fmtNum(+tt0.picked || 0, 0) }) }];
+    },
+    // total = the rows of every filter; totals = the tiles, counted before the match / archive narrowing (20261219000100),
+    // so the reviews are checked only when nothing narrowed them (count = total)
+    verify: function (items, d) {
+      var tt0 = (d && d.totals) || {};
+      var total = d && d.total != null ? +d.total : (tt0.count != null ? +tt0.count : null);
+      if (total != null && total !== items.length) return 'count';
+      var whole = tt0.count == null || total == null || +tt0.count === total;
+      if (whole && tt0.review != null && +tt0.review !== items.filter(function (x) { return x.match === 'review'; }).length) return 'review';
+      return null;
+    },
+    criteria: function (f, ctx) { return criteriaFrom(f, TTS_FILTERS, ctx); }
+  };
   function objMap(tb, k) { var o = {}; Object.keys(tb || {}).forEach(function (c) { o[c] = tb[c] ? tb[c][k] : 0; }); return o; }
   function costKeyLabel(g, x) {
     var own = isEn() ? (x.label_en || x.label_ar) : (x.label_ar || x.label_en);
@@ -1329,7 +1484,9 @@
       TRIP_STATUSES: TRIP_STATUSES, LEVELS: LEVELS, GROUPS: GROUPS, CURRENCIES: CURRENCIES, UUID_RE: UUID_RE, CAP_FILE: CAP_FILE, CAP_PRINT: CAP_PRINT,
       // legacy step 8
       lt: lt, famLab: famLab, attentionText: attentionText, attentionTone: attentionTone, daftraText: daftraText, unitText: unitText, ctrNo: ctrNo, portName: portName,
-      joinList: joinList, criteriaFrom: criteriaFrom, txFilterLabels: txFilterLabels
+      joinList: joinList, criteriaFrom: criteriaFrom, txFilterLabels: txFilterLabels,
+      // phase 6: the Umm al-Qura day of a Riyadh day (the transport statement)
+      hijriDay: hijriDay
     };
   }
 

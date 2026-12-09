@@ -944,6 +944,8 @@ async function main() {
       'stamp_daftra_ref_lookup_verified', 'opening_create_after_review', 'tx_invoice_status_bulk',
       // tx fee invoices (20261218000100): the transaction's fee invoices, the finance statement, «record in payments»
       'save_tx_fee_invoice', 'hide_tx_fee_invoice', 'tx_fee_invoices', 'get_tx_fee_invoice', 'list_tx_fee_invoices', 'record_fee_invoice_payment',
+      // tx transport (20261219000100): the transport statement «كشف حركة النقل», the staff pick of a row's transaction, the pick search
+      'transport_sheet', 'transport_sheet_pick', 'transport_sheet_find_tx',
       // legacy daftra review: the audited supplier unlink (bill_admin, reason)
       'unlink_daftra_supplier',
       // legacy reports (20261124000100): KPI counts, attention, movements / payments / Fasah scope readers, aging rules (owner write),
@@ -956,7 +958,7 @@ async function main() {
       'legacy_import_commit', 'legacy_import_void', 'legacy_import_get_run', 'legacy_import_list_runs', 'legacy_import_list_rows',
       'legacy_import_skip_rows', 'legacy_import_queue_daftra', 'legacy_import_daftra_candidates'];
     const got = r.map(x => x.proname);
-    if (exp.length !== 347) return 'expected list has ' + exp.length + ' names';   // + save_tx_fee_invoice, hide_tx_fee_invoice, tx_fee_invoices, get_tx_fee_invoice, list_tx_fee_invoices, record_fee_invoice_payment (20261218000100)   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
+    if (exp.length !== 350) return 'expected list has ' + exp.length + ' names';   // + transport_sheet, transport_sheet_pick, transport_sheet_find_tx (20261219000100)   // + save_tx_fee_invoice, hide_tx_fee_invoice, tx_fee_invoices, get_tx_fee_invoice, list_tx_fee_invoices, record_fee_invoice_payment (20261218000100)   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
     const extra = got.filter(x => !exp.includes(x));
     const missing = exp.filter(x => !got.includes(x));
     return (extra.length === 0 && missing.length === 0) || 'unexpected: ' + extra.join(', ') + ' missing: ' + missing.join(', ');
@@ -2140,7 +2142,7 @@ async function main() {
     const r = await q(`SELECT domain, count(*)::int n, count(*) FILTER (WHERE client_visible)::int v FROM public.status_labels
                         WHERE domain IN ('report_kind','export_format','search_date_field','portal_payment_status') GROUP BY 1 ORDER BY 1`);
     const m = Object.fromEntries(r.map(x => [x.domain, x]));
-    const ok = m.report_kind && m.report_kind.n === 12 /* + tx_fees (20261218000100) */ /* + fasah_sheet (20261120000100) + movements, payments, tx_followup, fasah_recon (20261124000100) */
+    const ok = m.report_kind && m.report_kind.n === 13 /* + transport_sheet (20261219000100) */ /* + tx_fees (20261218000100) */ /* + fasah_sheet (20261120000100) + movements, payments, tx_followup, fasah_recon (20261124000100) */
       && m.report_kind.v === 0 && m.export_format && m.export_format.n === 3 && m.export_format.v === 0
       && m.search_date_field && m.search_date_field.n === 5 /* + updated (20261124000100) */ && m.search_date_field.v === 0
       && m.portal_payment_status && m.portal_payment_status.n === 4 && m.portal_payment_status.v === 4;

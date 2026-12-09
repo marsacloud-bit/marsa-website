@@ -82,6 +82,13 @@
   return (a gate-out of a full container, another document) → rejected. Neither reading is ever applied: the card becomes
   a draft card (save_appointment_draft) and the EIR a pending proof (create_empty_return_proof) until a staff member
   approves / verifies it. The response (and ai_detail) carries appointment {…} or empty_return {…}.
+  Port of the card (owner phase 6 «كشف حركة النقل», migration 20261219000100_tx_transport.sql): the card schema carries a
+  top-level plain string `port` ('' = not printed; no new union-typed parameter, no new field key: app.extraction_field_keys
+  is unchanged, so the port is never in extracted_fields / fields). It is normalised (normPort: bidi / control marks, Western
+  digits, one line, a leading «Port:» / «الميناء:» label and placeholders like N/A or -- dropped, ≤ 120 chars) and returned as
+  appointment.port (null when not printed), which app.extraction_appt_detail_ok accepts from 20261219000100 on. The port is
+  informative only: a card without it is never rejected, and a missing / malformed port (another provider may answer a
+  number or leave it out) never fails the reading nor moves it to the next provider (warning port_unreadable).
   Payment documents (ai-doc-v3, migration 20261122000100_legacy_pay.sql — legacy PaymentDocumentAI.js analyzePaymentDocumentsV2,
   Payments.js analyzePaymentDocuments / paymentAiClassifyAppointmentInvoice_, R12TransportPurchases.js analyzePaymentDocumentsR12):
   doc_type appointment_invoice (the entity / issuer invoice of a payment: a Fasah «TAS Appointments» invoice or any other
@@ -487,6 +494,9 @@
     'instructions, the barcode text, and the Entry and Exit sections (location, B/L,',
     'declaration, container, cargo type, purpose; null when not printed). appointment_movement_type is full_exit when the',
     'transaction data is in the Exit section and empty_entry when it is only in the Entry section.',
+    'port: the seaport / dry port / land port of the appointment as printed on the card (a port or terminal name, e.g. in the',
+    'header, the operator line or a Port / Terminal / الميناء / المحطة label), in the language printed; "" when no port is printed.',
+    'Never guess the port from the container, the B/L or the operator brand alone.',
     'Never guess the customer destination, the transport price, the organisation revenue, or the empty-return place or deadline:',
     'they are not on the card.'
   ].join('\n');
@@ -635,10 +645,12 @@
     if (docType === 'appointment_ticket') {
       return {
         type: 'object', additionalProperties: false,
-        required: ['doc_type', 'document_title', 'invoice_signals', 'fields', 'entry', 'exit', 'warnings'],
+        // port (20261219000100): a plain string ('' = not printed) so the schema stays within the union-parameter limit
+        required: ['doc_type', 'document_title', 'invoice_signals', 'fields', 'entry', 'exit', 'port', 'warnings'],
         properties: {
           doc_type: { type: 'string', enum: OPS_DETECTED.slice() }, document_title: nullable('string'),
           invoice_signals: { type: 'array', items: { type: 'string' } }, fields, entry: sectionSchema(), exit: sectionSchema(),
+          port: { type: 'string' },
           warnings: { type: 'array', items: { type: 'string' } }
         }
       };
@@ -1093,6 +1105,7 @@
     if (docType === 'appointment_ticket') {
       if (d.invoice_signals != null && !(Array.isArray(d.invoice_signals) && d.invoice_signals.every(t => typeof t === 'string'))) return false;
       const sec = x => x == null || (typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every(k => x[k] == null || typeof x[k] === 'string'));
+      // port (20261219000100): informative only, so its shape never fails the reading (absent / not a string = not read)
       return sec(d.entry) && sec(d.exit);
     }
     if (d.time_printed != null && typeof d.time_printed !== 'boolean') return false;
@@ -1415,6 +1428,19 @@
     if (h > 23 || mi > 59) return null;
     return { date, time: pad(h, 2) + ':' + pad(mi, 2) };
   }
+  // the port of a card (20261219000100), as printed: one line, Western digits, no bidi / control marks, a leading label and
+  // a placeholder dropped, ≤ 120 chars (app.tts_nums keeps left(port, 120)); '' when nothing that names a port is left
+  const PORT_PLACEHOLDERS = Object.freeze(['NA', 'N/A', 'NULL', 'NONE', 'NIL', 'UNKNOWN', 'NOT PRINTED', 'NOTPRINTED', '-', '--', '---',
+    'لا يوجد', 'غير محدد', 'غير معروف', 'بدون']);
+  function normPort(v) {
+    let t = western(clean(v, 400)).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c\ufeff]/g, '').replace(/[\r\n\t\u00a0]+/g, ' ');
+    t = cleanLine(t).replace(/^(?:port(?:\s+name)?|terminal|الميناء|ميناء الوصول|المنفذ|المحطة)\s*[:：\-–—]\s*/i, '');
+    t = t.replace(/^[\s:：\-–—|,;.·]+|[\s:：\-–—|,;.·]+$/g, '');
+    if (!t || PORT_PLACEHOLDERS.indexOf(t.toUpperCase()) !== -1) return '';
+    // a name, not a bare number / code of digits and signs
+    if (!/[A-Za-z\u0600-\u06ff]/.test(t)) return '';
+    return cleanLine(t.slice(0, 120));
+  }
   const RIYADH = '+03:00';
   function riyadhIso(dt) { return dt && dt.time ? dt.date + 'T' + dt.time + ':00' + RIYADH : null; }
 
@@ -1483,6 +1509,12 @@
       const phone = bPh ? normSaMobile(bPh.value) : '';
       if (bPh && !phone) W('server', 'phone_format', 'The driver phone is not a Saudi mobile number (05XXXXXXXX).', 'driver_phone');
       const zone = bZone ? cleanLine(bZone.value).slice(0, 120) : '';
+      // the port (20261219000100): informative only, never part of the structural check
+      const portRaw = typeof data.port === 'string' ? data.port : '';
+      const port = normPort(portRaw);
+      if ((clean(portRaw, 400) && !port) || (data.port != null && typeof data.port !== 'string')) {
+        W('server', 'port_unreadable', 'The port printed on the card could not be read as a port name.', null);
+      }
       const barcode = bBar ? normRef(bBar.value, 200) : '';
       // legacy normalizeAppointmentDraft_: the sections decide the movement type
       const hasData = o => !!(o.container_number || o.declaration_number || o.bl_number);
@@ -1522,7 +1554,8 @@
         appointment_at: riyadhIso(dt), appointment_local: dt ? dt.date + (dt.time ? 'T' + dt.time : '') : null,
         truck_plate: plate || null, driver_name: driver || null, driver_phone: phone || null, zone_gate: zone || null, barcode: barcode || null,
         movement_type: mt, container_no: containerNo || null, document_title: title, entry, exit, structural,
-        gate_instructions: gate || null, driver_license: license || null, vehicle_ref_id: vRef || null, vehicle_serial_id: vSer || null
+        gate_instructions: gate || null, driver_license: license || null, vehicle_ref_id: vRef || null, vehicle_serial_id: vSer || null,
+        port: port || null
       };
     } else {
       const bCtr = best('container_numbers'), bAt = best('return_delivered_at'), bDep = best('return_depot');
@@ -2225,7 +2258,7 @@
     if (v3 && r.appointment) {
       const a = r.appointment, sec = x => APPT_SECTION_KEYS.map(k => x[k] == null ? '' : x[k]).join(' | ');
       lines.push('', 'appointment:', 'movement: ' + (a.movement_type || '-') + ', container: ' + (a.container_no || '-') + ', time: ' + (a.appointment_local || '-'),
-        'entry: ' + sec(a.entry), 'exit: ' + sec(a.exit), 'structure: ' + (a.structural.ok ? 'ok' : a.structural.reason));
+        'port: ' + (a.port || '-'), 'entry: ' + sec(a.entry), 'exit: ' + sec(a.exit), 'structure: ' + (a.structural.ok ? 'ok' : a.structural.reason));
     }
     if (v3 && r.payment) {
       const p = r.payment;
@@ -2461,6 +2494,8 @@
     // appointment card / EIR readings (20261121000100)
     OPS_TYPES, OPS_DETECTED, APPT_KEYS, EIR_KEYS, SHIP_KEYS_V3, APPT_SECTION_KEYS, SYSTEM_OPS, MAX_EIR_BYTES, isOps, normTas,
     normSaMobile, normPlate, localDateTime,
+    // the card port (20261219000100)
+    normPort, PORT_PLACEHOLDERS,
     // payment documents (20261122000100)
     PAY_TYPES, PAY_DETECTED, PAY_INVOICE_KEYS, PAY_PROOF_KEYS, PAY_METHODS, SYSTEM_PAY, MAX_PAY_BYTES, PAY_MAX_DOCS, PAY_MAX_TOTAL_BYTES,
     isPay, isPaymentChannel, roughPartyMatch, payMethod, tasStrict,

@@ -256,7 +256,7 @@ async function secFile() {
     return (blocks.length === 7 && blocks.every(b => /^20\d{12}_\w+\.sql \(latest\)/.test(b) && /FEE/.test(b)) && comments.length === 0
       && !/CHECK \(code IN/.test(s)) || J({ n: blocks.length, heads: blocks.map(b => b.slice(0, 50)), comments: comments.slice(0, 3) });
   });
-  const LATER_PHASES = [];
+  const LATER_PHASES = ['20261219000100_tx_transport.sql'];
   await check('this file is the latest migration (later phases excepted)', () => J(migFiles().filter(f => f > MIG)) === J(LATER_PHASES) || 'later ' + J(migFiles().filter(f => f > MIG)));
   const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
   await check('all_migrations.sql: appended verbatim, in order, once; the paste note names it', () => {
@@ -1084,7 +1084,7 @@ async function secJs() {
       return i < 0 || js.slice(i, i + 1600).indexOf(want[k]) < 0 || !exp.includes(k + ': ' + k);
     });
     const errs = ['MRS_FEE_INVOICE_TAKEN', 'MRS_FEE_LINKED', 'MRS_STALE'].filter(c => (js.match(new RegExp('\\b' + c + ': ', 'g')) || []).length < 2);
-    return (miss.length === 0 && errs.length === 0 && /'fasah_recon', 'tx_fees'\], EXPORT_FORMATS/.test(js) && /cdetail_MRS_INVALID_movement_type/.test(js)
+    return (miss.length === 0 && errs.length === 0 && /'fasah_recon', 'tx_fees'(, '[a-z_]+')*\], EXPORT_FORMATS/.test(js) /* + transport_sheet (20261219000100) */ && /cdetail_MRS_INVALID_movement_type/.test(js)
       && /'MRS_INVALID:movement_type'/.test(js)) || 'missing ' + J({ miss, errs });
   });
   await check('supa.js: the save payload is whitelisted with the RPC keys (no other key travels)', () => {

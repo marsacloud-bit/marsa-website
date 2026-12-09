@@ -207,8 +207,8 @@ const TOTALS = { office_paid: 500, client_paid: 300, unpaid: 1150, count: 4, und
   section('export: defs.tx_fees');
   const D = K.defs.tx_fees;
   check('def: report tx_fees, list_tx_fee_invoices, paged, in the export list of supa.js, org view reset', () =>
-    (D && D.report === 'tx_fees' && D.method === 'listTxFeeInvoices' && D.paged === true && /'fasah_recon', 'tx_fees'\], EXPORT_FORMATS/.test(SRC.supa)
-      && /var ORG_VIEWS = \[[^\]]*'tx_fees'\]/.test(SRC.exp)) || 'def');
+    (D && D.report === 'tx_fees' && D.method === 'listTxFeeInvoices' && D.paged === true && /'fasah_recon', 'tx_fees'(, 'transport_sheet')?\], EXPORT_FORMATS/.test(SRC.supa)
+      && /var ORG_VIEWS = \[[^\]]*'tx_fees'(, 'transport_sheet')?\]/.test(SRC.exp)) || 'def');
   const cols = D.columns({});
   eq('columns: date, transaction, client, type, issuer, invoice no., SADAD no., amount, status, payer, proof, note (file only)', cols.map(c => c.key),
     ['date', 'tx_ref', 'client_name', 'fee_type', 'issuer_name', 'invoice_no', 'payment_no', 'amount', 'status', 'payer', 'proof', 'note']);

@@ -1,0 +1,59 @@
+/* ==========================================================================
+   مرسى | MARSA — phase 6: the transport statement «كشف حركة النقل» (#transport_sheet, assets/js/rpt/transport-sheet.js).
+   Calm: one accent; yellow only for «تحتاج مراجعة» and always with its words in the transaction cell. Truck, phone,
+   declaration, container and B/L LTR in a fixed-width font. The nine columns fit 1366px without a horizontal scroll bar
+   (no fixed widths, wrapping names and numbers, small paddings).
+   ========================================================================== */
+
+/* ---- tiles ---- */
+.tts-view .tts-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 900px) { .tts-view .tts-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- filters bar ---- */
+.tts-view .tts-bar-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin-bottom: 10px; min-width: 0; }
+.tts-view .tts-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tts-view .tts-range { display: flex; gap: 8px; }
+.tts-view .tts-range .rpt-field, .tts-view .tts-bar-more .rpt-field { margin: 0; min-width: 140px; }
+.tts-view .tts-search { flex: 1 1 240px; min-width: 200px; }
+.tts-view .tts-search-hint { margin: 4px 0 0; }
+.tts-view .tts-cancelled { align-self: center; }
+.tts-view .tts-bar-acts { display: flex; gap: 6px; margin-inline-start: auto; }
+
+/* ---- the table: nine columns that fit 1366px ---- */
+.tts-view .tts-table .rpt-table { table-layout: auto; width: 100%; font-size: .92em; }
+.tts-view .tts-table .rpt-table th, .tts-view .tts-table .rpt-table td { white-space: normal; overflow-wrap: anywhere; padding-inline: 5px; vertical-align: top; }
+/* the header stays on screen: the table scrolls inside its own box so the header can stick to the top of it */
+.tts-view .tts-table .table-wrap { max-block-size: max(320px, calc(100vh - 150px)); overflow: auto; }
+.tts-view .tts-table .rpt-table thead th {
+  position: sticky; inset-block-start: 0; z-index: 2; background-color: #F3F5F7; background-clip: padding-box;
+  box-shadow: inset 0 -2px 0 var(--border-strong, #cfd6dd);
+}
+@media (max-width: 1440px) { .tts-view .tts-table .rpt-table th, .tts-view .tts-table .rpt-table td { padding-inline: 3px; } }
+.tts-mono, .tts-view td.tts-num bdi { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; direction: ltr; unicode-bidi: isolate; font-size: .92em; }
+/* a number (truck, phone, declaration, container, B/L) never breaks mid-number; names and the party cell do the wrapping */
+.tts-view .tts-table .rpt-table td.tts-num bdi { white-space: nowrap; overflow-wrap: normal; word-break: keep-all; }
+.tts-view .tts-range-used { margin: 0 0 8px; }
+.tts-view .tts-diff { background: rgba(201, 138, 11, .16); border-radius: 3px; padding: 0 2px; text-decoration: underline dotted var(--warning); }
+.tts-view .tts-date { display: flex; flex-direction: column; gap: 2px; }
+.tts-view .tts-greg { white-space: nowrap; }
+.tts-view .tts-hijri { color: var(--muted); font-size: var(--fs-xs); }
+.tts-view .tts-port-name.is-from-tx { color: var(--muted); }
+.tts-view .tts-party-box { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.tts-view .tts-ref-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tts-view .tts-why, .tts-view .tts-picked-by { color: var(--muted); font-size: var(--fs-xs); }
+.tts-view .tts-pick { white-space: nowrap; }
+
+/* row tone: yellow «تحتاج مراجعة» = a stripe on the first cell + a light background (the words are in the transaction cell) */
+.tts-view .rpt-table tbody tr.tts-tone-yellow > td { background-color: rgba(201, 138, 11, .07); }
+.tts-view .rpt-table tbody tr.tts-tone-yellow > td:first-child { box-shadow: inset -3px 0 0 var(--warning); }
+[dir="ltr"] .tts-view .rpt-table tbody tr.tts-tone-yellow > td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+.tts-view .rpt-table tbody tr.is-muted > td { color: var(--muted); }
+.tts-view .rpt-table tbody tr.is-clickable { cursor: pointer; }
+.tts-view .rpt-table tbody tr.is-clickable:hover > td { background-image: linear-gradient(rgba(20, 163, 168, .06), rgba(20, 163, 168, .06)); }
+
+/* ---- «اختر المعاملة» dialog ---- */
+.tts-pick-intro { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.tts-pick-intro .tts-pick-card { margin: 0; }
+.tts-pick-intro .tts-find-row { display: flex; gap: 8px; }
+.tts-pick-intro .tts-find-row .form-control { flex: 1 1 auto; min-width: 0; }
+.tts-pick-intro .tts-find-msg { margin: 4px 0 0; }

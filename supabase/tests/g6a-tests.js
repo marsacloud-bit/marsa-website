@@ -338,7 +338,9 @@ async function secCatalog() {
     const l8 = fs.readdirSync(path.join(ROOT, 'supabase', 'migrations')).some(f => f.startsWith('20261124000100'));
     // phase 5 (20261218000100): + report kind tx_fees
     const p5 = fs.readdirSync(path.join(ROOT, 'supabase', 'migrations')).some(f => f.startsWith('20261218000100'));
-    return (m.report_kind.n === 7 + (l8 ? 4 : 0) + (p5 ? 1 : 0) && !m.report_kind.anyv && m.export_format.n === 3 && !m.export_format.anyv
+    // phase 6 (20261219000100): + report kind transport_sheet
+    const p6 = fs.readdirSync(path.join(ROOT, 'supabase', 'migrations')).some(f => f.startsWith('20261219000100'));
+    return (m.report_kind.n === 7 + (l8 ? 4 : 0) + (p5 ? 1 : 0) + (p6 ? 1 : 0) && !m.report_kind.anyv && m.export_format.n === 3 && !m.export_format.anyv
             && m.search_date_field.n === 4 + (l8 ? 1 : 0) && !m.search_date_field.anyv && m.portal_payment_status.n === 4 && m.portal_payment_status.v
             && r.every(x => x.l)) || JSON.stringify(r);
   });

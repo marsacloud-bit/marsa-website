@@ -158,6 +158,13 @@
       return b;
     })));
     if (FIN_TABS[kind]) root.appendChild(U.alertBox('warning', t('analytical_banner')));
+    // phase 6 (spec ج2): the movements tab points to the simple transport statement «كشف حركة النقل» (#transport_sheet)
+    if (kind === 'movements' && window.MarsaOps && window.MarsaOps.views && window.MarsaOps.views.transport_sheet) {
+      var I = window.MarsaI18n, tsT = function (k) { var s0 = I && typeof I.t === 'function' ? I.t('tts.' + k) : null; return s0 && s0 !== 'tts.' + k ? s0 : ''; };
+      if (tsT('mv_banner') && tsT('mv_open')) {
+        root.appendChild(U.alertBox('info', tsT('mv_banner'), [U.btn(tsT('mv_open'), 'btn-secondary', function () { U.go(api, '#transport_sheet'); }, { 'data-act': 'open-transport-sheet' })]));
+      }
+    }
     var formBox = el('div'), tiles = el('div', { class: 'adm-tiles ops-kpis rpt-tiles', 'aria-live': 'polite' }), body = el('div', { class: 'app-stack rpt-results' });
     root.appendChild(formBox); root.appendChild(tiles); root.appendChild(body);
 

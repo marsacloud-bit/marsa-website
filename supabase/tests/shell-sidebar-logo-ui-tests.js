@@ -551,10 +551,17 @@ function key(P, k) { P.d.dispatchEvent(new P.w.KeyboardEvent('keydown', { key: k
     await check('the palette lists «المعاملات» once (no second register entry, no «كشف المعاملات»)', () =>
       (all.filter(x => x === 'المعاملات').length === 1 && all.indexOf('كشف المعاملات') === -1 && all.indexOf('العملاء') !== -1) || J(all));
     P.w.MarsaShell.closePalette();
-    P.w.MarsaShell.openPalette('كشف');
+    P.w.MarsaShell.openPalette('كشف المعاملات');
     await settle(20);
     const found = navTitles();
     await check('… the old name «كشف المعاملات» still finds that one entry', () => (J(found) === J(['المعاملات'])) || J(found));
+    P.w.MarsaShell.closePalette();
+    // phase 6 (20261219000100): «كشف حركة النقل» shares the word «كشف»; the register still appears once next to it
+    P.w.MarsaShell.openPalette('كشف');
+    await settle(20);
+    const foundWord = navTitles();
+    await check('… «كشف» alone finds the register once and «كشف حركة النقل», nothing else', () =>
+      (J(foundWord.slice().sort()) === J(['المعاملات', 'كشف حركة النقل'].sort())) || J(foundWord));
     P.w.MarsaShell.closePalette();
   }
 
