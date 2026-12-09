@@ -12,6 +12,9 @@
      the zero-insensitive product code (000186 = 186, app.daftra_code_norm), the CustomModel map payload, the tenant
      client-file column mapping (CSV / XLSX rows → import_clients rows), the review decisions per kind, the invoice
      candidate comparison and its confirmation number (confirm_invoice_link), today in Asia/Riyadh.
+   * 20261217000100 (the search before the automatic clearance draft): the opening mode (off / search_only / on), the
+     search states (openingState), why a candidate was found (matchReason), and the {acct} placeholder = the program's
+     display name from the connection (setAcct(provider_label, provider); the dictionary name of the provider otherwise).
    * Owner decisions shown, never bypassed: no edit of an existing Daftra draft (HF5), products resolved by code and never
      created, the KSA guard before any write, the AI never approves, billing stays blocked without the empty-return proof.
      The server decides every case; the buttons only mirror it.
@@ -25,12 +28,31 @@
   /* ------------------------------------------------------------------ strings */
   function lang() { var I = window.MarsaI18n; return I && typeof I.lang === 'function' ? I.lang() : 'ar'; }
   function interp(s, vars) { if (s != null) s = String(s).replace(/\{brand\}/g, window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Blue Sea'); return vars ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; }) : s; }
-  function T(k, vars) {
+  // the accounting program's display name ({acct}): the connection's provider_label, else the dictionary name of its provider
+  var ACCT = { label: null, provider: 'daftra' };
+  function setAcct(label, provider) {
+    var l = label == null ? '' : String(label).replace(/\s+/g, ' ').trim();
+    ACCT.label = l ? l.slice(0, 60) : null;
+    ACCT.provider = typeof provider === 'string' && /^[a-z0-9_]{2,30}$/.test(provider) ? provider : 'daftra';
+    return acctName();
+  }
+  function rawT(k, vars) {
     var I = window.MarsaI18n, key = 'dft.' + k;
     if (I && typeof I.t === 'function') { var s = I.t(key, vars); if (s != null && s !== key) return s; }
     var D = window.MarsaDftDict || {}, d = (D[lang()] || {})[k];
     if (d == null) d = (D.ar || {})[k];
     return d == null ? k : interp(d, vars);
+  }
+  function acctName() {
+    if (ACCT.label) return ACCT.label;
+    var k = 'acct_name_' + ACCT.provider, s = rawT(k, { acct: '' });
+    return s !== k ? s : rawT('acct_name_daftra', { acct: '' });
+  }
+  // {acct} is filled first (with the other vars, in one pass: a value that contains "{acct}" is never re-read)
+  function T(k, vars) {
+    var v = { acct: acctName() };
+    if (vars) Object.keys(vars).forEach(function (x) { if (x !== 'acct') v[x] = vars[x]; });
+    return rawT(k, v);
   }
   function has(k) { var D = window.MarsaDftDict || {}; return (D.ar || {})[k] != null || T(k) !== k; }
   function sep() { return T('list_sep'); }
@@ -261,15 +283,62 @@
     if (d && d.fields) s += ' (' + String(d.fields).split(',').map(function (x) { return fieldLabel(x.trim()); }).join(sep()) + ')';
     return s;
   }
-  // tx_billing → { state: off | queued | blocked | none, reason?, intent? }
+  // the opening mode of the connection (20261217000100): off | search_only | on; an older server only has the boolean
+  var OPENING_MODES = ['off', 'search_only', 'on'];
+  function openingMode(conn, op) {
+    var m = (op && op.mode) || (conn && conn.opening_mode);
+    if (OPENING_MODES.indexOf(m) !== -1) return m;
+    return conn && conn.auto_draft_on_declaration === true ? 'on' : 'off';
+  }
+  // the state of the opening draft and of the search before it (the colour always comes with a text):
+  //   queued (a draft was requested) · linked (green: an invoice found by its reference) · searching · candidates /
+  //   incomplete (yellow «تحقق من الفاتورة») · blocked (red) · dry_run (search only: a draft would have been opened) ·
+  //   closed (an invoice was linked or created by hand) · off · none (grey: no invoice yet)
+  var OPENING_TONES = { queued: 'info', linked: 'success', searching: 'info', candidates: 'warning', incomplete: 'warning', blocked: 'danger',
+    dry_run: 'info', closed: 'neutral', off: 'neutral', none: 'neutral' };
+  function ext(a, b) { var o = {}; [a, b].forEach(function (x) { Object.keys(x || {}).forEach(function (k) { o[k] = x[k]; }); }); return o; }
+  // tx_billing → { state, tone, mode, search, eligible, reason?, intent?, ref?, number?, issued?, count?, steps? }
   function openingState(d) {
     d = d || {};
-    var conn = d.connection || {}, op = d.opening || {};
-    var intent = (d.intents || []).filter(function (i) { return i && i.id === op.intent_id; })[0] || null;
-    if (op.intent_id) return { state: 'queued', intent: intent, ref: intent ? intent.operational_ref : null };
-    if (op.blocked) return { state: 'blocked', reason: openingReason(op.blocked), details: op.blocked };
-    if (!conn.auto_draft_on_declaration) return { state: 'off' };
-    return { state: 'none' };
+    var conn = d.connection || {}, op = d.opening || {}, s = op.search && typeof op.search === 'object' ? op.search : null;
+    var intents = d.intents || [], dec = (s && s.decision) || {};
+    var byId = function (id) { return id ? intents.filter(function (i) { return i && i.id === id; })[0] || null : null; };
+    var base = { mode: openingMode(conn, op), search: s, eligible: op.eligible !== false };
+    var out = function (st, more) { return ext(ext(base, { state: st, tone: OPENING_TONES[st] }), more); };
+    if (op.intent_id) { var oi = byId(op.intent_id); return out('queued', { intent: oi, ref: oi ? oi.operational_ref : null }); }
+    var st = s ? s.state : null;
+    if (st === 'linked') {
+      var li = byId(s.intent_id);
+      return out('linked', { intent: li, number: li ? (li.daftra_number || li.external_invoice_id || null) : null, issued: !!(li && li.status === 'issued'),
+        by: dec.reason === 'legacy_ref' ? 'legacy_ref' : 'ref' });
+    }
+    if (st === 'searching') return out('searching');
+    // an open opening_blocked item is always newer than the search shown (starting a search resolves it): a retry
+    // refused for a missing client link / connection, or a draft refused after review, is shown with its reason
+    if (op.blocked) return out('blocked', { reason: openingReason(op.blocked), details: op.blocked });
+    if (st === 'candidates') return out('candidates', { count: +s.candidate_count || 0, reason: dec.reason || null });
+    if (st === 'incomplete' || st === 'failed') {
+      var open = ['1', '2', '3'].filter(function (k) { return s.steps && s.steps[k] && s.steps[k].complete === false; });
+      return out('incomplete', { reason: st === 'failed' ? 'failed' : dec.reason === 'linked_elsewhere' ? 'linked_elsewhere' : 'search_incomplete', steps: open });
+    }
+    if (st === 'blocked') {
+      var why = dec.reason || 'error';
+      return out('blocked', { reason: why === 'client_conflict' ? T('op_reason_client_conflict') : openingReason({ reason: why }), details: dec });
+    }
+    if (st === 'none_dry_run') return out('dry_run');
+    if (st === 'closed') return out('closed');
+    if (base.mode === 'off') return out('off');
+    return out('none');
+  }
+  // why an opening-search candidate was found (its match {step, by, matched, where}) → one line, else null
+  var MATCH_BY = ['ref', 'legacy_ref', 'bl', 'container', 'declaration', 'client_date'];
+  var MATCH_WHERE = ['notes', 'line', 'custom_field', 'reference'];
+  function matchReason(c) {
+    var m = (c && c.match) || {};
+    if (!m.step || MATCH_BY.indexOf(m.by) === -1) return null;
+    var s = T('mt_by_' + m.by, { m: m.matched == null ? '' : String(m.matched) }).replace(/\s+/g, ' ').trim();
+    if (MATCH_WHERE.indexOf(m.where) !== -1) s += ' ' + T('mt_where_' + m.where);
+    return s;
   }
 
   /* ------------------------------------------------------------------ invoice candidates (confirm_invoice_link) */
@@ -378,12 +447,16 @@
     call(api, 'txBilling', txId).then(function (r) {
       // review: o.host (e.g. the <li> of the ocr.html result list) stays hidden until the note has text
       if (!r || r.error || !r.data) { if (o.hiddenText) { box.textContent = T('op_hidden'); box.hidden = false; if (o.host) o.host.hidden = false; } return; }
+      var conn = r.data.connection || {};
+      setAcct(conn.provider_label, conn.provider);
       var s = openingState(r.data);
-      var key = s.state === 'queued' ? 'op_decl_queued' : s.state === 'blocked' ? 'op_decl_blocked' : s.state === 'off' ? 'op_decl_off' : null;
+      var NOTE = { queued: 'op_decl_queued', blocked: 'op_decl_blocked', off: 'op_decl_off', linked: 'op_decl_linked', searching: 'op_decl_searching',
+        candidates: 'op_decl_check', incomplete: 'op_decl_check', dry_run: 'op_decl_dry_run', closed: 'op_decl_exists' };
+      var key = NOTE[s.state] || null;
       if (!key && (r.data.intents || []).some(function (i) { return i && i.status !== 'cancelled' && i.purpose === 'final'; })) key = 'op_decl_exists';
       if (!key) return;
       box.setAttribute('data-state', s.state);
-      box.textContent = T(key, { reason: s.reason || '' });
+      box.textContent = T(key, { reason: s.reason || '', n: s.number || T('none') });
       box.hidden = false;
       if (o.host) o.host.hidden = false;
     });
@@ -473,6 +546,8 @@
     western: western, codeNorm: codeNorm, productState: productState, exactCandidates: exactCandidates, unmappedKeys: unmappedKeys,
     customMapPayload: customMapPayload, headerKey: headerKey, mapImportRows: mapImportRows, readTable: readTable,
     decisionsFor: decisionsFor, reviewLines: reviewLines, openingReason: openingReason, openingState: openingState,
+    OPENING_MODES: OPENING_MODES, OPENING_TONES: OPENING_TONES, MATCH_BY: MATCH_BY, MATCH_WHERE: MATCH_WHERE,
+    openingMode: openingMode, matchReason: matchReason, setAcct: setAcct, acctName: acctName,
     numberMatches: numberMatches, compareRows: compareRows, riyadhToday: riyadhToday, safeUrl: safeUrl,
     rememberRun: rememberRun, recallRuns: recallRuns, openingNote: openingNote, supplierDialog: supplierDialog, tripActions: tripActions
   };

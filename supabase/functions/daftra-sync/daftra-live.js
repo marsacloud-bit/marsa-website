@@ -51,6 +51,17 @@
     - purchase drafts (legacy R12TransportPurchases): POST purchase_invoices.json?send=draft with PurchaseOrder.draft = 1,
       every item tax1 = tax2 = 0 (the guard refuses anything else), the "[MARSA-REF:MRSP-…]" marker in notes; looked up
       by that marker first (keywords, then a bounded id DESC scan). Never a PUT on a purchase invoice.
+
+  Phase 4 (automatic opening search, 20261217000100_acct_opening_search.sql):
+    - findInvoiceByReference(ref, {caseInsensitive, verified}): caseInsensitive compares the reference without case and
+      whitespace (the old system's reference typed by hand) and always runs all three tries (every spelling seen); verified (the owner stamped ref_lookup_verified after a probe
+      showed po_number kept) lets a COMPLETE po_number filter result that carries only the reference prove "none" without
+      a platform invoice in the scanned page. Without it the rules above are unchanged (reference_lookup_incomplete).
+      In caseInsensitive mode the returned hits carry a non-enumerable `complete` flag: false when the hits were found but
+      no try proved that every spelling was seen (the scan was bounded and the po_number filter is not proven) — the
+      worker then never links one of them automatically. opts.scanMemo (a Map owned by ONE read-only lookup) reuses the
+      bounded id DESC scan across the references of that lookup; never passed by a job that writes;
+    - an invoice read also reports line_texts (each item + description, markers removed, bounded) for the step-2 search.
 */
 (function () {
   'use strict';
@@ -410,6 +421,8 @@
       return null;
     }
     const stripMark = t => s(String(t === null || t === undefined ? '' : t).replace(LINE_MARK_RE, ' '));
+    // a reference compared without case and whitespace (null when empty)
+    const refKey = v => { const t = String(v === null || v === undefined ? '' : v).replace(/\s+/g, '').toUpperCase(); return t === '' ? null : t; };
     function referenceOf(inv) {
       const po = s(inv.po_number);
       if (po) return po;
@@ -437,10 +450,14 @@
         totals = { net: money(net), vat: money(vat), total: money(net + vat) };
       }
       const notes = s(String(inv.notes || '').replace(REF_MARK_RE, ' '));
+      // phase 4: the free text of each line (item + description), for the BL / container search of the opening lookup
+      const lineTexts = items.slice(0, L.maxLines).map(r => unwrap(r, 'InvoiceItem'))
+        .map(it => s([stripMark(it.item), stripMark(it.description)].filter(Boolean).join(' ')))
+        .filter(Boolean).map(t => t.slice(0, 500));
       return { id: idOf(inv.id), reference: referenceOf(inv), client_id: idOf(inv.client_id), currency: s(inv.currency_code), date: s(inv.date),
         notes, status: draft ? 'draft' : 'issued', number: draft ? null : s(inv.no), version: s(inv.modified), lines, totals,
         client_name: s(inv.client_business_name) || s(d.Client && d.Client.business_name), custom_fields: customFieldsOf(d, inv),
-        url: viewUrl('invoices', idOf(inv.id)) };
+        line_texts: lineTexts, url: viewUrl('invoices', idOf(inv.id)) };
     }
     // a listing / lookup row: the view + the Daftra number of a draft too (lookups match the number the staff types)
     function viewHead(raw) {
@@ -684,10 +701,15 @@
         return { id, code, name_ar: s(d.name_ar), name_en: s(d.name_en), tax_code: d.tax_code || null, vat_rate: fixed(rate, 2) };
       },
 
-      async findInvoiceByReference(ctx, ref) {
+      async findInvoiceByReference(ctx, ref0, opts) {
+        const o = opts && typeof opts === 'object' ? opts : {};
+        const ci = o.caseInsensitive === true;
+        // phase 4: a case- / whitespace-insensitive lookup searches the reference without its whitespace
+        const ref = ci && typeof ref0 === 'string' ? ref0.replace(/\s+/g, '') : ref0;
         checkRef(ref, 'invoice');
         await taxes(ctx);
-        const exact = list => list.map(x => unwrap(x, 'Invoice')).filter(h => referenceOf(h) === ref);
+        const key = refKey(ref);
+        const exact = list => list.map(x => unwrap(x, 'Invoice')).filter(h => (ci ? refKey(referenceOf(h)) === key : referenceOf(h) === ref));
         // 1. po_number filter (needs PO numbers enabled), 2. keywords ("order number"), 3. the API-created invoices, newest
         // id first (a lost create is the newest; the default list order is invoice DATE, which a back-dated draft escapes)
         const tries = [
@@ -696,22 +718,37 @@
           [INVOICE_SCAN_QUERY, L.invoiceScanPages, L.invoiceScanLimit]
         ];
         const results = [];
+        const all = [];
+        const out = hits => { const seen = new Set(); return hits.sort(byId).filter(h => !seen.has(String(h.id)) && seen.add(String(h.id))).map(h => viewInvoice({ Invoice: h })); };
+        const memo = ci && o.scanMemo instanceof Map ? o.scanMemo : null;
         for (const [q, pages, limit] of tries) {
-          const r = await listPages(ctx, 'invoices.json', q, 'Invoice', pages, limit);
+          let r;
+          if (memo && q === INVOICE_SCAN_QUERY && memo.has('scan')) r = memo.get('scan');
+          else {
+            r = await listPages(ctx, 'invoices.json', q, 'Invoice', pages, limit);
+            if (memo && q === INVOICE_SCAN_QUERY) memo.set('scan', r);
+          }
           results.push(r);
           const hits = exact(r.items);
-          if (hits.length) {
-            const seen = new Set();
-            return hits.sort(byId).filter(h => !seen.has(String(h.id)) && seen.add(String(h.id))).map(h => viewInvoice({ Invoice: h }));
-          }
+          // phase 4: a case-insensitive lookup runs every try (the exact po_number filter misses another spelling of the
+          // same reference: two invoices must both be seen, never one adopted while its twin hides)
+          if (hits.length && !ci) return out(hits);
+          all.push(...hits);
+        }
+        const [r1, , r3] = results;
+        const filtered = r1.complete && r1.items.map(x => unwrap(x, 'Invoice')).every(h => String(s(h.po_number) || '').toLowerCase().includes(ref.toLowerCase()));
+        if (all.length) {
+          const hits = out(all);
+          // phase 4: were all spellings seen? (a complete scan, or a proven po_number filter)
+          Object.defineProperty(hits, 'complete', { value: !!(r3.complete || (filtered && (poKeptOn(r3.items) || o.verified === true))), enumerable: false });
+          return hits;
         }
         // no hit. "None" is proven only by a complete scan, or by a po_number filter that was applied (every row it returned
         // carries the ref) on an account seen to keep po_number on Marsa's invoices. Otherwise refuse: a [] here makes the
         // worker create a second draft after a lost create.
-        const [r1, , r3] = results;
         if (r3.complete) return [];
-        const filtered = r1.complete && r1.items.map(x => unwrap(x, 'Invoice')).every(h => String(s(h.po_number) || '').toLowerCase().includes(ref.toLowerCase()));
-        if (filtered && poKeptOn(r3.items)) return [];
+        // phase 4: the owner's stamp (ref_lookup_verified, after a probe showed po_number kept) stands in for the proof page
+        if (filtered && (poKeptOn(r3.items) || o.verified === true)) return [];
         throw err('validation', 'Daftra reference lookup incomplete (cannot prove no invoice carries the reference)', 'reference_lookup_incomplete');
       },
       async getInvoice(ctx, id) {

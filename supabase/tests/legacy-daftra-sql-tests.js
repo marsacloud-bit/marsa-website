@@ -605,7 +605,7 @@ async function secFile() {
       && /'updateDraftInvoice' = ANY \(v_ops\) AND NOT app\.daftra_allow_update/.test(body) && /app\.rpt_today\(\)/.test(body)
       && !/review_status = 'approved'/.test(body)) || 'decisions');
   // later phases may follow this file (20261124000100 legacy_reports: re-creates readers of G6a / G3, never a step-7 function)
-  const LATER_PHASES = ['20261124000100_legacy_reports.sql', '20261125000100_legacy_import.sql', '20261126000100_doc_match_packing.sql', '20261127000100_tx_draft_approval.sql', '20261128000100_return_extension.sql', '20261129000100_mfa_off.sql', '20261130000100_tx_container_count.sql', '20261201000100_legacy_gaps.sql', '20261202000100_org_logo.sql', '20261203000100_draft_client_hidden.sql', '20261204000100_tx_stage_sets.sql', '20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql', '20261216010100_collection_stage.sql', '20261216011100_tx_stage_actions.sql'];
+  const LATER_PHASES = ['20261124000100_legacy_reports.sql', '20261125000100_legacy_import.sql', '20261126000100_doc_match_packing.sql', '20261127000100_tx_draft_approval.sql', '20261128000100_return_extension.sql', '20261129000100_mfa_off.sql', '20261130000100_tx_container_count.sql', '20261201000100_legacy_gaps.sql', '20261202000100_org_logo.sql', '20261203000100_draft_client_hidden.sql', '20261204000100_tx_stage_sets.sql', '20261205000100_service_item_price.sql', '20261206000100_storage_gate.sql', '20261207000100_driver_classes.sql', '20261208000100_ai_providers.sql', '20261209000100_ai_keys.sql', '20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql', '20261216010100_collection_stage.sql', '20261216011100_tx_stage_actions.sql', '20261217000100_acct_opening_search.sql'];
   await check('this file is the latest migration (or only listed later phases follow it)', () => {
     const later = migFiles().filter(f => f > MIG);
     return (migFiles().includes(MIG) && later.every(f => LATER_PHASES.includes(f))) || 'unexpected later files: ' + later.join(', ');
@@ -868,6 +868,15 @@ async function secCustom() {
 }
 
 /* ================================================================== 6. opening draft */
+// 20261217000100: the declaration (activation) first runs the read-only search of the accounting program; a complete search
+// with nothing found opens the draft. finishSearch plays the worker's answer "nothing found, every step complete".
+async function finishSearch(t) {
+  const s = await one(`SELECT id, job_id FROM public.daftra_opening_searches WHERE transaction_id = $1 AND state = 'searching'`, [t.id]);
+  const ctx = await claimJob(s.job_id);
+  await complete(ctx, { outcome: 'ok', effects: { transaction_id: t.id, search_id: s.id, invoices: [],
+    steps: { 1: { complete: true }, 2: { complete: true }, 3: { complete: true } } } });
+  return s;
+}
 async function secOpening() {
   section('6. opening zero draft on declaration approval (org setting OFF by default)');
   await check('default OFF: a declaration adds no intent and no job', async () => {
@@ -879,9 +888,10 @@ async function secOpening() {
   await mapItem(A, 'item:customs_clearance', '10x1', 'p-clr');
   await linkClient(A, CLIENT_A, 'dc-a');
   let opened;
-  await check('ON + linked client + mapped clearance product: the declaration (at commit, deferred) opens ONE intent (origin opening, ref = the transaction ref, push job opening)', async () => {
+  await check('ON + linked client + mapped clearance product: the declaration (at commit, deferred) runs the search; nothing found → ONE intent (origin opening, ref = the transaction ref, push job opening)', async () => {
     const t = await mkTx();
     await addDecl(t);
+    await finishSearch(t);
     const i = await q(`SELECT * FROM public.billing_intents WHERE transaction_id = $1`, [t.id]);
     const j = await q(`SELECT * FROM public.billing_sync_jobs WHERE intent_id = $1`, [i[0] && i[0].id]);
     opened = { t, i: i[0], j: j[0] };
@@ -924,6 +934,7 @@ async function secOpening() {
   await check('opening read-back: a created draft whose total lacks the opening line → readback_mismatch total (expected 575)', async () => {
     const t = await mkTx();
     await addDecl(t);
+    await finishSearch(t);
     const i = await one(`SELECT * FROM public.billing_intents WHERE transaction_id = $1 AND origin = 'opening'`, [t.id]);
     const j = await one(`SELECT id FROM public.billing_sync_jobs WHERE intent_id = $1`, [i.id]);
     const ctx = await claimJob(j.id);
@@ -949,6 +960,7 @@ async function secOpening() {
     for (const [price, total] of [['600.00', 690], ['500.00', 675]]) {
       const t = await mkTx();
       await addDecl(t);
+      await finishSearch(t);
       const it = await one(`SELECT * FROM public.billing_intents WHERE transaction_id = $1 AND origin = 'opening'`, [t.id]);
       const j = await one(`SELECT id FROM public.billing_sync_jobs WHERE intent_id = $1`, [it.id]);
       const c1 = await claimJob(j.id);
@@ -965,7 +977,7 @@ async function secOpening() {
     return (!out[0] && out[1] && out[1].details.reason === 'totals' && Number(out[1].details.remote_total) === 675 && Number(out[1].details.lines_total) === 0
       && Number(out[1].details.opening_total) === 575) || J(out);
   });
-  await check('no linked client → one open opening_blocked item (client_not_linked); the declaration is saved; after linking, retry → queued and the item resolved', async () => {
+  await check('no linked client → one open opening_blocked item (client_not_linked); the declaration is saved; after linking, retry → searching and the item resolved', async () => {
     const t = await mkTx({ client: CLIENT_A2 });
     const d = await addDecl(t);
     const blk = await one(`SELECT * FROM public.billing_review_items WHERE transaction_id = $1 AND kind = 'opening_blocked' AND status = 'open'`, [t.id]);
@@ -973,8 +985,8 @@ async function secOpening() {
     await linkClient(A, CLIENT_A2, 'dc-a2');
     const r = await rpc('accJ', `SELECT public.retry_daftra_opening($1, $2) r`, [t.id, newKey()]);
     const blk2 = await one(`SELECT status, resolution FROM public.billing_review_items WHERE id = $1`, [blk && blk.id]);
-    return (!!d.id && blk && blk.details.reason === 'client_not_linked' && n === 0 && r.status === 'queued' && blk2.status === 'resolved'
-      && blk2.resolution === 'opening_requested') || J({ blk, n, r, blk2 });
+    return (!!d.id && blk && blk.details.reason === 'client_not_linked' && n === 0 && r.status === 'searching' && blk2.status === 'resolved'
+      && blk2.resolution === 'search_requested' /* 20261217000100: the retry runs the search */) || J({ blk, n, r, blk2 });
   });
   await check('an inactive client → blocked client_inactive; a non-finance retry is refused; retry while the setting is OFF → opening_disabled', async () => {
     const t = await mkTx({ client: CLIENT_OFF });
@@ -989,10 +1001,10 @@ async function secOpening() {
   });
   await check('failure isolation: an error inside the Daftra hook never undoes the declaration (kept as opening_blocked reason error)', async () => {
     await q(`CREATE OR REPLACE FUNCTION public.zz_test_boom() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'boom in test'; END $f$`);
-    await q(`CREATE TRIGGER zz_test_boom BEFORE INSERT ON public.billing_intents FOR EACH ROW EXECUTE FUNCTION public.zz_test_boom()`);
+    await q(`CREATE TRIGGER zz_test_boom BEFORE INSERT ON public.daftra_opening_searches FOR EACH ROW EXECUTE FUNCTION public.zz_test_boom()`);
     const t = await mkTx();
     const r = await code(() => addDecl(t));
-    await q(`DROP TRIGGER zz_test_boom ON public.billing_intents`); await q(`DROP FUNCTION public.zz_test_boom()`);
+    await q(`DROP TRIGGER zz_test_boom ON public.daftra_opening_searches`); await q(`DROP FUNCTION public.zz_test_boom()`);
     const d = await num(`SELECT count(*) n FROM public.customs_declarations WHERE transaction_id = $1 AND status = 'submitted'`, [t.id]);
     const blk = await one(`SELECT details FROM public.billing_review_items WHERE transaction_id = $1 AND kind = 'opening_blocked'`, [t.id]);
     return (r === 'ok' && d === 1 && blk && blk.details.reason === 'error') || J({ r, d, blk });
@@ -1513,7 +1525,7 @@ async function secRls() {
     const un = all.filter(x => !t.includes(x) && !keep.includes(x) && !['public.status_labels', 'public.schema_versions', 'public.organizations',
       'public.profiles', 'public.platform_admins', 'public.plans', 'public.customs_ports', 'public.daftra_mock_accounts',
       'public.platform_signup_requests' /* platform level, no org (20261216009500) */].includes(x));
-    return (NEW_TABLE_NAMES.every(x => t.includes('public.' + x) && g.includes('public.' + x + ':trg_no_delete')) && g.length === 44 && t.length === 83 + 2 + 1 + 2 + 1 /* + tx_action_answers (20261216011100) */ /* + tx_storage_overrides, container_storage (20261206000100) */ /* + legacy_import_rows, legacy_import_runs (20261125000100), return_extension_requests (20261128000100) */ && un.length === 0) || J({ g: g.length, t: t.length, un });
+    return (NEW_TABLE_NAMES.every(x => t.includes('public.' + x) && g.includes('public.' + x + ':trg_no_delete')) && g.length === 44 && t.length === 83 + 2 + 1 + 2 + 1 + 1 /* + daftra_opening_searches (20261217000100) */ /* + tx_action_answers (20261216011100) */ /* + tx_storage_overrides, container_storage (20261206000100) */ /* + legacy_import_rows, legacy_import_runs (20261125000100), return_extension_requests (20261128000100) */ && un.length === 0) || J({ g: g.length, t: t.length, un });
   });
   await check('no DELETE even for the owner (trg_no_delete); the trail: runs / candidates / supplier links / purchases audited, import rows not', async () => {
     const r = await code(() => q(`DELETE FROM public.daftra_runs WHERE org_id = $1`, [A]));

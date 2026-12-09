@@ -127,11 +127,12 @@ check('MarsaOps.dftKit + dftSettings registered; #daftra still one view (finRead
   return (O.dftKit && O.dftKit.VERSION === 'dft-ui-1' && O.dftSettings && J(O.dftSettings.TABS) === J(['products', 'fields', 'import', 'reviews'])
     && O.views.daftra && O.views.daftra.allow === 'finRead' && O.txSections.some(s => s.id === 'bill-invoices')) || Object.keys(O);
 });
-check('no interface changes the write policy: allow_draft_update / allow_product_create are never sent; setDaftraWritePolicy is called only by the owner toggles of the two org settings', () => {
+check('no interface changes the write policy: allow_draft_update / allow_product_create are never sent; setDaftraWritePolicy is called only by the owner toggle of the purchase drafts, the opening mode only through setOpeningMode (owner, reason)', () => {
   const ui = [SRC.kit, SRC.settings, SRC.daftra, SRC.txbill, TXLEGACY, TXSECT, DECL].join('\n');
   const uses = ui.match(/setDaftraWritePolicy/g) || [];
   return (uses.length === 1 && /var p = \{\}; p\[name\] = !on; return U\.call\(api, 'setDaftraWritePolicy'/.test(SRC.settings)
-    && /toggleRow\('auto_draft_on_declaration'/.test(SRC.settings) && /toggleRow\('purchase_drafts_enabled'/.test(SRC.settings)
+    && (ui.match(/'setOpeningMode'/g) || []).length === 1 && /U\.call\(api, 'setOpeningMode', v\.mode, String\(v\.reason\)\.trim\(\)\)/.test(SRC.settings)
+    && !/toggleRow\('auto_draft_on_declaration'/.test(SRC.settings) && /modeRow\(\)/.test(SRC.settings) && /toggleRow\('purchase_drafts_enabled'/.test(SRC.settings)
     && !/toggleRow\('allow_/.test(SRC.settings) && !/allow_draft_update\s*:/.test(ui) && !/allow_product_create\s*:/.test(ui)) || 'policy';
 });
 check('the AI never approves: no AI call in the step-7 UI; links to Daftra only through safeUrl with rel noopener', () => {
@@ -182,7 +183,7 @@ check('dynamic families: errors, account reasons / fixes, custom fields, import 
 check('the owner decisions are stated in both languages (new drafts only, products never created, KSA guard, AI never approves, empty return)', () =>
   (/مسودات جديدة فقط/.test(dicts.ar['dft.pol_draft_reason']) && /New drafts only/.test(dicts.en['dft.pol_draft_reason']) && dicts.ar['dft.pol_forbidden'] === 'ممنوع'
     && /لا تُنشأ أبدًا/.test(dicts.ar['dft.pol_product_reason']) && /never created/.test(dicts.en['dft.pol_product_reason'])
-    && /لا يعتمد شيئًا/.test(dicts.ar['dft.pol_ai']) && /empty-return/.test(dicts.en['dft.pol_ai']) && /لا يلغي اعتماد البيان/.test(dicts.ar['dft.org_auto_hint'])
+    && /لا يعتمد شيئًا/.test(dicts.ar['dft.pol_ai']) && /empty-return/.test(dicts.en['dft.pol_ai']) && /لا يلغي اعتماد البيان/.test(dicts.ar['dft.om_hint_on']) && /never undoes the declaration approval/.test(dicts.en['dft.om_hint_on'])
     && /الريال السعودي/.test(dicts.ar['dft.acct_fix_currency']) && /SAR/.test(dicts.en['dft.acct_fix_currency'])) || 'rules');
 check('i18n/bill.js items_rule no longer says products are created; i18n/decl.js Daftra lines describe the opening setting', () =>
   (!/تُنشأ الأصناف عند أول/.test(SRC.billDict) && /لا ينشئ أصنافًا/.test(SRC.billDict) && /never creates Daftra products/.test(SRC.billDict)
@@ -369,6 +370,7 @@ async function connectionFlow() {
   const A = { getDaftraConnection: () => ok({ connection: conn, counts: {}, push_ready: false, missing_capabilities: [] }),
     saveDaftraConnection: p => { calls.push(['save', p]); return ok(Object.assign({}, conn, p)); },
     setDaftraWritePolicy: (p, why) => { calls.push(['policy', p, why]); return ok(Object.assign({}, conn, p)); },
+    setOpeningMode: (m, why) => { calls.push(['mode', m, why]); return ok(Object.assign({}, conn, { opening_mode: m })); },
     requestDaftraLegacyScan: (p, o) => { calls.push(['scan', p, o && o.idemKey ? 'key' : null]); return ok({ id: RUN, kind: 'legacy_scan', status: 'queued', resumed: false }); },
     getDaftraRun: id => ok({ id, kind: 'legacy_scan', status: 'failed', counters: { invoices_seen: 300, candidates: 4 }, error_code: 'timeout' }) };
   const root = Dc.createElement('div'); Dc.body.appendChild(root);
@@ -385,28 +387,33 @@ async function connectionFlow() {
     return (pol && (pol.textContent.match(/ممنوع/g) || []).length >= 2 && /مسودات جديدة فقط/.test(pol.textContent) && /لا يُغيَّر هذا من الواجهة/.test(pol.textContent)
       && !pol.querySelector('button') && !pol.querySelector('input')) || (pol && pol.textContent);
   });
-  check('org settings: both OFF by default; the owner sees «تفعيل» for each', () =>
-    (root.querySelectorAll('.dft-toggle').length === 2 && (root.querySelector('.dft-org').textContent.match(/مطفأ \(الافتراضي\)/g) || []).length === 2
-      && !!root.querySelector('[data-act="dft-toggle-auto_draft_on_declaration"]') && !!root.querySelector('[data-act="dft-toggle-purchase_drafts_enabled"]')) || 'toggles');
-  root.querySelector('[data-act="dft-toggle-auto_draft_on_declaration"]').click(); await settle(10);
+  check('org settings: the opening mode OFF (three-way list, current one marked) and the purchase drafts OFF; the owner sees «تغيير الوضع» and «تفعيل»', () => {
+    const m = root.querySelector('.dft-mode');
+    return (m && m.getAttribute('data-mode') === 'off' && m.querySelectorAll('.dft-mode-list li').length === 3 && m.querySelector('li.is-current').getAttribute('data-mode') === 'off'
+      && /متوقف/.test(m.textContent) && /بحث فقط/.test(m.textContent) && /بحث ثم مسودة/.test(m.textContent)
+      && root.querySelectorAll('.dft-toggle').length === 2 && (root.querySelector('.dft-org').textContent.match(/مطفأ \(الافتراضي\)/g) || []).length === 1
+      && !!root.querySelector('[data-act="dft-opening-mode"]') && !root.querySelector('[data-act="dft-toggle-auto_draft_on_declaration"]')
+      && !!root.querySelector('[data-act="dft-toggle-purchase_drafts_enabled"]')) || (m && m.textContent);
+  });
+  root.querySelector('[data-act="dft-opening-mode"]').click(); await settle(10);
   let tf = modalForm(Dc);
   const tfText = tf ? tf.textContent : '';
-  await submit(tf);
-  const noReason = calls.filter(x => x[0] === 'policy').length;
-  setField(tf, 'reason', 'تجربة المسودة الافتتاحية'); await submit(tf);
-  check('turning the opening draft on asks for a written reason (audited, owner only on the server) then sets only that flag through setDaftraWritePolicy', () =>
-    (/سجل التدقيق/.test(tfText) && noReason === 0 && J(calls.filter(x => x[0] === 'policy')) === J([['policy', { auto_draft_on_declaration: true }, 'تجربة المسودة الافتتاحية']])
-      && !calls.some(x => x[0] === 'save')) || J(calls));
+  setField(tf, 'mode', 'search_only'); await submit(tf);
+  const noReason = calls.filter(x => x[0] === 'mode').length;
+  setField(tf, 'reason', 'تجربة البحث قبل المسودة'); await submit(tf);
+  check('choosing «بحث فقط» asks for a written reason (audited, owner only on the server) then sets only the mode through setOpeningMode', () =>
+    (/سجل التدقيق/.test(tfText) && noReason === 0 && J(calls.filter(x => x[0] === 'mode')) === J([['mode', 'search_only', 'تجربة البحث قبل المسودة']])
+      && !calls.some(x => x[0] === 'save') && !calls.some(x => x[0] === 'policy')) || J(calls));
   root.querySelector('[data-act="dft-toggle-purchase_drafts_enabled"]').click(); await settle(10);
   tf = modalForm(Dc); setField(tf, 'reason', ' '); await submit(tf);
-  check('no reason, nothing saved', () => calls.filter(x => x[0] === 'policy').length === 1 || J(calls));
+  check('no reason, nothing saved', () => calls.filter(x => x[0] === 'policy').length === 0 || J(calls));
   root.querySelector('[data-act="dft-scan"]').click(); await settle(10);
   check('the older-invoice scan: read-only request with an idempotency key; the run is remembered', () =>
     (J(calls.filter(x => x[0] === 'scan')) === J([['scan', {}, 'key']]) && c.w.MarsaOps.dftKit.recallRuns(ORG, ['legacy_scan'])[0].id === RUN) || J(calls));
   const r2 = Dc.createElement('div'); Dc.body.appendChild(r2);
   await c.w.MarsaOps.views.daftra.render(r2, makeApi(c, A, { roleSets: ['finRead', 'billAdmin'] }).api, null); await settle(10);
   check('a non-owner (accounts manager) sees the settings without the toggles; the remembered scan shows its state and error', () =>
-    (!r2.querySelector('[data-act="dft-toggle-auto_draft_on_declaration"]') && /يغيّره المالك فقط/.test(r2.textContent) && /فشل/.test(r2.querySelector('.dft-scan').textContent)
+    (!r2.querySelector('[data-act="dft-opening-mode"]') && !r2.querySelector('[data-act="dft-toggle-purchase_drafts_enabled"]') && /يغيّره المالك فقط/.test(r2.textContent) && /فشل/.test(r2.querySelector('.dft-scan').textContent)
       && /300/.test(r2.querySelector('.dft-scan').textContent) && /انتهت مهلة الاتصال/.test(r2.querySelector('.dft-scan').textContent)) || r2.textContent.slice(-500));
   const conn2 = Object.assign({}, conn, { mode: 'mock', account_check: { ok: true, enforced: false } });
   const r3 = Dc.createElement('div'); Dc.body.appendChild(r3);

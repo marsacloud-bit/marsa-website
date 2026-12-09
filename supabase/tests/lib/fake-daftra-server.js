@@ -36,6 +36,13 @@
              next created invoice keeps this date: "Daftra stored another date"), setInvoiceFields(id, CustomModel)
     server.inProcess() → http(req) WITHOUT sockets (a stubbed fetch): the same routes, faults, request log and 401 check;
              a dropped request rejects (NetworkError), a delay over req.timeoutMs rejects (TimeoutError).
+
+  Phase 4 (automatic opening search):
+    options  keywordsCoverNotes (invoice keywords also search Invoice.notes; default false), keywordsCoverLines (… and the
+             item / description of every line; default false). Both are UNVERIFIED on the real account: the tests run with
+             and without them.
+    control  addInvoice({…, items: ['text' | {item, description}], custom: {CustomModel}}): a UI invoice with lines and
+             custom fields in one call.
 */
 'use strict';
 const http = require('http');
@@ -57,7 +64,9 @@ function createFakeDaftraServer(opts) {
     inheritProductTax: !!o.inheritProductTax,
     listCustomModel: !!o.listCustomModel,
     returnCustomModel: o.returnCustomModel !== false,
-    keywordsCoverCustom: !!o.keywordsCoverCustom
+    keywordsCoverCustom: !!o.keywordsCoverCustom,
+    keywordsCoverNotes: !!o.keywordsCoverNotes,
+    keywordsCoverLines: !!o.keywordsCoverLines
   };
   let tick = 0;
   const stamp = () => {
@@ -93,6 +102,7 @@ function createFakeDaftraServer(opts) {
     return o2;
   }
   const customText = x => Object.values(x.custom || {}).map(v => Array.isArray(v) ? v.join(' ') : String(v)).join(' ');
+  const lineText = x => x.items.map(i => [i.item, i.description].filter(v => v !== null && v !== undefined).join(' ')).join(' ');
   function summary(x) {
     let sub = 0, tax = 0;
     for (const it of x.items) {
@@ -193,7 +203,8 @@ function createFakeDaftraServer(opts) {
       if (query.po_number && cfg.poNumbers) list = list.filter(x => String(x.Invoice.po_number || '') === String(query.po_number));
       if (query.keywords) {
         const k = lc(query.keywords);
-        list = list.filter(x => [x.Invoice.no, cfg.poNumbers ? x.Invoice.po_number : null, x.Invoice.client_business_name, cfg.keywordsCoverCustom ? customText(x) : null]
+        list = list.filter(x => [x.Invoice.no, cfg.poNumbers ? x.Invoice.po_number : null, x.Invoice.client_business_name, cfg.keywordsCoverCustom ? customText(x) : null,
+          cfg.keywordsCoverNotes ? x.Invoice.notes : null, cfg.keywordsCoverLines ? lineText(x) : null]
           .some(v => lc(v).includes(k)));
       }
       if (query.client_id) list = list.filter(x => String(x.Invoice.client_id) === String(query.client_id));
@@ -379,12 +390,19 @@ function createFakeDaftraServer(opts) {
     // an invoice as if created in the Daftra UI (or via the API with external_source 'api'): {date, po_number, notes, api, draft}
     addInvoice(h) {
       const id = String(++S.seq.invoice);
+      const hh = Object.assign({}, h || {});
+      const items = Array.isArray(hh.items) ? hh.items : [];
+      const custom = hh.custom && typeof hh.custom === 'object' ? hh.custom : null;
+      delete hh.items; delete hh.custom;
       const head = Object.assign({ id, client_id: '1', draft: 1, type: 0, currency_code: 'SAR', date: '2026-11-03', no: 'D-' + id, payment_status: -1,
-        notes: null, created: stamp(), modified: stamp() }, h || {}, { id });
+        notes: null, created: stamp(), modified: stamp() }, hh, { id });
       if (head.api) head.external_source = 'api';
       delete head.api;
       if (!cfg.poNumbers) delete head.po_number;
       const x = { Invoice: head, items: [], payments: [] };
+      if (custom) x.custom = JSON.parse(JSON.stringify(custom));
+      // phase 4: UI lines carrying free text (a BL / container in the item or the description)
+      storeItems(x, items.map(it => Object.assign({ unit_price: 0, quantity: 1, tax1: 0, tax2: 0 }, typeof it === 'string' ? { item: it, description: null } : it)));
       summary(x);
       S.invoices.push(x);
       return id;

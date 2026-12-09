@@ -30,7 +30,7 @@
   var SECTIONS_OF = {
     new: ['draft_approval', 'completeness', 'checklist', 'shipment_docs', 'bls'],
     in_progress: ['draft_approval', 'completeness', 'checklist', 'shipment_docs', 'bls'],
-    customs_declaration: ['declaration_reading', 'declarations', 'storage', 'fin-pay-docs'],
+    customs_declaration: ['declaration_reading', 'declarations', 'storage', 'fin-pay-docs', 'bill-invoices'],   // + the invoice search state at «نشطة» (20261217000100)
     appointment: ['readiness', 'appointment_cards', 'appointments', 'driver_classify', 'carrier_order', 'empty_return'],
     transport: ['readiness', 'appointment_cards', 'trips', 'movements', 'driver_classify', 'empty_return'],
     empty_return: ['empty_return', 'containers'],
@@ -85,6 +85,11 @@
     return out;
   }
   function sectionsFor(step, registered) { return sectionsForStages(step ? step.stages : [], registered); }
+  // the invoices part renders nothing without finance read at the transaction branch: not mounted then (no empty slot)
+  function forViewer(ids, api, tx) {
+    var fin = !!(api && typeof api.can === 'function' && tx && api.can('finRead', tx.branch_id));
+    return fin ? ids : ids.filter(function (id) { return id !== 'bill-invoices'; });
+  }
   // the one main action of the current step:
   //   {kind:'approve'} draft · {kind:'move', to, label} the next stage is moved by hand · {kind:'link', href, key} the
   //   reading that moves it · {kind:'focus', stage, section, key} an action shown in a step · {kind:'none', why}
@@ -339,7 +344,7 @@
           P.main.appendChild(el('div', { class: 'alert alert-warning', role: 'status' }, [el('span', { text: t('txv_no_steps') + ' ' }),
             U.btn(t('txv_retry'), 'btn-secondary', function () { refresh(); }, { 'data-act': 'txv-retry' })]));
         }
-        var own = sectionsForStages([S.tx.operational_status], Ops.txSections);
+        var own = forViewer(sectionsForStages([S.tx.operational_status], Ops.txSections), api, S.tx);
         var box0 = el('div', { class: 'txv-sections' });
         P.main.appendChild(box0);
         if (host && typeof host.mount === 'function' && own.length) host.mount(box0, own, S.tx, hooks());
@@ -364,7 +369,7 @@
       P.main.appendChild(P.actBox);
       drawActs();
       // the parts of the old page that belong to this stage, mounted as they are
-      var ids = sectionsFor(step, Ops.txSections);
+      var ids = forViewer(sectionsFor(step, Ops.txSections), api, S.tx);
       var box = el('div', { class: 'txv-sections' });
       P.main.appendChild(box);
       if (host && typeof host.mount === 'function' && ids.length) host.mount(box, ids, S.tx, hooks());
@@ -756,7 +761,7 @@
   Ops.views.txv = {
     allow: 'staff', titleKey: 'ops.txv_nav', icon: 'file', nav: false,
     render: function (root, api, param) { return render(root, api, param); },
-    _pure: { stepsOf: stepsOf, currentStep: currentStep, stepOfStage: stepOfStage, sectionsFor: sectionsFor, sectionsForStages: sectionsForStages,
+    _pure: { stepsOf: stepsOf, currentStep: currentStep, stepOfStage: stepOfStage, sectionsFor: sectionsFor, sectionsForStages: sectionsForStages, forViewer: forViewer,
       nextAction: nextAction, kindFromName: kindFromName, SECTIONS_OF: SECTIONS_OF, STAGE_OF_KIND: STAGE_OF_KIND, KINDS: KINDS,
       actTone: actTone, actSign: actSign, visibleQuestions: visibleQuestions, actsForView: actsForView, actStatus: actStatus, lastAnswer: lastAnswer,
       actDocId: actDocId, receiptTarget: receiptTarget }

@@ -4202,7 +4202,9 @@
   /* connection & capability probe (bill_admin writes; fin_read reads) */
   // → { connection (or defaults, exists:false), counts:{jobs_by_status, links_by_status, items_by_status}, push_ready, missing_capabilities[] }
   function getDaftraConnection(o) { o = o || {}; return billOrg(o.orgId, function (oid) { return rpc('get_daftra_connection', { p_org: oid }); }); }
-  // p = { mode: 'mock'|'live_pending', subdomain, sync_enabled, default_service_vat_rate, allowed_vat_rates[], reimbursable_tax_code, invoice_notes }
+  // p = { mode: 'mock'|'live_pending', subdomain, sync_enabled, default_service_vat_rate, allowed_vat_rates[], reimbursable_tax_code, invoice_notes,
+  //       provider: 'daftra', provider_label (display name, null = the i18n name), legacy_ref_prefix ('XX-'), opening_date_window_days (0..60) }
+  // opening_mode is echoed unchanged only (owner: setDaftraWritePolicy / setOpeningMode)
   function saveDaftraConnection(p, o) {
     o = o || {};
     p = Object.assign({}, p || {}); delete p.orgId;
@@ -4340,7 +4342,8 @@
     var bad = billId(id, 'id'); if (bad) return bad;
     return rpc('resolve_billing_review', { p_id: id, p_decision: decision, p_note: billText(note), p_intent: isUuid(intentId) ? intentId : null });
   }
-  // → { intents[] (+ lines), eligible_charges[], review_items[], financial_status, connection:{status, mode, sync_enabled} }
+  // → { intents[] (+ lines), eligible_charges[], review_items[], financial_status, connection:{status, mode, sync_enabled,
+  //     opening_mode, provider, provider_label, ref_lookup_verified, …}, opening:{…, mode, eligible, search, check} }
   function txBilling(txId) { return txRpc('tx_billing', txId); }
 
   /* ------------------------------------------------------------------
@@ -4351,11 +4354,42 @@
      draft and the purchase drafts are org settings (OFF).
      ------------------------------------------------------------------ */
   function dftId(id, field) { return isUuid(id) ? null : Promise.resolve(fail('MRS_INVALID', field)); }
-  // OWNER ONLY (org-wide admin): p = { allow_draft_update?, allow_product_create? }, reason required → connection
+  // OWNER ONLY (org-wide admin): p = { allow_draft_update?, allow_product_create?, purchase_drafts_enabled?,
+  //   opening_mode?: 'off'|'search_only'|'on' (the automatic clearance draft after the read-only search; the legacy
+  //   auto_draft_on_declaration boolean maps to on / off) }, reason required → connection (+ from)
   function setDaftraWritePolicy(p, reason, o) {
     o = o || {};
     p = Object.assign({}, p || {}); delete p.orgId;
     return billOrg(o.orgId, function (oid) { return rpc('set_daftra_write_policy', { p_org: oid, p_payload: p, p_reason: billText(reason) }); });
+  }
+  // OWNER ONLY: the opening mode alone ('off' | 'search_only' | 'on'), reason required → connection
+  function setOpeningMode(mode, reason, o) {
+    if (['off', 'search_only', 'on'].indexOf(mode) < 0) return Promise.resolve(fail('MRS_INVALID', 'opening_mode'));
+    return setDaftraWritePolicy({ opening_mode: mode }, reason, o);
+  }
+  // OWNER ONLY: verified true stamps the reference "none" proof (needs a probe showing po_number kept); false clears it
+  // → connection (+ from.ref_lookup_verified_at)
+  function stampRefLookupVerified(verified, reason, o) {
+    o = o || {};
+    return billOrg(o.orgId, function (oid) {
+      return rpc('stamp_daftra_ref_lookup_verified', { p_org: oid, p_verified: verified === true, p_reason: billText(reason) });
+    });
+  }
+  // approver: the search found candidates and every one was rejected → the opening draft (mode on)
+  // → { status: queued|blocked|exists, intent_id?, job?, search_id }
+  function openingCreateAfterReview(txId, reason, opts) {
+    if (!configured) return demoOnly();
+    opts = opts || {};
+    var bad = dftId(txId, 'transaction_id'); if (bad) return bad;
+    return idemRpc('opening_create_after_review', opts.idemKey, function (k) { return { p_tx: txId, p_reason: billText(reason), p_idem_key: k }; });
+  }
+  // finance readers: the invoice column of a list (≤ 500 ids) → [{ transaction_id, ref, status: green|yellow|grey, reason,
+  //   daftra_number, intent_status, search_state }] in the given order (unreadable ids left out)
+  function txInvoiceStatusBulk(ids) {
+    if (!configured) return demoOnly();
+    var list = (Array.isArray(ids) ? ids : []).filter(isUuid);
+    if (list.length > 500) return Promise.resolve(fail('MRS_INVALID', 'transactions'));
+    return rpc('tx_invoice_status_bulk', { p_tx: list });
   }
   // map = { fields: { declaration_no|declaration_date|bl|port|declaration_type|containers|goods|origin: { key, required } },
   //         port_values: { <port code>: value }, type_values: { import|export|clearance: value } } → connection
@@ -4389,7 +4423,7 @@
       return rpc('confirm_daftra_product_mapping', { p_org: oid, p_item_key: billText(itemKey), p_payload: { external_product_id: billText(externalProductId) } });
     });
   }
-  // → { status: queued|exists|retried|blocked|disabled, reason?, intent_id?, job? }
+  // → { status: searching (the read-only search runs again; existing when one is running)|exists|retried, search_id?, intent_id?, job? }
   function retryDaftraOpening(txId, opts) {
     if (!configured) return demoOnly();
     opts = opts || {};
@@ -5380,6 +5414,9 @@
     setDaftraWritePolicy: setDaftraWritePolicy, saveDaftraCustomFields: saveDaftraCustomFields, testDaftraCustomFields: testDaftraCustomFields,
     listDaftraProductMap: listDaftraProductMap, saveDaftraProductCode: saveDaftraProductCode, requestDaftraProductMatch: requestDaftraProductMatch,
     confirmDaftraProductMapping: confirmDaftraProductMapping, retryDaftraOpening: retryDaftraOpening, resolveDaftraReview: resolveDaftraReview,
+    // new transaction flow phase 4 — the automatic clearance draft after the read-only search (20261217000100)
+    setOpeningMode: setOpeningMode, stampRefLookupVerified: stampRefLookupVerified, openingCreateAfterReview: openingCreateAfterReview,
+    txInvoiceStatusBulk: txInvoiceStatusBulk,
     listDaftraReviews: listDaftraReviews, requestDaftraClientImport: requestDaftraClientImport, listDaftraClientImport: listDaftraClientImport,
     applyDaftraClientImport: applyDaftraClientImport, importClients: importClients, requestDaftraInvoiceLookup: requestDaftraInvoiceLookup,
     confirmInvoiceLink: confirmInvoiceLink, rejectInvoiceCandidate: rejectInvoiceCandidate, requestDaftraLegacyScan: requestDaftraLegacyScan,

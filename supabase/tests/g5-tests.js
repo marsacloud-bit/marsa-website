@@ -388,7 +388,7 @@ async function secCatalog() {
                                 count(*) FILTER (WHERE label_ar = '' OR label_en = '')::int e,
                                 count(*) FILTER (WHERE domain = 'daftra_capability')::int caps
                            FROM public.status_labels WHERE domain LIKE 'daftra\\_%' OR domain LIKE 'bill\\_%'`);
-    return (r.d === 14 + 8 /* + 8 legacy step 7 domains (20261123000100) */ && r.v === 0 && r.e === 0 && r.caps === 17) || JSON.stringify(r);
+    return (r.d === 14 + 8 + 3 /* + 8 legacy step 7 domains (20261123000100) */ /* + daftra_opening_state, daftra_opening_mode, daftra_match_by (20261217000100) */ && r.v === 0 && r.e === 0 && r.caps === 17) || JSON.stringify(r);
   });
   await check('roles: bill_admin = accounts_manager, admin; push gate = 8 capabilities', async () => {
     const r = await one(`SELECT app.bill_admin_roles() a, app.bill_required_caps() c, app.bill_capability_keys() k`);

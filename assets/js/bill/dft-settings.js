@@ -5,8 +5,10 @@
    Called by assets/js/bill/daftra.js (loaded after this file):
      connectionCards(ctx, d)  — on the «الاتصال» tab: the KSA account guard (what the owner changes in Daftra), the write
                                 policy (read only: «ممنوع» + the reason; NO control — owner-only, audited, server side),
-                                the org draft settings (auto_draft_on_declaration / purchase_drafts_enabled: owner-only
-                                toggles, OFF by default) and the read-only older-invoice scan
+                                the org draft settings (the opening mode off / search_only / on of 20261217000100 and
+                                purchase_drafts_enabled: owner-only, OFF by default, a written reason), the reference "none"
+                                proof (owner stamp after a probe), the program's display name + the old reference prefix +
+                                the client / date window (bill_admin) and the read-only older-invoice scan
      render(tab, ctx)         — the tabs 'products' (#daftra/products: product codes of the service catalog, read-only
                                 match, human confirmation, unmapped list), 'fields' (#daftra/fields: the CustomModel map +
                                 the owner's dry run), 'import' (#daftra/import: Daftra client import + the tenant CSV/XLSX
@@ -35,6 +37,7 @@
     var D = K(), B = ctx.B, U = B.U, F = B.F, el = B.el, api = ctx.api;
     var c = (d && d.connection) || {};
     var out = [];
+    D.setAcct(c.provider_label, c.provider);
     // --- KSA account guard
     var check = c.account_check || null, view = D.accountView(check);
     var acctKids = [];
@@ -71,7 +74,7 @@
     // --- org draft settings (owner-only toggles, OFF by default)
     var owner = isOwner(api);
     function toggleRow(name, on, hint) {
-      var label = D.t(name === 'auto_draft_on_declaration' ? 'org_auto' : 'org_purchase');
+      var label = D.t('org_purchase');   // the opening draft is the three-way mode row (modeRow)
       var act = owner ? U.btn(on ? D.t('org_turn_off') : D.t('org_turn_on'), on ? 'btn-secondary' : 'btn-primary', function (b) {
         // review: owner only on the server too (set_daftra_write_policy: org-wide admin, a written reason, audited)
         U.formModal({
@@ -87,12 +90,101 @@
         el('p', { class: 'form-hint', text: hint }), act
       ]);
     }
+    // the automatic clearance draft: a three-way choice (off / search only / on), owner only, a written reason, audited
+    var MODE_TONES = { off: 'neutral', search_only: 'info', on: 'warning' };
+    function modeRow() {
+      var mode = D.openingMode(c);
+      var act = owner ? U.btn(D.t('om_change'), 'btn-secondary', function () {
+        U.formModal({
+          title: D.t('om_title'), size: 'sm', intro: D.t('org_confirm_text'), submitText: D.t('save'),
+          fields: [
+            { name: 'mode', label: D.t('om_label'), type: 'select', required: true, value: mode,
+              options: D.OPENING_MODES.map(function (m) { return [m, D.t('om_' + m)]; }), hint: D.t('om_choose_hint') },
+            { name: 'reason', label: D.t('org_reason'), type: 'textarea', required: true, max: 500 }
+          ],
+          validate: function (v) {
+            var bad = {};
+            if (D.OPENING_MODES.indexOf(v.mode) === -1 || v.mode === mode) bad.mode = D.t('om_same');
+            if (String(v.reason || '').trim().length < 3) bad.reason = D.t('required');
+            return bad;
+          },
+          submit: function (v) { return U.call(api, 'setOpeningMode', v.mode, String(v.reason).trim()); }
+        }).then(function (ok) { if (ok && ctx.sc.alive()) { U.toast(api, D.t('org_saved'), 'success'); ctx.reload(); } });
+      }, { 'data-act': 'dft-opening-mode' }) : null;
+      return el('div', { class: 'dft-toggle dft-mode', 'data-setting': 'opening_mode', 'data-mode': mode }, [
+        el('div', { class: 'dft-toggle-main' }, [el('strong', { text: D.t('om_name') }), ' ', U.pill(MODE_TONES[mode] || 'neutral', D.t('om_' + mode))]),
+        el('p', { class: 'form-hint', text: D.t('om_hint_' + mode) }),
+        el('ul', { class: 'dft-mode-list' }, D.OPENING_MODES.map(function (m) {
+          return el('li', { 'data-mode': m, class: m === mode ? 'is-current' : null }, [el('strong', { text: D.t('om_' + m) }), ' — ', el('span', { text: D.t('om_hint_' + m) })]);
+        })),
+        mode === 'on' && !c.ref_lookup_verified_at ? el('p', { class: 'form-hint', 'data-dft': 'om-proof-needed', text: D.t('om_proof_needed') }) : null,
+        act
+      ]);
+    }
     out.push(U.card(D.t('org_title'), [
-      toggleRow('auto_draft_on_declaration', c.auto_draft_on_declaration === true, D.t('org_auto_hint')),
+      modeRow(),
       toggleRow('purchase_drafts_enabled', c.purchase_drafts_enabled === true, D.t('org_purchase_hint')),
       F.dl([[D.t('org_opening_item'), B.ref(c.opening_item || 'item:customs_clearance')], [D.t('org_purchase_item'), B.ref(c.purchase_item || 'item:transportation_cost')]]),
       owner ? null : el('p', { class: 'form-hint', text: D.t('org_owner_note') })
     ], null, { sub: D.t('org_sub'), cls: 'dft-org' }));
+
+    // --- the reference "none" proof (stamp_daftra_ref_lookup_verified): owner only, after a probe that showed po_number kept
+    var cap = (c.capabilities && typeof c.capabilities === 'object' ? c.capabilities : {})['invoices.search_by_reference'] || null;
+    var probeOk = !!(cap && cap.supported === true && /po_number kept/i.test(String(cap.evidence || '')));
+    var verified = !!c.ref_lookup_verified_at;
+    function proofDialog(on) {
+      return function () {
+        U.formModal({
+          title: on ? D.t('rp_stamp') : D.t('rp_clear'), size: 'sm', intro: on ? D.t('rp_stamp_text') : D.t('rp_clear_text'),
+          submitText: on ? D.t('rp_stamp') : D.t('rp_clear'), danger: !on,
+          fields: [{ name: 'reason', label: D.t('org_reason'), type: 'textarea', required: true, max: 500 }],
+          validate: function (v) { return String(v.reason || '').trim().length < 3 ? { reason: D.t('required') } : null; },
+          submit: function (v) { return U.call(api, 'stampRefLookupVerified', on, String(v.reason).trim()); }
+        }).then(function (ok) { if (ok && ctx.sc.alive()) { U.toast(api, D.t('org_saved'), 'success'); ctx.reload(); } });
+      };
+    }
+    var stampReady = probeOk && c.status === 'connected';
+    var proofActs = !owner ? [] : verified ? [U.btn(D.t('rp_clear'), 'btn-subtle', proofDialog(false), { 'data-act': 'dft-proof-clear' })]
+      : [U.btn(D.t('rp_stamp'), 'btn-primary', proofDialog(true), { 'data-act': 'dft-proof-stamp', disabled: !stampReady, title: stampReady ? null : D.t('rp_need_probe') })];
+    out.push(U.card(D.t('rp_title'), [
+      el('p', { class: 'text-sm', 'data-dft': 'proof-line', 'data-verified': verified ? 'yes' : 'no' }, [
+        U.pill(verified ? 'success' : 'neutral', verified ? D.t('rp_verified') : D.t('rp_not_verified')), ' ',
+        el('span', { text: verified ? D.t('rp_verified_at', { at: B.when(c.ref_lookup_verified_at) }) : D.t('rp_not_verified_text') })]),
+      el('p', { class: 'form-hint', 'data-dft': 'proof-probe', text: probeOk ? D.t('rp_probe_ok') : D.t('rp_probe_missing') }),
+      owner ? null : el('p', { class: 'form-hint', text: D.t('org_owner_note') })
+    ], proofActs, { sub: D.t('rp_sub'), cls: 'dft-proof' }));
+
+    // --- the program's display name, the old system's reference prefix, the client + date window (bill_admin)
+    var defName = D.setAcct(null, c.provider);
+    D.setAcct(c.provider_label, c.provider);
+    var nameActs = B.canAdmin(api) ? [U.btn(D.t('an_edit'), 'btn-secondary', function () {
+      U.formModal({
+        title: D.t('an_title'), size: 'sm', intro: D.t('an_intro'), submitText: D.t('save'),
+        fields: [
+          { name: 'provider_label', label: D.t('an_label'), max: 60, value: c.provider_label || '', placeholder: defName, hint: D.t('an_label_hint') },
+          { name: 'legacy_ref_prefix', label: D.t('an_prefix'), ltr: true, max: 7, value: c.legacy_ref_prefix || '', placeholder: 'ABC-', hint: D.t('an_prefix_hint') },
+          { name: 'opening_date_window_days', label: D.t('an_window'), required: true, ltr: true, max: 2, inputmode: 'numeric',
+            value: c.opening_date_window_days != null ? String(c.opening_date_window_days) : '10', hint: D.t('an_window_hint') }
+        ],
+        validate: function (v) {
+          var bad = {}, pre = D.western(v.legacy_ref_prefix).trim().toUpperCase(), n = D.western(v.opening_date_window_days).trim();
+          if (pre && !/^[A-Z]{2,6}-$/.test(pre)) bad.legacy_ref_prefix = D.t('an_prefix_bad');
+          if (!/^[0-9]{1,2}$/.test(n) || +n > 60) bad.opening_date_window_days = D.t('an_window_bad');
+          return bad;
+        },
+        fieldMap: { provider_label: 'provider_label', legacy_ref_prefix: 'legacy_ref_prefix', opening_date_window_days: 'opening_date_window_days' },
+        submit: function (v) {
+          var pre = D.western(v.legacy_ref_prefix).trim().toUpperCase();
+          return U.call(api, 'saveDaftraConnection', { provider_label: String(v.provider_label || '').trim() || null, legacy_ref_prefix: pre || null,
+            opening_date_window_days: parseInt(D.western(v.opening_date_window_days).trim(), 10) });
+        }
+      }).then(function (ok) { if (ok && ctx.sc.alive()) { U.toast(api, D.t('org_saved'), 'success'); ctx.reload(); } });
+    }, { 'data-act': 'dft-acct-name' })] : [];
+    out.push(U.card(D.t('an_title'), [F.dl([
+      [D.t('an_label'), c.provider_label ? el('bdi', { text: c.provider_label }) : el('span', { text: D.t('an_label_default', { name: defName }) })],
+      [D.t('an_prefix'), c.legacy_ref_prefix ? B.ref(c.legacy_ref_prefix) : el('span', { class: 'ops-muted', text: D.t('an_prefix_none') })],
+      [D.t('an_window'), el('span', { text: D.t('an_window_days', { n: c.opening_date_window_days != null ? c.opening_date_window_days : 10 }) })]
+    ])], nameActs, { sub: D.t('an_sub'), cls: 'dft-acct-name' }));
 
     // --- legacy invoice scan (read only, resumable)
     if (B.canAdmin(api)) {

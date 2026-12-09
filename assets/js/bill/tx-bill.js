@@ -28,6 +28,11 @@
      look-up, read only; a visual side-by-side confirmation with the number typed again; another client = hard block),
      the step-7 review items (date_mismatch, readback_mismatch, client_mismatch, opening_blocked) and the purchase
      drafts per trip (behind the org flag). Worker error codes are shown from the Arabic / English dictionary.
+   * 20261217000100: the opening block shows the read-only search before the automatic draft (searching / linked green
+     with the number / «تحقق من الفاتورة» yellow for candidates or an incomplete search / no invoice grey / the search-only
+     note), each opening candidate says why it was found (reference / B/L or container in the notes or lines / same client
+     and a near date — a suggestion), and an approver opens the draft after every candidate was rejected
+     (openingCreateAfterReview). New strings name the program through {acct} (the connection's provider_label).
    * Server and user data are inserted with textContent / createElement only.
    ========================================================================== */
 (function () {
@@ -461,7 +466,8 @@
 
     function reviewBlock(items) {
       var D = OPS.dftKit;
-      if (D) items = items.filter(function (r) { return D.REVIEW_KINDS.indexOf(r.kind) === -1; });
+      // the step-7 kinds have their own block; «تحقق من الفاتورة» (opening_check) is shown in the opening block
+      if (D) items = items.filter(function (r) { return D.REVIEW_KINDS.indexOf(r.kind) === -1 && r.kind !== 'opening_check'; });
       if (!items.length) return null;
       return el('div', { class: 'bill-tx-review' }, [
         k.subHead(k.t('review'), [el('a', { class: 'btn btn-sm btn-ghost', href: '#billing/queue', text: k.t('review_open_queue') })]),
@@ -527,30 +533,64 @@
         host.appendChild(el('p', { class: 'text-xs text-muted dft-refresh-note', 'data-bill': 'refresh-sent', text: D.t('tx_refresh_sent') }));
       });
     }
-    // the opening draft of the declaration approval
+    // the opening draft and the read-only search before it (20261217000100): the state with its colour AND its text, why
+    // the search stopped, a retry (writer), the draft after every candidate was rejected (approver, mode on only)
     function openingBlock(d) {
-      var conn = d.connection || {}, st = D.openingState(d);
-      var text = st.state === 'queued' ? D.t('op_queued', { ref: st.ref || '' }) : st.state === 'blocked' ? D.t('op_blocked', { reason: st.reason })
-        : st.state === 'off' ? D.t('op_off') : D.t('op_none');
+      var op = d.opening || {}, st = D.openingState(d), mode = st.mode;
+      var vars = { ref: st.ref || '', reason: st.reason || '', number: st.number || k.t('none'), n: st.count || 0 };
+      var TEXT = { queued: 'op_queued', blocked: 'op_blocked', off: 'op_off', none: 'op_none', searching: 'op_searching', candidates: 'op_candidates',
+        dry_run: 'op_dry_run', closed: 'op_closed', linked: st.issued ? 'op_linked_issued' : 'op_linked' };
+      var text = st.state === 'incomplete' ? D.t('op_inc_' + st.reason) : D.t(TEXT[st.state] || 'op_none', vars);
       var failed = st.intent && ['failed', 'dead'].indexOf(st.intent.job_status) !== -1;
-      var retry = conn.auto_draft_on_declaration && canWrite && (st.state === 'blocked' || st.state === 'none' || failed)
-        ? k.btn(D.t('op_retry'), 'btn-ghost', function (b) {
-          b.disabled = true;
-          var scope = 'dft-opening-' + tx.id, key = ukey(scope, { tx: tx.id });
-          M(api, 'retryDaftraOpening')(tx.id, { idemKey: key }).then(function (r) {
-            settle(scope, r.error);
-            if (r.error) { b.disabled = false; api.toast(api.errText(r.error), 'error'); return; }
-            var x = r.data || {};
-            api.toast(D.t('op_res_' + (x.status || 'queued'), { reason: D.openingReason(x) }), x.status === 'blocked' ? 'warning' : 'success');
-            api.refresh();
-          });
-        }, { 'data-act': 'dft-opening-retry' }) : null;
-      return el('div', { class: 'dft-opening', 'data-opening': st.state }, [
-        k.subHead(D.t('op_title'), [retry]),
-        el('p', { class: 'text-sm' + (st.state === 'blocked' ? ' text-danger' : ''), text: text }),
+      var searchAgain = st.state === 'incomplete' || st.state === 'dry_run';
+      var canRetry = mode !== 'off' && canWrite && (st.state === 'blocked' || (st.state === 'none' && st.eligible) || searchAgain || failed);
+      var retry = canRetry ? k.btn(D.t(searchAgain ? 'op_retry_search' : 'op_retry'), 'btn-ghost', function (b) {
+        b.disabled = true;
+        var scope = 'dft-opening-' + tx.id, key = ukey(scope, { tx: tx.id });
+        M(api, 'retryDaftraOpening')(tx.id, { idemKey: key }).then(function (r) {
+          settle(scope, r.error);
+          if (r.error) { b.disabled = false; api.toast(api.errText(r.error), 'error'); return; }
+          var x = r.data || {};
+          var res = x.status === 'searching' && x.existing ? 'searching_existing' : (x.status || 'queued');
+          api.toast(D.t(D.has('op_res_' + res) ? 'op_res_' + res : 'op_res_queued', { reason: D.openingReason(x) }), x.status === 'blocked' ? 'warning' : 'success');
+          api.refresh();
+        });
+      }, { 'data-act': 'dft-opening-retry' }) : null;
+      // the draft after the review: every candidate rejected (only partial hints may remain), mode on, an approver
+      var openCands = arr(d.invoice_candidates).filter(function (c) { return c && ['open', 'review', 'blocked'].indexOf(c.state) !== -1; }).length;
+      var reviewable = st.state === 'candidates' && mode === 'on' && !op.intent_id && can.approve;
+      var create = reviewable && !openCands ? k.btn(D.t('op_create_after'), 'btn-primary', function () { createAfterReview(); }, { 'data-act': 'dft-opening-create' }) : null;
+      var stepNames = (st.steps || []).map(function (n) { return D.t('op_step_' + n); }).join(D.t('list_sep'));
+      return el('div', { class: 'dft-opening', 'data-opening': st.state, 'data-mode': mode }, [
+        k.subHead(D.t('op_title'), [create, retry]),
+        el('p', { class: 'text-sm dft-opening-state' + (st.state === 'blocked' ? ' text-danger' : '') }, [
+          k.pill(st.tone || 'neutral', D.t('op_pill_' + st.state)), ' ', el('span', { 'data-dft': 'opening-text', text: text })]),
+        st.state === 'linked' && st.intent && D.safeUrl(st.intent.daftra_url)
+          ? el('a', { class: 'adm-sub', href: D.safeUrl(st.intent.daftra_url), target: '_blank', rel: 'noopener noreferrer', 'data-act': 'dft-opening-link', text: D.t('open_in_acct') }) : null,
+        stepNames ? el('p', { class: 'text-xs text-muted', 'data-dft': 'opening-steps', text: D.t('op_steps_open', { list: stepNames }) }) : null,
+        st.state === 'candidates' ? el('p', { class: 'text-xs text-muted', 'data-dft': 'opening-check-hint', text: D.t('op_check_hint') }) : null,
+        reviewable && openCands ? el('p', { class: 'text-xs text-muted', 'data-dft': 'opening-create-wait', text: D.t('op_create_wait') }) : null,
+        mode === 'search_only' ? el('p', { class: 'text-xs text-muted', 'data-dft': 'opening-dry-note', text: D.t('op_mode_search_only') }) : null,
         st.intent && st.intent.job_error ? D.errNode({ code: st.intent.job_error }) : null,
         st.state !== 'off' ? el('p', { class: 'text-xs text-muted', text: D.t('op_never_undo') }) : null
       ]);
+    }
+    function createAfterReview() {
+      if (!UI || !UI.formModal) return;
+      UI.formModal({
+        title: D.t('op_create_after'), size: 'sm', intro: D.t('op_create_text'), submitText: D.t('op_create_after'),
+        fields: [{ name: 'reason', label: D.t('reason'), type: 'textarea', required: true, max: 500, rows: 2 }],
+        validate: function (v) { return String(v.reason || '').trim().length < 3 ? { reason: D.t('required') } : null; },
+        submit: function (v) {
+          var p = { tx: tx.id, reason: String(v.reason).trim() }, scope = 'dft-opening-create-' + tx.id, key = ukey(scope, p);
+          return M(api, 'openingCreateAfterReview')(tx.id, p.reason, { idemKey: key }).then(function (r) { settle(scope, r.error); return r; });
+        }
+      }).then(function (res) {
+        if (!res) return;
+        var x = res === true ? {} : res;
+        api.toast(D.t(D.has('op_res_' + x.status) ? 'op_res_' + x.status : 'op_res_queued', { reason: D.openingReason(x) }), x.status === 'blocked' ? 'warning' : 'success');
+        api.refresh();
+      });
     }
     // the Marsa side of an invoice candidate (client, declarations, B/L, containers)
     function marsaKeys() {
@@ -652,7 +692,8 @@
         var diff = c.state === 'partial' ? ['declaration', 'bl', 'containers'].filter(function (p) { return !(c.match && c.match[p] === true); })
           .map(function (p) { return D.t('diff_' + p); }).join(D.t('list_sep')) : '';
         return el('tr', { 'data-cand': c.id, 'data-state': c.state, class: c.state === 'blocked' ? 'bill-row-conflict' : null }, [
-          el('td', null, [k.ltr(c.daftra_number || c.external_invoice_id), el('span', { class: 'adm-sub', text: D.t('src_' + c.source) })]),
+          el('td', null, [k.ltr(c.daftra_number || c.external_invoice_id), el('span', { class: 'adm-sub', text: D.t('src_' + c.source) }),
+            D.matchReason(c) ? el('span', { class: 'adm-sub', 'data-dft': 'cand-reason', 'data-step': String(c.match.step), text: D.matchReason(c) }) : null]),
           el('td', null, [k.pill(tone, D.t('cand_st_' + c.state)), c.state === 'blocked' ? el('span', { class: 'adm-sub text-danger', text: D.t('tx_blocked_text') }) : null,
             c.state === 'partial' ? el('span', { class: 'adm-sub', 'data-dft': 'cand-partial', text: D.t('tx_partial_text', { diff: diff || D.t('none') }) }) : null]),
           el('td', null, c.client_name || k.t('none')),
@@ -738,6 +779,7 @@
       var d = lastData = r.data || {};
       var intents = arr(d.intents), eligible = arr(d.eligible_charges), reviews = arr(d.review_items);
       var conn = d.connection || {};
+      if (D) D.setAcct(conn.provider_label, conn.provider);
       if (createBtn) createBtn.disabled = false;
       var kids = [el('p', { class: 'text-sm text-muted', text: k.t('hint') })].concat(connectionNodes(conn, d.financial_status));
       if (!intents.filter(live).length && eligible.length && COMPLETE_STAGES.indexOf(tx.operational_status) !== -1) {
@@ -751,7 +793,7 @@
       if (D) {
         var l7r = l7Reviews(reviews); if (l7r) kids.push(l7r);
         var op = d.opening || {};
-        if ((d.connection && d.connection.auto_draft_on_declaration) || op.intent_id || op.blocked) kids.push(openingBlock(d));
+        if (D.openingMode(conn, op) !== 'off' || op.intent_id || op.blocked || op.search) kids.push(openingBlock(d));
         var cb = candidatesBlock(d); if (cb) kids.push(cb);
       }
       kids.push(eligibleBlock(eligible, intents));

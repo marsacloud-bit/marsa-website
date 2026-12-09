@@ -498,7 +498,8 @@
       let extId = opt.recreate ? null : (it.external_invoice_id || null);
       let foundBy = 'existing';
       if (job.previous_status === 'unknown' || !extId) {
-        const hits = (await R.findInvoiceByReference(reference)) || [];
+        // phase 4: the owner's reference "none" proof (connection.policy.ref_lookup_verified) is passed to the lookup
+        const hits = (await R.findInvoiceByReference(reference, { verified: refVerified(ctx) })) || [];
         const others = extId ? hits.filter(h => String(h.id) !== String(extId)) : hits;
         if (hits.length > 1 || (extId && others.length > 0)) {
           throw new Outcome('conflict', Object.assign({}, base, {
@@ -793,10 +794,12 @@
       return { outcome: 'ok', effects: { run_id: run.id, rows: rows.slice(0, 500), next_cursor: next } };
     }
 
-    // invoice_lookup: by number, or the composite candidates (declaration keywords + the client's invoices); SQL decides
+    // invoice_lookup: by number, or the composite candidates (declaration keywords + the client's invoices); SQL decides.
+    // Phase 4: mode 'opening' (the automatic search before an opening draft) → openingLookup
     async function invoiceLookupJob(R, ctx) {
       const t = ctx.transaction || {};
       const lk = ctx.lookup || {};
+      if (lk.mode === 'opening' || (ctx.job && ctx.job.options && ctx.job.options.mode === 'opening')) return openingLookup(R, ctx);
       const map = (ctx.connection && ctx.connection.custom_field_map) || {};
       const budget = { left: 40 };
       const base = { transaction_id: t.id };
@@ -833,6 +836,218 @@
       }
       const out = lk.mode === 'composite' ? rows.filter(r => score(r) > 0).sort((a, b) => score(b) - score(a)) : rows;
       return { outcome: 'ok', effects: { transaction_id: t.id, invoices: out.slice(0, 50) } };
+    }
+
+    /* ---------------------------------------------------------------- phase 4: the automatic opening search */
+    // the owner's reference "none" proof (daftra_connections.ref_lookup_verified_at, sent as connection.policy.ref_lookup_verified)
+    function refVerified(ctx) {
+      const p = ctx && ctx.connection && ctx.connection.policy;
+      return !!(p && typeof p === 'object' && p.ref_lookup_verified === true);
+    }
+    const OPENING = Object.freeze({
+      details: 25,            // GET invoices/{id} per job (lines + custom fields of the invoices that need them)
+      listings: 18,           // listInvoices calls of step 2 (keyword pages + the compact container spelling + client pages)
+      keywordPages: 2, keywordLimit: 50,
+      clientPages: 3, clientLimit: 100,
+      horizonDays: 30,        // step 2 reads in full the client's invoices dated from (declaration date − max(window, 30 days))
+      maxInvoices: 50,
+      minKey: 4               // a BL / container / declaration key shorter than this (normalised) is too noisy to search
+    });
+    // letters / digits only, upper case (BL / container / declaration keys and the texts they are looked for in)
+    // (Arabic-Indic / Persian digits typed in a note are read as 0-9 first)
+    const keyNorm = v => String(v === null || v === undefined ? '' : v)
+      .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x6F0))
+      .toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const refNorm = v => { const t = String(v === null || v === undefined ? '' : v).replace(/\s+/g, '').toUpperCase(); return t === '' ? null : t; };
+    const dayNo = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 : null; };
+    // a failure the queue should retry (the next run repeats the whole search): never turned into an "incomplete" answer
+    const transient = e => A.isAdapterError(e) && (e.applied === 'unknown' || ['timeout', 'network', 'http_5xx', 'rate_limited', 'conflict'].includes(e.kind));
+    const codeOfErr = e => String((e && (e.code || e.kind)) || 'error').replace(/[^a-z0-9_]/gi, '_').slice(0, 60);
+    // where a key sits on an invoice: its custom fields, its notes, a line (item / description), or its reference (po_number:
+    // a B/L or container typed there by hand)
+    function textsOf(inv) {
+      const cf = inv && inv.custom_fields && typeof inv.custom_fields === 'object' ? inv.custom_fields : {};
+      const lines = Array.isArray(inv && inv.line_texts) ? inv.line_texts
+        : (Array.isArray(inv && inv.lines) ? inv.lines.map(l => [l && l.item, l && l.description].filter(Boolean).join(' ')) : []);
+      return [
+        ['custom_field', Object.keys(cf).map(k => keyNorm(fieldText(cf[k])))],
+        ['notes', [keyNorm(inv && inv.notes)]],
+        ['line', lines.slice(0, 200).map(keyNorm)],
+        ['reference', [keyNorm(inv && (inv.reference !== undefined && inv.reference !== null ? inv.reference : inv.po_number))]]
+      ];
+    }
+    // the first key (BL, then container, then declaration) found on the invoice → {by, matched, where} | null
+    function keyMatch(inv, keys) {
+      const texts = textsOf(inv);
+      for (const k of keys) {
+        for (const [where, list] of texts) if (list.some(t => t && t.includes(k.norm))) return { by: k.by, matched: cut(k.raw, 80), where };
+      }
+      return null;
+    }
+
+    // invoice_lookup mode 'opening' (contract: 20261217000100_acct_opening_search.sql header). GET only. Three steps:
+    //   1. the references (lookup.refs: the transaction ref, the old system's reference), case / whitespace-insensitive;
+    //      a lookup that cannot prove "none" (reference_lookup_incomplete) → step 1 complete:false, never an error;
+    //   2. the BL / container / declaration numbers in the custom fields, the notes or the lines of the invoices found by
+    //      keywords (≤ max_keys keys) and of the client's recent invoices (read in full within a budget);
+    //   3. the client's invoices dated within window_days of the declaration, whatever their reference (suggestions: an
+    //      invoice already behind another transaction's intent is dropped by SQL).
+    // complete:false whenever a step could not look at everything it should (budget, paging bound, error): SQL then never
+    // opens a draft. A transient failure (timeout, network, 5xx, rate limit) is thrown: the job is retried.
+    async function openingLookup(R, ctx) {
+      const t = ctx.transaction || {};
+      const lk = ctx.lookup || {};
+      const opt = (ctx.job && ctx.job.options) || {};
+      const searchId = lk.search_id || opt.search_id || null;
+      const base = { transaction_id: t.id, search_id: searchId };
+      if (!searchId) throw failed(base, 'validation', 'the opening search is missing', ['search_id']);
+      // the owner's stamp proves po_number kept on the platform's own invoices: it stands in for the proof only for the
+      // platform refs, never for an old-system reference typed by hand (another spacing is not found by the filter)
+      const verified = lk.ref_lookup_verified === true || refVerified(ctx);
+      const scanMemo = new Map();            // the bounded id DESC scan, read once for every reference of this lookup
+      const windowDays = clamp(lk.window_days, 0, 60, 10);
+      const maxKeys = clamp(lk.max_keys, 1, 10, 5);
+      const refDay = dayNo(lk.declaration_date || t.declaration_date) || dayNo(ctx.connection && ctx.connection.today);
+      const horizon = refDay === null ? null : refDay - Math.max(windowDays, OPENING.horizonDays);
+      const steps = { 1: { complete: true, hits: 0 }, 2: { complete: true, hits: 0 }, 3: { complete: true, hits: 0 } };
+      const incomplete = (n, code) => { steps[n].complete = false; if (!steps[n].error) steps[n].error = String(code).slice(0, 60); };
+      const found = new Map();             // external id → {inv, match} (the lowest step wins)
+      const add = (inv, match) => {
+        const id = String(inv.id);
+        const was = found.get(id);
+        if (!was || was.match.step > match.step) found.set(id, { inv, match });
+      };
+
+      /* step 1: the references */
+      const refs = (Array.isArray(lk.refs) ? lk.refs : [])
+        .filter(r => r && (r.kind === 'ref' || r.kind === 'legacy_ref') && refNorm(r.ref) && String(r.ref).length <= 80).slice(0, 5);
+      if (!refs.length) incomplete(1, 'no_reference');
+      if (typeof lk.refs_incomplete === 'string' && lk.refs_incomplete) incomplete(1, lk.refs_incomplete);
+      for (const r of refs) {
+        let hits;
+        try { hits = (await R.findInvoiceByReference(String(r.ref), { caseInsensitive: true, verified: verified && r.kind === 'ref', scanMemo })) || []; }
+        catch (e) {
+          if (transient(e)) throw e;
+          incomplete(1, codeOfErr(e));
+          continue;
+        }
+        // hits found, but another spelling may sit beyond the bounded tries: never linked automatically
+        if (hits.length && hits.complete === false) incomplete(1, 'ref_scan_bounded');
+        for (const h of hits) {
+          if (!h || h.id === undefined || h.id === null || refNorm(h.reference) !== refNorm(r.ref)) continue;
+          add(h, { step: 1, by: r.kind, matched: cut(h.reference, 80) });
+        }
+      }
+
+      /* step 2: BL / container / declaration numbers */
+      const keys = [];
+      const seenKey = new Set();
+      const pushKeys = (list, by) => {
+        for (const raw of Array.isArray(list) ? list : []) {
+          const norm = keyNorm(raw);
+          if (norm.length < OPENING.minKey || seenKey.has(norm)) continue;
+          seenKey.add(norm);
+          keys.push({ raw: String(raw), norm, by });
+        }
+      };
+      // keyword order (max_keys of them are searched by keyword; every key is still matched on each invoice read): the
+      // B/Ls, the declaration numbers, then the containers
+      pushKeys(t.bl_numbers, 'bl');
+      pushKeys(t.declaration_nos, 'declaration');
+      pushKeys(t.containers, 'container');
+      const heads = new Map();             // external id → listing row (keyword hits and the client's recent invoices)
+      const clientHeads = [];
+      let listings = OPENING.listings;
+      const list = async (q, n) => {
+        if (listings <= 0) { incomplete(n, 'budget'); return null; }
+        listings--;
+        try { return (await R.listInvoices(q)) || {}; }
+        catch (e) {
+          if (transient(e)) throw e;
+          incomplete(n, codeOfErr(e));
+          return null;
+        }
+      };
+      // a keyword search is a plain contains-match: a container is also searched in its compact spelling (TSTU1234568 for
+      // TSTU 1234568, one page), the way it is often typed in free text
+      const queries = [];
+      for (const k of keys.slice(0, maxKeys)) {
+        const raw = k.raw.trim();
+        queries.push([raw, OPENING.keywordPages]);
+        if (k.by === 'container' && k.norm !== raw.toUpperCase()) queries.push([k.norm, 1]);
+      }
+      for (const [kw, pages] of queries) {
+        for (let p = 1; p <= pages; p++) {
+          const r = await list({ keywords: kw, page: p, limit: OPENING.keywordLimit, direction: 'DESC' }, 2);
+          if (!r) break;
+          for (const h of Array.isArray(r.items) ? r.items : []) if (h && h.id !== undefined && h.id !== null && !heads.has(String(h.id))) heads.set(String(h.id), h);
+          if (!r.more) break;
+          if (p === pages) incomplete(2, 'keyword_pages');
+        }
+      }
+      // the client's invoices, newest id first, until the listing ends or a whole page is older than the horizon
+      let clientCovered = false;
+      if (!t.client_external_id) {
+        incomplete(2, 'client_not_linked'); incomplete(3, 'client_not_linked');
+      } else if (refDay === null) {
+        incomplete(2, 'no_date'); incomplete(3, 'no_date');
+      } else {
+        for (let p = 1; p <= OPENING.clientPages; p++) {
+          const r = await list({ client_id: t.client_external_id, page: p, limit: OPENING.clientLimit, direction: 'DESC' }, 2);
+          if (!r) break;
+          const items = (Array.isArray(r.items) ? r.items : []).filter(h => h && h.id !== undefined && h.id !== null);
+          clientHeads.push(...items);
+          for (const h of items) if (!heads.has(String(h.id))) heads.set(String(h.id), h);
+          const days = items.map(h => dayNo(h.date)).filter(d => d !== null);
+          if (!r.more || (items.length && days.length === items.length && Math.max(...days) < horizon)) { clientCovered = true; break; }
+        }
+        if (!clientCovered) { incomplete(2, 'client_pages'); incomplete(3, 'client_pages'); }
+      }
+      // match each head on what the listing gave; read it in full (lines, custom fields) when it may still hide a key
+      let details = OPENING.details;
+      for (const h of heads.values()) {
+        if (found.has(String(h.id)) && found.get(String(h.id)).match.step === 1) continue;
+        if (!keys.length) break;
+        let m = keyMatch(h, keys);
+        let inv = h;
+        const d = dayNo(h.date);
+        const fromKeyword = !clientHeads.includes(h);
+        const recent = d === null || horizon === null || d >= horizon;
+        if (!m && (fromKeyword || recent)) {
+          if (details <= 0) { incomplete(2, 'budget'); continue; }
+          details--;
+          try {
+            const full = await R.getInvoice(h.id);
+            inv = Object.assign({}, h, { custom_fields: full.custom_fields || h.custom_fields || {}, notes: full.notes === undefined ? h.notes : full.notes,
+              line_texts: full.line_texts, lines: full.lines, client_id: full.client_id === undefined ? h.client_id : full.client_id,
+              client_name: h.client_name || full.client_name || null, totals: h.totals || full.totals });
+          } catch (e) {
+            if (transient(e)) throw e;
+            if (!(A.isAdapterError(e) && e.kind === 'not_found')) incomplete(2, codeOfErr(e));
+            continue;
+          }
+          m = keyMatch(inv, keys);
+        }
+        if (m) add(inv, Object.assign({ step: 2 }, m));
+      }
+
+      /* step 3: the client's invoices near the declaration date, whatever reference they carry (suggestions only: staff
+         decide; an invoice of another transaction is already behind its intent and SQL drops it) */
+      if (refDay !== null) {
+        for (const h of clientHeads) {
+          const d = dayNo(h.date);
+          if (d === null || Math.abs(d - refDay) > windowDays) continue;
+          add(h, { step: 3, by: 'client_date', matched: A.normalizeDate(h.date) });
+        }
+      }
+
+      const rows = Array.from(found.values()).sort((a, b) => a.match.step - b.match.step || idSeq(b.inv.id) - idSeq(a.inv.id));
+      for (const r of rows) steps[r.match.step].hits++;
+      const invoices = rows.slice(0, OPENING.maxInvoices).map(r => Object.assign(invoiceRow(r.inv, (ctx.connection && ctx.connection.custom_field_map) || {}),
+        { match: r.match }));
+      if (rows.length > OPENING.maxInvoices) incomplete(rows[OPENING.maxInvoices].match.step, 'too_many');
+      for (const n of [1, 2, 3]) if (steps[n].error === undefined) delete steps[n].error;
+      return { outcome: 'ok', effects: { transaction_id: t.id, search_id: searchId, invoices, steps } };
     }
 
     // legacy_scan: one resumable batch of older invoices (id ascending, GET only); the cursor {page, last_id} resumes it

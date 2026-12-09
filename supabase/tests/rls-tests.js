@@ -303,6 +303,10 @@ async function daftraFixtures() {
     if (!trip) trip = (await q(`INSERT INTO public.transport_trips (org_id, transaction_id, status) VALUES ($1, $2, 'delivered') RETURNING id`, [org, tx]))[0];
     await q(`INSERT INTO public.daftra_purchase_drafts (org_id, transaction_id, trip_id, supplier_link_id, reference, amount, item_key)
              VALUES ($1, $2, $3, $4, $5, 10, 'item:transportation_cost')`, [org, tx, trip.id, sl, 'MRSP-' + (tag === 'a' ? 'AAAAAAAAAAAA' : 'BBBBBBBBBBBB')]);
+    // acct opening search (20261217000100): one decided (dry-run) search per org, written as the owner of the tables; the
+    // API path (app.daftra_opening_try / app.daftra_apply_opening) is covered by acct-opening-search-sql-tests.js
+    await q(`INSERT INTO public.daftra_opening_searches (org_id, transaction_id, source, mode_at_start, state, decided_at)
+             VALUES ($1, $2, 'retry', 'search_only', 'none_dry_run', now())`, [org, tx]);
   }
 }
 
@@ -626,6 +630,9 @@ const TENANT_TABLES = [
   ['daftra_invoice_candidates', `SELECT id::text id FROM public.daftra_invoice_candidates WHERE org_id = $1 LIMIT 1`, 'id::text', 'org_id = org_id'],
   ['daftra_supplier_links', `SELECT id::text id FROM public.daftra_supplier_links WHERE org_id = $1 LIMIT 1`, 'id::text', 'org_id = org_id'],
   ['daftra_purchase_drafts', `SELECT id::text id FROM public.daftra_purchase_drafts WHERE org_id = $1 LIMIT 1`, 'id::text', 'org_id = org_id'],
+  // acct opening search (20261217000100): finance readers of the transaction read; no write grant at all (written only by the
+  // app.* search helpers / staff RPCs), so the UPDATE / DELETE sweep is a permission error
+  ['daftra_opening_searches', `SELECT id::text id FROM public.daftra_opening_searches WHERE org_id = $1 LIMIT 1`, 'id::text', 'candidate_count = candidate_count'],
   // legacy import (20261125000100): the owner of the org only (org-wide admin, aal2); written only by the legacy_import_* RPCs
   ['legacy_import_runs', `SELECT id::text id FROM public.legacy_import_runs WHERE org_id = $1 LIMIT 1`, 'id::text', 'reason = reason'],
   ['legacy_import_rows', `SELECT id::text id FROM public.legacy_import_rows WHERE org_id = $1 LIMIT 1`, 'id::text', 'org_id = org_id'],
@@ -924,6 +931,9 @@ async function main() {
       'request_daftra_client_import', 'list_daftra_client_import', 'apply_daftra_client_import', 'import_clients', 'request_daftra_invoice_lookup',
       'confirm_invoice_link', 'reject_invoice_candidate', 'request_daftra_legacy_scan', 'get_daftra_run', 'refresh_tx_daftra',
       'request_daftra_supplier_search', 'list_daftra_supplier_links', 'request_daftra_purchase_draft',
+      // acct opening search (20261217000100): the owner stamp of the reference-lookup proof, the draft after staff review of the
+      // candidates, the bulk invoice status of many transactions (the archive queue)
+      'stamp_daftra_ref_lookup_verified', 'opening_create_after_review', 'tx_invoice_status_bulk',
       // legacy daftra review: the audited supplier unlink (bill_admin, reason)
       'unlink_daftra_supplier',
       // legacy reports (20261124000100): KPI counts, attention, movements / payments / Fasah scope readers, aging rules (owner write),
@@ -936,7 +946,7 @@ async function main() {
       'legacy_import_commit', 'legacy_import_void', 'legacy_import_get_run', 'legacy_import_list_runs', 'legacy_import_list_rows',
       'legacy_import_skip_rows', 'legacy_import_queue_daftra', 'legacy_import_daftra_candidates'];
     const got = r.map(x => x.proname);
-    if (exp.length !== 338) return 'expected list has ' + exp.length + ' names';   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
+    if (exp.length !== 341) return 'expected list has ' + exp.length + ' names';   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
     const extra = got.filter(x => !exp.includes(x));
     const missing = exp.filter(x => !got.includes(x));
     return (extra.length === 0 && missing.length === 0) || 'unexpected: ' + extra.join(', ') + ' missing: ' + missing.join(', ');
@@ -1131,7 +1141,12 @@ async function main() {
     ['daftra_claim_jobs', `SELECT public.daftra_claim_jobs('anon', 1)`],
     ['daftra_complete_job', `SELECT public.daftra_complete_job(gen_random_uuid(), '{}')`],
     ['daftra_mock_load', `SELECT public.daftra_mock_load('${A}')`],
-    ['app.bill_redact', `SELECT app.bill_redact('{}'::jsonb)`]
+    ['app.bill_redact', `SELECT app.bill_redact('{}'::jsonb)`],
+    // acct opening search (20261217000100): the three new staff RPCs and the app.* search helpers
+    ['stamp_daftra_ref_lookup_verified', `SELECT public.stamp_daftra_ref_lookup_verified('${A}', true, 'x')`],
+    ['opening_create_after_review', `SELECT public.opening_create_after_review('${TX1}', 'x')`],
+    ['tx_invoice_status_bulk', `SELECT public.tx_invoice_status_bulk(ARRAY['${TX1}']::uuid[])`],
+    ['app.opening_eligible', `SELECT app.opening_eligible('${TX1}')`]
   ]) await expectErr(`anon cannot call ${fn}`, () => as('anon', sql), /permission denied/);
 
   /* ---------------------------------------------------------------- tenant isolation */
@@ -1998,6 +2013,37 @@ async function main() {
       await expectErr(`${who} cannot call ${fn} on org A`, () => as(who, sql, params), /MRS_FORBIDDEN|MRS_NOT_FOUND/);
     }
   }
+  // acct opening search (20261217000100): the owner stamp and the draft after review refuse every other org / role; the bulk
+  // status skips the transactions the caller cannot read (no error, no row), and the search rows follow fin_read of the tx
+  for (const [fn, sql, params] of [
+    ['stamp_daftra_ref_lookup_verified', `SELECT public.stamp_daftra_ref_lookup_verified($1, false, 'rls')`, [A]],
+    ['opening_create_after_review', `SELECT public.opening_create_after_review($1, 'rls')`, [TX1]]
+  ]) {
+    for (const who of ['clientA', 'staffA', 'staffB', 'finB']) {
+      await expectErr(`${who} cannot call ${fn} on org A`, () => as(who, sql, params), /MRS_FORBIDDEN|MRS_NOT_FOUND/);
+    }
+  }
+  await check('tx_invoice_status_bulk: org-A finance sees TX1; staffA / clientA / staffB / finB get no row of it', async () => {
+    const own = (await as('adminA', `SELECT public.tx_invoice_status_bulk($1::uuid[]) r`, [[TX1]]))[0].r;
+    if (!Array.isArray(own) || own.length !== 1 || own[0].transaction_id !== TX1) return 'adminA: ' + JSON.stringify(own);
+    for (const who of ['staffA', 'clientA', 'staffB', 'finB']) {
+      const r = (await as(who, `SELECT public.tx_invoice_status_bulk($1::uuid[]) r`, [[TX1, B_TX]]))[0].r;
+      const leak = (r || []).filter(x => x.transaction_id === TX1);
+      if (leak.length) return who + ' sees TX1: ' + JSON.stringify(leak);
+    }
+    return true;
+  });
+  await check('daftra_opening_searches: adminA reads its org-A row; finB reads its own and nothing of org A; staffA / clientA read none', async () => {
+    const a = (await as('adminA', `SELECT count(*)::int n FROM public.daftra_opening_searches WHERE org_id = $1`, [A]))[0].n;
+    const own = (await as('finB', `SELECT count(*)::int n FROM public.daftra_opening_searches WHERE org_id = $1`, [B]))[0].n;
+    const other = (await as('finB', `SELECT count(*)::int n FROM public.daftra_opening_searches WHERE org_id = $1`, [A]))[0].n;
+    if (!(a > 0 && own > 0 && other === 0)) return JSON.stringify({ a, own, other });
+    for (const who of ['staffA', 'clientA']) {
+      const d = await denied(who, `SELECT 1 FROM public.daftra_opening_searches`);
+      if (d !== true) return who + ': ' + d;
+    }
+    return true;
+  });
   const g5Worker = [
     ['daftra_claim_jobs', `SELECT public.daftra_claim_jobs('evil', 5)`, []],
     ['daftra_complete_job', `SELECT public.daftra_complete_job($1, '{"outcome":"ok"}')`, [G5.A.attempt]],

@@ -203,6 +203,7 @@
       bill_job_status_queued: 'في الانتظار', bill_job_status_running: 'قيد التنفيذ', bill_job_status_unknown: 'بانتظار المطابقة', bill_job_status_done: 'تمت',
       bill_job_status_conflict: 'تعارض', bill_job_status_failed: 'فشلت', bill_job_status_dead: 'استنفدت المحاولات', bill_job_status_cancelled: 'أُلغيت',
       bill_review_kind_late_charge: 'مبلغ لاحق بعد الإصدار', bill_review_kind_issued_mismatch: 'الفاتورة الصادرة تختلف', bill_review_kind_issued_cancelled: 'أُلغيت الفاتورة في دفترة',
+      bill_review_kind_opening_check: 'تحقق من الفاتورة',   // 20261217000100: the search before the automatic draft stopped
       bill_review_status_open: 'مفتوح', bill_review_status_resolved: 'معالج', bill_review_status_dismissed: 'متجاهل',
       bill_attempt_outcome_ok: 'نجحت', bill_attempt_outcome_retry: 'ستُعاد', bill_attempt_outcome_failed: 'فشلت', bill_attempt_outcome_unknown: 'نتيجة غير معروفة',
       bill_attempt_outcome_conflict: 'تعارض', bill_attempt_outcome_frozen: 'صادرة (مجمّدة)', bill_attempt_outcome_abandoned: 'متروكة', bill_attempt_outcome_lease_lost: 'فقدت الحجز',
@@ -403,6 +404,7 @@
       bill_job_status_queued: 'Queued', bill_job_status_running: 'Running', bill_job_status_unknown: 'Awaiting reconcile', bill_job_status_done: 'Done',
       bill_job_status_conflict: 'Conflict', bill_job_status_failed: 'Failed', bill_job_status_dead: 'Out of attempts', bill_job_status_cancelled: 'Cancelled',
       bill_review_kind_late_charge: 'Late charge after issue', bill_review_kind_issued_mismatch: 'Issued invoice differs', bill_review_kind_issued_cancelled: 'Cancelled in Daftra',
+      bill_review_kind_opening_check: 'Check the invoice',
       bill_review_status_open: 'Open', bill_review_status_resolved: 'Resolved', bill_review_status_dismissed: 'Dismissed',
       bill_attempt_outcome_ok: 'OK', bill_attempt_outcome_retry: 'Will retry', bill_attempt_outcome_failed: 'Failed', bill_attempt_outcome_unknown: 'Unknown result',
       bill_attempt_outcome_conflict: 'Conflict', bill_attempt_outcome_frozen: 'Issued (frozen)', bill_attempt_outcome_abandoned: 'Abandoned', bill_attempt_outcome_lease_lost: 'Lease lost',

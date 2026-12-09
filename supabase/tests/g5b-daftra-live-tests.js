@@ -398,6 +398,12 @@ async function secInvoices() {
     const h = await L.findInvoiceByReference('DUP-1/F');
     return h.length === 2 || J(h);
   });
+  await check('phase 4: caseInsensitive (the old reference typed by hand) → «dup-1 /f» and «DUP-1/F» both returned; the exact lookup still sees only DUP-1/F', async () => {
+    const id = SRV.control.addInvoice({ client_id: cl.id, po_number: 'dup-1 /f', draft: 1 });
+    const ci = await L.findInvoiceByReference('DUP-1/F', { caseInsensitive: true });
+    const ex = await L.findInvoiceByReference('DUP-1/F');
+    return (ci.length === 3 && ci.some(x => x.id === id) && ex.length === 2 && !ex.some(x => x.id === id)) || J({ ci: ci.map(x => x.reference), ex: ex.map(x => x.reference) });
+  });
   await check('updateDraftInvoice: re-read, PUT with draft 1 + the full item list; a foreign accountant line is re-sent verbatim (col_3 kept)', async () => {
     SRV.control.addItem(created.id, { item: 'بند يدوي', description: 'accountant', unit_price: '50', quantity: '2', col_3: 'kept-col' });
     const cur = await L.getInvoice(created.id);

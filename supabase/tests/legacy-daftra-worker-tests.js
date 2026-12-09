@@ -17,8 +17,8 @@
     5. end to end: PGlite (shim + every migration + seed, the step-7 defaults UNCHANGED: HF5 + resolve-only) + the REAL
        worker + the live adapter over the stub — probe (Egypt → refused, KSA → connected), product match + confirm,
        custom fields, the created draft (Riyadh date, po_number, CustomModel, read-back, daftra_url), date_mismatch,
-       HF5 manual_in_daftra with no PUT, the opening draft on a declaration (500 SAR clearance line; issued → no
-       issued_mismatch), client import, invoice lookup (review / blocked),
+       HF5 manual_in_daftra with no PUT, the opening draft on a declaration (phase 4: after the opening search found
+       nothing; 500 SAR clearance line; issued → no issued_mismatch), client import, invoice lookup (review / blocked),
        client_mismatch on pull, legacy scan in batches, supplier search, the purchase draft per trip
     6. the single-file bundle (scripts/bundle-edge-function.py daftra-sync) carries the new code
 
@@ -844,6 +844,11 @@ async function secE2E() {
       && Number(i.remote_total) === 575
       && b.InvoiceItem[0].description === '' && b.InvoiceItem[0].product_id === Number(P186) && b.CustomModel.cf_decl[0] === 'DCL-E2E-3'
       && (await one(`SELECT count(*)::int n FROM public.billing_review_items WHERE intent_id = $1 AND kind IN ('readback_mismatch','date_mismatch')`, [i.id])).n === 0) || J({ i, b });
+  });
+  await check('phase 4: the draft came from the opening search (invoice_lookup mode opening, GET only): state none_created, every step complete', async () => {
+    const s = await one(`SELECT state, steps, intent_id FROM public.daftra_opening_searches WHERE transaction_id = $1 ORDER BY created_at DESC LIMIT 1`, [t3.id]);
+    const j = await one(`SELECT status FROM public.billing_sync_jobs WHERE transaction_id = $1 AND kind = 'invoice_lookup' AND options ->> 'mode' = 'opening'`, [t3.id]);
+    return (s && s.state === 'none_created' && ['1', '2', '3'].every(k => s.steps[k].complete === true) && j && j.status === 'done') || J({ s, j });
   });
   // the accountant issues the opening draft in Daftra (500 + 15 % = 575); the pull freezes it — the opening line is not a
   // billing line, and the HF5 totals check counts it: no false issued_mismatch

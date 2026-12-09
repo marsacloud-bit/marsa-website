@@ -15,6 +15,10 @@
     - a draft whose date Daftra stores differently from the one sent (control.storeDateAs);
     - suppliers (control.addSupplier, searchSuppliers) and purchase drafts (createPurchaseDraft, findPurchaseByReference).
   The custom fields and the item name sent with a draft are kept on it (control.invoice(id).custom_fields / .lines[].item).
+
+  Phase 4 (automatic opening search): findInvoiceByReference(ref, {caseInsensitive}) (case / whitespace ignored), invoice
+  notes and line texts (control.addInvoice({notes, lines: ['text', …]})), invoice keywords that also cover the notes and
+  the line texts, and line_texts on an invoice read (like daftra-live.js).
 */
 (function () {
   'use strict';
@@ -83,7 +87,8 @@
         lines: inv.lines.map(l => ({ id: l.id, line_ref: l.line_ref || null, product_id: l.product_id, description: l.description,
           quantity: fixed(l.quantity, 3), unit_price: fixed(l.unit_price, 2), tax_rate: fixed(l.tax_rate, 2) })),
         totals: t, payment: paymentOf(inv, t),
-        client_name: clientName(inv.client_id), custom_fields: inv.custom_fields || {}, url: null
+        client_name: clientName(inv.client_id), custom_fields: inv.custom_fields || {},
+        line_texts: inv.lines.map(l => [l.item, l.description].filter(Boolean).join(' ')).filter(Boolean), url: null
       });
     }
     // step 7: an invoice as a listing / lookup returns it (the head + custom fields; a draft number is D-<id> like Daftra's)
@@ -186,7 +191,10 @@
         S.products.push(p);
         return viewProduct(p);
       },
-      async findInvoiceByReference(ref) {
+      async findInvoiceByReference(ref, opts) {
+        // phase 4: {caseInsensitive} ignores case and whitespace (the old system's reference)
+        const key = v => String(v === null || v === undefined ? '' : v).replace(/\s+/g, '').toUpperCase();
+        if (opts && opts.caseInsensitive === true) return S.invoices.filter(i => i.reference && key(i.reference) === key(ref)).map(viewInvoice);
         return S.invoices.filter(i => i.reference === ref).map(viewInvoice);
       },
       async getInvoice(id) {
@@ -250,7 +258,8 @@
         if (x.client_id) list = list.filter(i => i.client_id === String(x.client_id));
         if (x.keywords) {
           const k = String(x.keywords).toLowerCase();
-          list = list.filter(i => [i.number, i.reference].concat(Object.values(i.custom_fields || {}).map(v => Array.isArray(v) ? v.join(' ') : v))
+          list = list.filter(i => [i.number, i.reference, i.notes].concat(Object.values(i.custom_fields || {}).map(v => Array.isArray(v) ? v.join(' ') : v))
+            .concat(i.lines.map(l => [l.item, l.description].filter(Boolean).join(' ')))
             .some(v => String(v === null || v === undefined ? '' : v).toLowerCase().includes(k)));
         }
         const seq = id => Number(String(id).replace(/^\D+/, '')) || 0;
@@ -401,12 +410,14 @@
       addInvoice(h) {
         const x = h || {};
         const inv = { id: nextId('invoice', 'inv'), reference: x.reference || null, client_id: String(x.client_id), currency: x.currency || 'SAR',
-          date: x.date || today(), notes: null, status: x.status || 'issued', number: x.number || null, version: 1, lines: [], created_at: clock(),
+          date: x.date || today(), notes: x.notes || null, status: x.status || 'issued', number: x.number || null, version: 1, lines: [], created_at: clock(),
           custom_fields: copy(x.custom_fields || {}) };
-        if (x.total !== undefined) {
+        if (x.total !== undefined || Array.isArray(x.lines)) {
           let p = S.products[0];
           if (!p) p = control.addProduct({ code: 'UI-1', name_ar: 'بند' });
-          inv.lines = normLines([{ product_id: p.id, description: 'ui', quantity: 1, unit_price: x.total, tax_rate: 0 }], []);
+          // phase 4: lines: ['free text', …] (the line texts the opening search reads)
+          const texts = Array.isArray(x.lines) && x.lines.length ? x.lines.map(String) : ['ui'];
+          inv.lines = normLines(texts.map((t, k) => ({ product_id: p.id, description: t, quantity: 1, unit_price: k === 0 && x.total !== undefined ? x.total : 0, tax_rate: 0 })), []);
         }
         if (inv.status !== 'draft' && !inv.number) inv.number = 'INV-' + String(++S.seq.number).padStart(6, '0');
         S.invoices.push(inv);
