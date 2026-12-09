@@ -85,7 +85,7 @@
     financial_status: { not_started: 'لم تبدأ', estimate_only: 'تقدير غير ضريبي فقط', draft_pending: 'مسودة قيد الإعداد', invoiced: 'صدرت الفاتورة (خارج النظام)', settled: 'مسددة' },
     request_status: { new: 'جديد', under_review: 'قيد المراجعة', converted: 'تحوّل إلى معاملة', rejected: 'مرفوض' },
     container_return_status: { pending: 'بانتظار الإرجاع', evidence_submitted: 'دليل مرفوع بانتظار التحقق', returned_verified: 'أُرجعت (دليل استلام موثّق)', disputed: 'دليل غامض — مراجعة بشرية', waived: 'لا يلزم إرجاع (استثناء موثّق)' },
-    document_kind: { bill_of_lading: 'بوليصة الشحن', commercial_invoice: 'الفاتورة التجارية', packing_list: 'قائمة التعبئة', certificate_of_origin: 'شهادة المنشأ', saber_certificate: 'شهادة سابر', customs_declaration: 'البيان الجمركي', delivery_order: 'إذن التسليم', appointment: 'مستند موعد', container_delivery_eir: 'EIR الخروج من الميناء (تسليم الممتلئ)', empty_return_note: 'تعليمات إرجاع الفارغ (ليست إثباتًا)', empty_return_receipt: 'إيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع)', operator_invoice: 'فاتورة مشغل/مورد', government_doc: 'مستند حكومي', import_file: 'ملف رفع جماعي', other: 'مستند آخر' },
+    document_kind: { bill_of_lading: 'بوليصة الشحن', commercial_invoice: 'الفاتورة التجارية', packing_list: 'قائمة التعبئة', certificate_of_origin: 'شهادة المنشأ', saber_certificate: 'شهادة سابر', customs_declaration: 'البيان الجمركي', delivery_order: 'إذن التسليم', appointment: 'مستند موعد', container_delivery_eir: 'EIR الخروج من الميناء (تسليم الممتلئ)', empty_return_note: 'تعليمات إرجاع الفارغ (ليست إثباتًا)', empty_return_receipt: 'إيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع)', fee_invoice: 'فاتورة سداد', operator_invoice: 'فاتورة مشغل/مورد', government_doc: 'مستند حكومي', import_file: 'ملف رفع جماعي', other: 'مستند آخر' },
     classification_status: { unreviewed: 'لم يُراجع', confirmed: 'تصنيف مؤكد', reclassified: 'أعيد تصنيفه', ambiguous: 'غامض — يحتاج مراجعة' },
     contact_status: { new: 'جديدة', in_progress: 'قيد المعالجة', closed: 'مغلقة' },
     import_row_status: { pending: 'بانتظار التحقق', valid: 'صالح', error: 'به أخطاء', duplicate: 'مكرر محتمل — قرار بشري', committed: 'تحوّل إلى طلب', skipped: 'تم تجاهله' },
@@ -959,7 +959,7 @@
   var TX_TAB_OF = { completeness: 'summary', checklist: 'summary', declarations: 'docs', declaration_reading: 'docs', bls: 'docs',
     shipment_docs: 'docs', containers: 'containers', storage: 'containers', appointments: 'transport', appointment_cards: 'transport',
     driver_classify: 'transport', movements: 'transport', carrier_order: 'transport', trips: 'transport', empty_return: 'return', exceptions: 'log',
-    'fin-payments': 'finance', 'fin-pay-docs': 'docs', 'fin-costs': 'finance', 'fin-margin': 'finance', 'bill-invoices': 'finance', 'msg-thread': 'log', 'audit-trail': 'log' };
+    'fin-payments': 'finance', 'fin-pay-docs': 'docs', 'fee-invoices': 'docs', 'fin-costs': 'finance', 'fin-margin': 'finance', 'bill-invoices': 'finance', 'msg-thread': 'log', 'audit-trail': 'log' };
   var TX_TAB_OF_STAGE = { 'new': 'docs', in_progress: 'docs', customs_declaration: 'docs', appointment: 'transport', transport: 'transport', empty_return: 'return', collection: 'finance' };
   function txTabStore(id, v) {
     var k = 'mrs.txtab.' + id;
@@ -1105,7 +1105,7 @@
   var NAV_ORDER = ['dashboard', 'requests', 'transactions', 'register', 'clients', 'messages', 'imports', 'alerts', 'schedule', 'exceptions', 'parties', 'drivers',
     'search', 'reports', 'fasah_recon',
     'inbox', 'contacts', 'templates', 'channels',
-    'costs', 'payables', 'payments', 'custody', 'margins', 'demurrage', 'billing', 'daftra',
+    'costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra',
     'team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'];
   // Owner decision 2026-11-19 (docs/owner/sections-decisions.md, the nine headings of the sections list): the nav is
   // grouped under headings that fold open / closed, in the order of that list. Every view keeps its own role rule (a
@@ -1119,7 +1119,7 @@
     { id: 'ops', items: ['alerts', 'schedule', 'exceptions', 'parties', 'drivers'] },
     { id: 'reports', items: ['search', 'reports', 'fasah_recon'] },
     { id: 'msg', items: ['inbox', 'contacts', 'templates', 'channels'] },
-    { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'margins', 'demurrage', 'billing', 'daftra'] },
+    { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'] },
     { id: 'pages', items: ['ext:bulk', 'ext:ocr', 'ext:help', 'ext:platform'] },
     { id: 'portal', items: ['page:p_tx', 'page:p_containers', 'page:p_invoices', 'page:p_req', 'page:p_link', 'page:p_profile'] },

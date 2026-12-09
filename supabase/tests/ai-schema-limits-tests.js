@@ -20,7 +20,7 @@ function unions(s) {
   return n;
 }
 const TYPES = ['auto', 'bill_of_lading', 'commercial_invoice', 'customs_declaration', 'supplier_invoice', 'packing_list',
-  'appointment_ticket', 'empty_return_receipt', 'appointment_invoice', 'payment_proof'];
+  'appointment_ticket', 'empty_return_receipt', 'appointment_invoice', 'payment_proof', 'fee_invoice'];   // + fee_invoice (20261218000100)
 ['ai-doc-v2', 'ai-doc-v3'].forEach(v => TYPES.forEach(t => {
   let sc = null;
   try { sc = X.outputSchema(t, v); } catch (e) { sc = null; }

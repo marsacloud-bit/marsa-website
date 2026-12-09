@@ -75,7 +75,7 @@
     msg_operation: ['import', 'export', 'any'],
     msg_instruction_scope: ['all', 'party_kind', 'contact', 'category']
   };
-  var SENSITIVE_KINDS = ['commercial_invoice', 'customs_declaration', 'bill_of_lading', 'certificate_of_origin', 'saber_certificate', 'operator_invoice', 'government_doc', 'import_file', 'packing_list'];
+  var SENSITIVE_KINDS = ['commercial_invoice', 'customs_declaration', 'bill_of_lading', 'certificate_of_origin', 'saber_certificate', 'fee_invoice', 'operator_invoice', 'government_doc', 'import_file', 'packing_list'];
   var STANDARD_KINDS = ['delivery_order', 'appointment', 'container_delivery_eir', 'empty_return_note', 'empty_return_receipt', 'other'];
   var DOC_KINDS = SENSITIVE_KINDS.concat(STANDARD_KINDS);
   var PARTY_KINDS = ['shipping_agent', 'terminal_operator', 'carrier', 'yard', 'customs_broker', 'supplier', 'other'];

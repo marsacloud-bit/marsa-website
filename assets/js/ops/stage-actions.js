@@ -27,7 +27,7 @@
   var VALUES = ['yes', 'no', 'office', 'client', 'original', 'telex'];
   // same list as ops/requirements.js (a subset of app.document_kinds())
   var DOC_KINDS = ['bill_of_lading', 'commercial_invoice', 'packing_list', 'certificate_of_origin', 'saber_certificate', 'customs_declaration',
-    'delivery_order', 'appointment', 'container_delivery_eir', 'empty_return_note', 'empty_return_receipt', 'operator_invoice', 'government_doc', 'import_file', 'other'];
+    'delivery_order', 'appointment', 'container_delivery_eir', 'empty_return_note', 'empty_return_receipt', 'fee_invoice', 'operator_invoice', 'government_doc', 'import_file', 'other'];
   var CRIT = ['operation', 'mode', 'transaction_type', 'cargo_unit_type'];
   var QMIN = 3, QMAX = 4;   // the form shows 3 question rows (4 when a row already holds 4: the server allows up to 4)
   var CODE_RE = /^[a-z][a-z0-9_]{1,39}$/;

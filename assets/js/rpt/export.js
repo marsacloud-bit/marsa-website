@@ -132,10 +132,12 @@
   /* ------------------------------------------------------------------
      fetchAll: page the reader until total, checking total + fingerprint on each page
      ------------------------------------------------------------------ */
+  // a def's reader: call(api, def.method, filters), or def.read(api, filters) when the reader takes other arguments first
+  function readDef(api, def, f) { return typeof def.read === 'function' ? def.read(api, f) : call(api, def.method, f); }
   function fetchAll(api, def, filters, cap) {
     var base = cleanFilters(filters);
     if (!def.paged) {
-      return call(api, def.method, base).then(function (r) {
+      return readDef(api, def, base).then(function (r) {
         if (r.error) return { error: r.error };
         var items = def.items(r.data);
         if (cap != null && items.length > cap) return { error: exportErr('too_many_rows'), total: items.length };
@@ -144,7 +146,7 @@
     }
     var size = def.pageSize || 500;
     var first = Object.assign({}, base, { limit: size, offset: 0 });
-    return call(api, def.method, first).then(function (r) {
+    return readDef(api, def, first).then(function (r) {
       if (r.error) return { error: r.error };
       var d = r.data || {}, items = def.items(d).slice();
       var total = d.total != null ? +d.total : items.length;
@@ -153,7 +155,7 @@
       var fp = d.fingerprint;
       function next() {
         if (items.length >= total) return Promise.resolve();
-        return call(api, def.method, Object.assign({}, base, { limit: size, offset: items.length })).then(function (p) {
+        return readDef(api, def, Object.assign({}, base, { limit: size, offset: items.length })).then(function (p) {
           if (p.error) throw { rpc: p.error };
           var pd = p.data || {}, got = def.items(pd);
           if ((pd.total != null && +pd.total !== total) || pd.fingerprint !== fp || !got.length) throw { changed: true };
@@ -402,7 +404,7 @@
   // org switch (admin.js re-renders the same hash for the new org): drop the previous org's #search / #reports query
   // and the views' remembered filters, so no request carries the old org's branch / client / carrier ids.
   // This listener runs before admin.js' (load order). The boot-time event for the org already shown is ignored.
-  var ORG_VIEWS = ['search', 'reports', 'register', 'fasah_recon', 'changes'];
+  var ORG_VIEWS = ['search', 'reports', 'register', 'fasah_recon', 'changes', 'tx_fees'];
   function onOrgSwitch(e) {
     var id = e && e.detail && e.detail.orgId;
     if (!ctxApi || !id || id === ctxApi.orgId) return;
@@ -1203,6 +1205,108 @@
       transaction_type: { label: function () { return lt('f_tx_type'); }, fmt: function (v) { return lab('transaction_type', v, ctxApi); } },
       employee_id: { label: function () { return lt('f_employee'); }, fmt: function (v) { return ctxApi && typeof ctxApi.who === 'function' ? ctxApi.who(v) : v; } }
     }), ctx); }
+  };
+  /* phase 5 (20261218000100): «فواتير المعاملات وسداداتها» — the transactions' fee invoices (list_tx_fee_invoices, finance
+     readers). Strings 'fee.<k>' (assets/i18n/fee.js). The same columns draw the screen (fin/fee-statement.js: ctx.canRecord /
+     ctx.onRecord add «سجّل في السدادات» in the proof cell) and the file. Amounts are always SAR. */
+  function ft(k, vars) {
+    var I = I18N(), key = 'fee.' + k;
+    if (I && typeof I.t === 'function') { var s = I.t(key, vars); if (s != null && s !== key) return s; }
+    return interp(k, vars);
+  }
+  var FEE_TONE_CLS = { red: 'danger', yellow: 'warning', green: 'success', grey: 'neutral' };
+  function feeTypeName(x) { var ty = (x && x.fee_type) || {}; return (isEn() && ty.label_en) || ty.label_ar || ty.code || ''; }
+  function feeStatus(x) { return x && x.status ? ft('status_' + x.status) : ''; }
+  function feePayer(x) { return x && x.status === 'paid' && x.payer ? ft('payer_' + x.payer) : ''; }
+  function feeProof(x) {
+    if (x && x.disbursement && x.disbursement.linked) return ft('proof_payment', { ref: x.disbursement.ref || '' });
+    if (x && x.receipt_document_id) return ft('proof_receipt');
+    return ft('proof_none');
+  }
+  // the tone words + the mismatch words (colour never alone)
+  function feeNote(x) {
+    var parts = [];
+    if (x && FEE_TONE_CLS[x.tone]) parts.push(ft('tone_' + x.tone));
+    ((x && x.mismatch) || []).forEach(function (m) { if (/^(importer|bl|container)$/.test(m)) parts.push(ft('mm_' + m)); });
+    return parts.filter(function (p, i, a) { return a.indexOf(p) === i; }).join(isEn() ? '; ' : '؛ ');
+  }
+  function feeCellTone(x) { return x && x.tone === 'red' ? 'danger' : x && x.tone === 'yellow' ? 'warning' : null; }
+  var FEE_FILTERS = {
+    period: { label: function () { return ft('crit_period'); }, fmt: function (v) { return ft('period_' + v); } },
+    q: { label: function () { return ft('crit_q'); } },
+    date_from: { label: function () { return ft('crit_from'); } }, date_to: { label: function () { return ft('crit_to'); } },
+    status: { label: function () { return ft('crit_status'); }, fmt: function (v) { return ft('status_' + v); } },
+    payer: { label: function () { return ft('crit_payer'); }, fmt: function (v) { return ft('payer_' + v); } },
+    fee_type: { label: function () { return ft('crit_type'); }, fmt: function (v, c) { var ty = ((c && c.types) || []).filter(function (x) { return x.code === v; })[0]; return ty ? feeTypeName({ fee_type: ty }) : v; } },
+    tone: { label: function () { return ft('crit_tone'); }, fmt: function (v) { return ft('tone_' + v); } },
+    branch_id: { label: function () { return t('f_branch'); }, fmt: function (v) { return branchName(ctxApi, v) || v; } }
+  };
+  DEFS.tx_fees = {
+    report: 'tx_fees', method: 'listTxFeeInvoices', pageSize: 500, paged: true, seq: true, rowId: function (x) { return x.id; },
+    read: function (api, f) { return call(api, 'listTxFeeInvoices', (api && api.orgId) || null, f); },
+    title: function () { return ft('nav_title'); },
+    items: function (d) { return d && Array.isArray(d.rows) ? d.rows : []; },
+    columns: function () {
+      var u = U;
+      return [
+        { key: 'date', label: ft('c_date'), type: 'date', value: function (x) { return x.date || x.invoice_date || null; } },
+        { key: 'tx_ref', label: ft('c_tx'), type: 'text', ltr: true, width: 14, value: function (x) { return x.tx_ref || ''; },
+          cell: function (x) { return x.transaction_id && UUID_RE.test(x.transaction_id) ? el('a', { class: 'ops-ref', href: '#txv/' + x.transaction_id }, el('bdi', { dir: 'ltr', text: x.tx_ref || String(x.transaction_id).slice(0, 8) })) : (x.tx_ref || NONE); } },
+        { key: 'client_name', label: ft('c_client'), type: 'text', width: 24, value: function (x) { return x.client_name || ''; } },
+        { key: 'fee_type', label: ft('c_type'), type: 'text', width: 18, value: feeTypeName },
+        { key: 'issuer_name', label: ft('c_issuer'), type: 'text', width: 20, value: function (x) { return x.issuer_name || ''; } },
+        { key: 'invoice_no', label: ft('c_invoice_no'), type: 'text', ltr: true, width: 16, cls: 'fee-mono', value: function (x) { return x.invoice_no || ''; } },
+        { key: 'payment_no', label: ft('c_payment_no'), type: 'text', ltr: true, width: 16, cls: 'fee-mono', value: function (x) { return x.payment_no || ''; } },
+        { key: 'amount', label: ft('c_amount'), type: 'money', value: function (x) { return x.amount == null ? null : +x.amount; } },
+        { key: 'status', label: ft('c_status'), type: 'text', width: 16, value: feeStatus, tone: feeCellTone,
+          cell: function (x, ctx) {
+            var ui = u(), kids = [el('span', { class: 'fee-status-text', text: feeStatus(x) || NONE })];
+            if (FEE_TONE_CLS[x.tone]) kids.push(ui ? ui.pill(FEE_TONE_CLS[x.tone], ft('tone_' + x.tone)) : el('span', { text: ft('tone_' + x.tone) }));
+            var mm = ((x.mismatch) || []).filter(function (m) { return /^(importer|bl|container)$/.test(m); });
+            if (mm.length) kids.push(el('span', { class: 'cell-sub fee-mm-sub', text: mm.map(function (m) { return ft('mm_' + m); }).join(isEn() ? '; ' : '؛ ') }));
+            return el('span', { class: 'fee-status' }, kids);
+          } },
+        { key: 'payer', label: ft('c_payer'), type: 'text', width: 10, value: feePayer },
+        { key: 'proof', label: ft('c_proof'), type: 'text', width: 16, value: feeProof,
+          cell: function (x, ctx) {
+            var d = x.disbursement;
+            if (d && d.linked && d.id && UUID_RE.test(d.id)) return el('a', { class: 'fee-proof-link', href: '#payments/' + d.id }, el('bdi', { dir: 'ltr', text: d.ref || String(d.id).slice(0, 8) }));
+            if (x.receipt_document_id && ctx && typeof ctx.onReceipt === 'function') {
+              // the receipt opens through a signed link (the screen's ctx); the file / print get the words only
+              var rb = el('button', { type: 'button', class: 'btn btn-sm btn-ghost fee-proof fee-proof-open', 'data-act': 'fee-receipt', text: ft('proof_receipt') });
+              rb.addEventListener('click', function (e) { e.preventDefault(); ctx.onReceipt(x); });
+              return rb;
+            }
+            if (x.receipt_document_id) return el('span', { class: 'fee-proof', text: ft('proof_receipt') });
+            if (ctx && typeof ctx.canRecord === 'function' && ctx.canRecord(x)) {
+              var b = el('button', { type: 'button', class: 'btn btn-sm btn-secondary fee-record', 'data-act': 'fee-record', 'aria-label': ft('record_aria', { no: x.invoice_no || x.tx_ref || '' }), text: ft('record') });
+              b.addEventListener('click', function (e) { e.preventDefault(); if (typeof ctx.onRecord === 'function') ctx.onRecord(x); });
+              return b;
+            }
+            return el('span', { class: 'text-muted', text: ft('proof_none') });
+          } },
+        // the file only: the colour words and what differs (the screen has them in the status cell)
+        { key: 'note', label: ft('c_note'), type: 'text', width: 28, fileOnly: true, value: feeNote, tone: feeCellTone }
+      ];
+    },
+    totalsRows: function (d) {
+      var tt = (d && d.totals) || {};
+      return [
+        { tx_ref: ft('tot_n', { n: fmtNum(tt.count != null ? tt.count : d && d.total, 0) }) },
+        { tx_ref: ft('tot_office'), amount: tt.office_paid != null ? +tt.office_paid : 0 },
+        { tx_ref: ft('tot_client'), amount: tt.client_paid != null ? +tt.client_paid : 0 },
+        { tx_ref: ft('tot_unpaid'), amount: tt.unpaid != null ? +tt.unpaid : 0 }
+      ];
+    },
+    verify: function (items, d) {
+      var tt = d.totals || {};
+      if (tt.count != null && +tt.count !== items.length) return 'count';
+      var office = 0;
+      items.forEach(function (x) { if (x.status === 'paid' && x.payer === 'office' && x.amount != null) office += minor(x.amount); });
+      if (tt.office_paid != null && minor(tt.office_paid) !== office) return 'office_paid';
+      return null;
+    },
+    criteria: function (f, ctx) { return criteriaFrom(f, FEE_FILTERS, ctx); }
   };
   function objMap(tb, k) { var o = {}; Object.keys(tb || {}).forEach(function (c) { o[c] = tb[c] ? tb[c][k] : 0; }); return o; }
   function costKeyLabel(g, x) {

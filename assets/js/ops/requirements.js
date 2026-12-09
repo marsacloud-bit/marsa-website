@@ -23,7 +23,7 @@
   var OPERATIONS = ['import', 'export'];
   var MODES = ['sea', 'air', 'land'];
   var DOC_KINDS = ['bill_of_lading', 'commercial_invoice', 'packing_list', 'certificate_of_origin', 'saber_certificate', 'customs_declaration',
-    'delivery_order', 'appointment', 'container_delivery_eir', 'empty_return_note', 'empty_return_receipt', 'operator_invoice', 'government_doc', 'import_file', 'other'];
+    'delivery_order', 'appointment', 'container_delivery_eir', 'empty_return_note', 'empty_return_receipt', 'fee_invoice', 'operator_invoice', 'government_doc', 'import_file', 'other'];
   var RF = { operation: '', mode: '', stage: '', inactive: false };
 
   function noKit(root) { root.textContent = ((window.MarsaOpsDict || {}).ar || {}).kit_missing || 'MarsaOps.ui missing'; }

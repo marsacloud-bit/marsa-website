@@ -1,0 +1,52 @@
+/* ==========================================================================
+   مرسى | MARSA — phase 5: the transactions' fee invoices statement «فواتير المعاملات وسداداتها» (#tx_fees,
+   assets/js/fin/fee-statement.js) and the fee invoice prefill banner of the payment form (fin/payments.js).
+   Calm: one accent; the strong colours only for meaning and always with their words (red late, yellow differs,
+   green paid with proof, grey not documented — archive). Invoice / SADAD numbers LTR in a fixed-width font.
+   The table fits 1366px without a horizontal scroll bar (narrow columns, wrapping names).
+   ========================================================================== */
+
+/* ---- totals tiles ---- */
+.fee-statement .fee-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 900px) { .fee-statement .fee-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- filters bar ---- */
+.fee-statement .fee-bar-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin-bottom: 12px; min-width: 0; }
+.fee-statement .fee-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fee-statement .fee-range { display: flex; gap: 8px; }
+.fee-statement .fee-range .rpt-field { margin: 0; min-width: 140px; }
+.fee-statement .fee-search { flex: 1 1 240px; min-width: 200px; }
+
+/* ---- the table: fits 1366px ---- */
+.fee-statement .fee-table .rpt-table { table-layout: auto; width: 100%; }
+.fee-statement .fee-table .rpt-table th, .fee-statement .fee-table .rpt-table td { white-space: normal; overflow-wrap: anywhere; padding-inline: 6px; }
+.fee-statement .fee-table .rpt-table td.num { white-space: nowrap; }
+.fee-mono, .fee-statement td.fee-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; direction: ltr; unicode-bidi: isolate; font-size: .92em; }
+.fee-statement .fee-status { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.fee-statement .fee-mm-sub { color: var(--muted); font-size: var(--fs-xs); }
+.fee-statement .fee-record { white-space: nowrap; }
+
+/* row tones: a stripe on the first cell + a light background (the words are in the status cell) */
+.fee-statement .rpt-table tbody tr.fee-tone-red > td { background-color: rgba(214, 69, 65, .06); }
+.fee-statement .rpt-table tbody tr.fee-tone-yellow > td { background-color: rgba(201, 138, 11, .07); }
+.fee-statement .rpt-table tbody tr.fee-tone-green > td { background-color: rgba(19, 149, 95, .05); }
+.fee-statement .rpt-table tbody tr.fee-tone-grey > td { color: var(--muted); }
+.fee-statement .rpt-table tbody tr.fee-tone-red > td:first-child { box-shadow: inset -3px 0 0 var(--danger); }
+.fee-statement .rpt-table tbody tr.fee-tone-yellow > td:first-child { box-shadow: inset -3px 0 0 var(--warning); }
+.fee-statement .rpt-table tbody tr.fee-tone-green > td:first-child { box-shadow: inset -3px 0 0 var(--success); }
+[dir="ltr"] .fee-statement .rpt-table tbody tr.fee-tone-red > td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+[dir="ltr"] .fee-statement .rpt-table tbody tr.fee-tone-yellow > td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+[dir="ltr"] .fee-statement .rpt-table tbody tr.fee-tone-green > td:first-child { box-shadow: inset 3px 0 0 var(--success); }
+.fee-statement .rpt-table tbody tr.is-clickable { cursor: pointer; }
+.fee-statement .rpt-table tbody tr.is-clickable:hover > td { background-image: linear-gradient(rgba(20, 163, 168, .06), rgba(20, 163, 168, .06)); }
+
+/* ---- fee types settings (org admin, folded) ---- */
+.fee-statement .fee-types { margin-top: 20px; padding: 12px 16px; }
+.fee-statement .fee-types-sum { cursor: pointer; font-weight: 600; }
+.fee-statement .fee-types-acts { margin: 8px 0; }
+.fee-statement .fee-types tr.is-muted > td { color: var(--muted); }
+
+/* ---- payment form: the fee invoice it comes from ---- */
+.pay-fee-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.pay-fee-banner p { margin: 0; }
+.pay-fee-banner .ops-alert-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

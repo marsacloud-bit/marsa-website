@@ -31,7 +31,7 @@
     { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'clients', 'ocr', 'alerts', 'schedule'] },
     { id: 'ops', items: ['exceptions', 'parties', 'drivers', 'bulk', 'imports'] },
     { id: 'msg', items: ['inbox', 'messages', 'contacts', 'templates', 'channels'] },
-    { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'margins', 'demurrage', 'billing', 'daftra'] },
+    { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'reports', items: ['reports', 'fasah_recon', 'changes'] },
     { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'attention_rules', 'audit', 'errors', 'legacy_import'] },
     { id: 'account', items: ['portal', 'request', 'tracking'] }

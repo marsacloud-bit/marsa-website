@@ -17,6 +17,12 @@
      no admin exception). Correct = void + re-record in one RPC; void needs a finance approver and a reason.
    * Payment dates are DATES (no time): never shifted by the device zone; "today" is Asia/Riyadh.
    * The unsaved form is kept per user in sessionStorage (MarsaDraft) and restored after a refresh; files are not.
+   * Phase 5 (20261218000100): #payments/new?fee=<id> — «سجّل في السدادات» from the fee invoices statement (#tx_fees,
+     fin/fee-statement.js): the form is prefilled from the fee invoice (stateFromFee: org_paid when the office paid,
+     client_direct when the client paid, claim no. = invoice no., SADAD no., amount, date, issuer, the type's service item),
+     every field stays editable and is checked as usual; it saves through record_fee_invoice_payment (pay_record + the link
+     to the fee invoice in one call) and goes back to #tx_fees. The invoice / receipt file of the transaction can be added to
+     the attachments from here (fetched through its short signed link, uploaded as a finance document as usual).
    * Server and user data go through textContent / createElement only.
    ========================================================================== */
 (function () {
@@ -66,6 +72,12 @@
     return k;
   }
   function L(domain, code) { return code == null || code === '' ? '—' : T(domain + '_' + code); }
+  // phase 5: the fee invoice prefill strings ('fee.<k>', assets/i18n/fee.js)
+  function FT(k, vars) {
+    var I = window.MarsaI18n, key = 'fee.' + k;
+    if (I && typeof I.t === 'function') { var s = I.t(key, vars); if (s != null && s !== key) return s; }
+    return k;
+  }
   function lang() { var I = window.MarsaI18n; return I && typeof I.lang === 'function' ? I.lang() : 'ar'; }
 
   /* ==================================================================
@@ -431,6 +443,27 @@
     }
     return s;
   }
+  // phase 5: a fee invoice row (app.fee_row) → the form state of its payment («سجّل في السدادات»). Who paid decides the
+  // movement (office → org_paid, client → client_direct: record_fee_invoice_payment refuses any other); the service item
+  // comes from the fee type's service_code when the org has it; everything stays editable
+  function stateFromFee(fee, items, today) {
+    var s = emptyState(today);
+    if (!fee) return s;
+    s.movement_type = fee.payer === 'client' ? 'client_direct' : 'org_paid';
+    var code = fee.fee_type && fee.fee_type.service_code;
+    var it = code ? (items || []).filter(function (x) { return x && x.code === code; })[0] : null;
+    if (it) s.service_item_id = it.id;
+    if (fee.transaction_id) s.tx = { id: fee.transaction_id, ref: fee.tx_ref || null, client_id: fee.client_id || null, client_name: fee.client_name || null, branch_id: fee.branch_id || null };
+    s.claim_no = fee.invoice_no || '';
+    if (fee.invoice_date) s.invoice_date = str(fee.invoice_date).slice(0, 10);
+    if (fee.vat_amount != null && fee.vat_amount !== '') s.invoice_vat_amount = amountStr(fee.vat_amount);
+    if (fee.amount != null && fee.amount !== '') { s.expected_amount = amountStr(fee.amount); s.paid_amount = amountStr(fee.amount); }
+    if (fee.paid_at) { s.paid_at = str(fee.paid_at).slice(0, 10); s.paid_at_touched = true; }
+    if (fee.payment_no) { s.method = 'sadad'; s.sadad_number = String(fee.payment_no); }
+    var party = fee.issuer_party_id || (fee.fee_type && fee.fee_type.default_party_id) || '';
+    if (party) s.beneficiary_party_id = party;
+    return s;
+  }
   // why void / correct are refused (step 7 Daftra columns, an invoiced charge, an active custody deduction) | null
   function lockOf(d) {
     if (!d) return null;
@@ -441,6 +474,7 @@
   }
   function draftScope(q) {
     if (q && q.correct && UUID_RE.test(q.correct)) return 'pay-form.correct.' + q.correct;
+    if (q && q.fee && UUID_RE.test(q.fee)) return 'pay-form.fee.' + q.fee;
     if (q && q.tx && UUID_RE.test(q.tx)) return 'pay-form.tx.' + q.tx;
     return 'pay-form.new';
   }
@@ -501,7 +535,7 @@
     effectiveSource: effectiveSource, sourcesFor: sourcesFor, methodsFor: methodsFor, fundingRule: fundingRule, ruleField: ruleField, isWallet: isWallet,
     needsAccount: needsAccount, refField: refField, payerInfo: payerInfo, normRef: normRef, refError: refError, allocTotals: allocTotals, filesCheck: filesCheck,
     emptyState: emptyState, emptyAlloc: emptyAlloc, txOf: txOf, reuseSig: reuseSig, reuseConfirmed: reuseConfirmed, draftState: draftState, isFpClaim: isFpClaim, buildPayload: buildPayload, validate: validate, errorField: errorField, dupLines: dupLines,
-    stateFromPayment: stateFromPayment, lockOf: lockOf, draftScope: draftScope, applySuggestion: applySuggestion, partyByName: partyByName
+    stateFromPayment: stateFromPayment, stateFromFee: stateFromFee, lockOf: lockOf, draftScope: draftScope, applySuggestion: applySuggestion, partyByName: partyByName
   };
 
   /* ==================================================================
@@ -910,14 +944,16 @@
     if (!api.can('finWrite')) { root.appendChild(U.emptyState('alert', null, T('err_forbidden'))); return null; }
     var correctId = q && q.correct && UUID_RE.test(q.correct) ? q.correct : null;
     var presetTx = q && q.tx && UUID_RE.test(q.tx) ? q.tx : null;
+    var feeId = !correctId && q && q.fee && UUID_RE.test(q.fee) ? q.fee : null, fee = null;   // phase 5: «سجّل في السدادات»
     var scope = draftScope(q), uid = meId(api);
     var today = riyadhToday();
     var state = emptyState(today), old = null, items = [], parties = [], restored = null;
     var ctl = {}, errs = {}, aiDocs = [], aiResult = null, dupRes = null, busy = false;
     var saver = D ? D.autosave(scope, uid, function () { return { state: draftState(state) }; }, 400) : null;
     var picker = null;
+    var backHref = correctId ? '#payments/' + correctId : feeId ? '#tx_fees' : '#payments';
     root.appendChild(U.head(correctId ? T('form_correct_title') : T('form_title'), correctId ? T('form_correct_sub') : T('form_sub'),
-      [el('a', { class: 'btn btn-sm btn-ghost', href: correctId ? '#payments/' + correctId : '#payments' }, T('back'))]));
+      [el('a', { class: 'btn btn-sm btn-ghost', href: backHref }, feeId ? FT('pay_back') : T('back'))]));
     var host = el('div', { class: 'pay-form' });
     root.appendChild(host);
     U.loadingInto(host);
@@ -1052,6 +1088,7 @@
           carriedDocs()
         ]));
       }
+      if (fee) host.appendChild(feeBanner());
       host.appendChild(aiSection());
       // 1. movement + pattern
       host.appendChild(section(T('sec_kind'), [
@@ -1120,8 +1157,41 @@
       host.appendChild(formErr);
       saveB = U.btn(correctId ? T('save_correct') : T('save'), 'btn-primary', save, { 'data-act': 'save' });
       host.appendChild(el('div', { class: 'pay-actions pay-form-actions' }, [saveB,
-        el('a', { class: 'btn btn-sm btn-ghost', href: correctId ? '#payments/' + correctId : '#payments' }, T('cancel'))]));
+        el('a', { class: 'btn btn-sm btn-ghost', href: backHref }, T('cancel'))]));
       drawDup();
+    }
+    // phase 5: what this payment comes from + the transaction's invoice / receipt files as attachments (one click each)
+    function feeBanner() {
+      var ty = fee.fee_type || {}, tyName = (lang() === 'en' && ty.label_en) || ty.label_ar || ty.code || '';
+      var msg = el('span', { class: 'pay-fee-msg text-sm', role: 'status', 'aria-live': 'polite' });
+      var acts = [];
+      [['document_id', 'pay_attach_invoice', 'entity_invoice'], ['receipt_document_id', 'pay_attach_receipt', 'payment_proof']].forEach(function (x) {
+        if (!fee[x[0]]) return;
+        acts.push(U.btn(FT(x[1]), 'btn-secondary', function (b) { attachTxDoc(fee[x[0]], x[2], b, msg); }, { 'data-act': 'fee-attach-' + x[2] }));
+      });
+      return el('div', { class: 'alert alert-info pay-fee-banner', 'data-fee': fee.id }, [
+        el('div', { class: 'ops-alert-text' }, [
+          el('p', { text: FT('pay_from_fee', { type: tyName, no: fee.invoice_no || '—', ref: fee.tx_ref || '' }) }),
+          el('p', { class: 'text-sm', text: FT('pay_mt_note') })]),
+        acts.length ? el('div', { class: 'ops-alert-actions' }, acts.concat([msg])) : null]);
+    }
+    function attachTxDoc(docId, role, b, msg) {
+      b.disabled = true;
+      U.call(api, 'listDocuments', { transactionId: fee.transaction_id }).then(function (r) {
+        var d = (r && !r.error ? U.rowsOf(r.data) : []).filter(function (x) { return x && x.id === docId && !x.voided_at; })[0];
+        if (!d) throw { code: 'MRS_NOT_FOUND' };
+        return U.call(api, 'documentUrl', d, 120).then(function (u) {
+          if (!u || u.error || !u.data || typeof fetch !== 'function') throw (u && u.error) || { code: 'MRS_NOT_FOUND' };
+          return fetch(u.data).then(function (res) {
+            if (!res || !res.ok) throw { code: 'MRS_NOT_FOUND' };
+            return res.blob();
+          }).then(function (blob) {
+            var file = new File([blob], d.original_name || 'document', { type: blob.type || d.mime_type || '' });
+            if (picker) picker.add([file], role);
+            msg.textContent = FT('pay_attached');
+          });
+        });
+      }).then(null, function () { if (sc.alive()) { msg.textContent = FT('pay_attach_failed'); b.disabled = false; } });
     }
     function txField() {
       var wrap = el('div', { class: 'pay-tx' });
@@ -1442,7 +1512,9 @@
           return y;
         }));
         var sk = 'pay-save-' + (correctId || scope), key = U.idemKey(api, sk, payload);
-        var p = correctId ? U.call(api, 'correctPayment', correctId, payload, str(state.reason), { idemKey: key }) : U.call(api, 'recordPaymentBundle', payload, { idemKey: key });
+        var p = correctId ? U.call(api, 'correctPayment', correctId, payload, str(state.reason), { idemKey: key })
+          : fee ? U.call(api, 'recordFeeInvoicePayment', fee.id, payload, { idemKey: key })   // phase 5: + the link to the fee invoice
+            : U.call(api, 'recordPaymentBundle', payload, { idemKey: key });
         return p.then(function (r) { U.idemSettle(sk, r.error); return done(r); });
       });
     }
@@ -1453,7 +1525,8 @@
       if (!r.error) {
         if (saver) saver.cancel();
         if (D) D.clear(scope, uid);
-        var d = r.data || {}, pid = correctId ? (d.payment && d.payment.id) : d.id;
+        var d = r.data || {}, pid = correctId || fee ? (d.payment && d.payment.id) : d.id;
+        if (fee) { U.toast(api, FT('pay_saved', { ref: (d.payment && d.payment.ref) || '' }), 'success'); U.go(api, '#tx_fees'); return null; }
         U.toast(api, correctId ? T('corrected_ok', { ref: (d.payment && d.payment.ref) || '' }) : d.replayed ? T('saved_replayed', { ref: d.ref || '' }) : T('saved_ok', { ref: d.ref || '' }), 'success');
         U.go(api, pid ? '#payments/' + pid : '#payments');
         return null;
@@ -1482,7 +1555,8 @@
         U.call(api, 'listServiceItems', { orgId: api.orgId }),
         U.call(api, 'listParties', { limit: 500 }),
         correctId ? U.call(api, 'getPayment', correctId) : null,
-        presetTx && !correctId ? U.call(api, 'getTransaction', presetTx) : null
+        presetTx && !correctId && !feeId ? U.call(api, 'getTransaction', presetTx) : null,
+        feeId ? U.call(api, 'getTxFeeInvoice', feeId) : null
       ]).then(function (res) {
         if (!sc.alive()) return;
         U.doneLoading(host);
@@ -1495,6 +1569,11 @@
           old = res[2].data || {};
           if (old.status !== 'recorded' || old.corrected_by) { host.appendChild(U.alertBox('warning', T('correct_not_allowed'))); return; }
           state = stateFromPayment(old, today);
+        } else if (feeId) {
+          if (res[4].error || !res[4].data) { host.appendChild(res[4].error && U.errCode(res[4].error) !== 'MRS_NOT_FOUND' ? U.errorState(api, res[4].error, function () { start(fresh); }) : U.alertBox('warning', FT('pay_fee_missing'))); return; }
+          fee = res[4].data;
+          if (!fee.can_record) { host.appendChild(U.alertBox('warning', FT('pay_not_recordable'))); return; }
+          state = stateFromFee(fee, items, today);
         } else if (presetTx && res[3] && !res[3].error && res[3].data) {
           state.tx = txOf(res[3].data);
         }

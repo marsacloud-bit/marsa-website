@@ -137,6 +137,10 @@
       MRS_PAY_INVOICE_TAKEN: 'الفاتورة نفسها من الجهة نفسها مسجلة في سداد آخر ({x}). لا يمكن حفظ الفاتورة مرتين.',
       MRS_CONFIRM_INVOICE_REUSE: 'رقم الفاتورة مستخدم سابقًا لجهة أخرى ({x}). إن كانت هذه الفاتورة صادرة فعلًا من جهة مختلفة فأكّد المتابعة.',
       MRS_PAY_LOCKED: 'لا يمكن إلغاء هذا السداد أو تعديله ({f}).',
+      // 20261218000100: the fee invoices of a transaction
+      MRS_FEE_INVOICE_TAKEN: 'فاتورة السداد نفسها من الجهة نفسها مسجلة في معاملة أخرى ({x}). لا تُسجَّل الفاتورة مرتين.',
+      MRS_FEE_LINKED: 'فاتورة السداد مرتبطة بسداد محفوظ في «السدادات والمصروفات». ألغِ ذلك السداد أولًا إن كان خطأ.',
+      MRS_STALE: 'عدّل شخص آخر هذه البيانات بعد فتحك لها. أعد تحميلها ثم راجع التغييرات قبل الحفظ.',
       MRS_CUSTODY_NEGATIVE: 'لا يمكن أن يصبح رصيد عهدة العميل سالبًا. الرصيد الحالي {x} ريال.',
       MRS_CUSTODY_LINK: 'ربط حركة العهدة غير صحيح ({f}).',
       // legacy step 7 (20261123000100): Daftra alignment
@@ -467,9 +471,12 @@
       'MRS_CUSTODY_NEGATIVE:deduction': 'رصيد عهدة العميل لا يكفي لهذا الخصم (الرصيد الحالي {x} ريال). الرصيد لا يصبح سالبًا أبدًا.',
       'MRS_CUSTODY_NEGATIVE:refund': 'رصيد عهدة العميل لا يكفي لهذا الإرجاع (الرصيد الحالي {x} ريال). الرصيد لا يصبح سالبًا أبدًا.',
       'MRS_PAY_INVOICE_TAKEN:internal_invoice_no': 'الرقم الداخلي للفاتورة ({x}) مستخدم في فاتورة أو سداد آخر.',
+      'MRS_INVALID:movement_type': 'نوع السداد لا يطابق من سدّد الفاتورة: المكتب ← «دفعت المؤسسة عن العميل»، والعميل ← «دفع العميل للجهة مباشرة».',
+      'MRS_BAD_TRANSITION:not_paid': 'فاتورة السداد غير مسددة بعد (أو لم يُحدَّد من سدّدها)، فلا تُسجَّل في السدادات.',
       'MRS_INVALID:claim_no_fp': 'رسوم المواعيد: رقم المطالبة هو الرقم المرجعي (Reference No) في فاتورة فسح، وليس الرقم الداخلي FP…. ضع رقم FP في حقل الرقم الداخلي.',
       'MRS_INVALID:internal_invoice_mismatch': 'هذه الفاتورة مسجلة سابقًا برقم داخلي آخر ({x}). صحّح الرقم الداخلي أو اتركه فارغًا.',
       'MRS_BAD_TRANSITION:approved_documents': 'هذا السداد معتمد، فلا تُضاف مرفقاته ولا تُحذف. لتغيير المستندات صحّح السداد ليعود إلى المراجعة.',
+      'MRS_AI_WRONG_DOCUMENT:not_fee_invoice': 'المستند ليس فاتورة سداد (فاتورة ميناء أو تفريغ أو تمديد أو إذن تسليم). ارفع فاتورة السداد نفسها.',
       'MRS_AI_WRONG_DOCUMENT:not_payment_proof': 'المستند ليس إثبات سداد (يبدو فاتورة أو مستندًا آخر). ارفعه في خانة فاتورة الجهة أو اختر إثبات السداد.',
       'MRS_AI_WRONG_DOCUMENT:not_entity_invoice': 'المستند ليس فاتورة جهة (يبدو إثبات سداد أو مستندًا آخر). ارفعه في خانة إثبات السداد أو اختر الفاتورة.',
       // public anti-spam (20261113000100): one generic refusal for the per-IP limits and the form signals
@@ -563,6 +570,13 @@
         MRS_OVER_ALLOCATED: 'The allocations exceed the line net; an allocation never doubles the invoice (remaining: {f}).',
         MRS_OVERPAID: 'The amount exceeds what remains of the total (remaining: {f}).',
         MRS_EXPORT: 'The export file could not be created. Try again.',
+        // 20261218000100: the fee invoices of a transaction
+        MRS_FEE_INVOICE_TAKEN: 'The same fee invoice of the same issuer is already recorded on another transaction ({x}). An invoice is never recorded twice.',
+        MRS_FEE_LINKED: 'This fee invoice is linked to a saved payment in "Payments & expenses". Void that payment first if it is wrong.',
+        MRS_STALE: 'Someone else changed this data after you opened it. Reload it and review the changes before saving.',
+        'cdetail_MRS_INVALID_movement_type': 'The payment type does not match who paid the invoice: office → "the organization paid for the client", client → "the client paid the entity directly".',
+        'cdetail_MRS_AI_WRONG_DOCUMENT_not_fee_invoice': 'The document is not a fee invoice (port, discharge, extension or delivery order invoice). Upload the fee invoice itself.',
+        'cdetail_MRS_BAD_TRANSITION_not_paid': 'The fee invoice is not paid yet (or who paid it is not set), so it cannot be recorded in the payments.',
         // organisation logo (20261202000100) + the session cap
         MRS_LOGO_TYPE: 'This logo format is not supported. Use a PNG, JPG or WEBP image.',
         MRS_LOGO_TOO_LARGE: 'The logo is larger than 1 MB.',
@@ -2165,6 +2179,91 @@
     return saveRow('tx_stage_actions', ACT_COLS, p, function () { return orgId(); });
   }
 
+  /* the fee invoices of a transaction and their payments «فواتير المعاملة وسداداتها» (20261218000100) */
+  // a fee row (app.fee_row) = { id, transaction_id, tx_ref, branch_id, client_id, client_name, is_archive, tx_cancelled,
+  //   fee_type:{id, code, label_ar, label_en, service_code, default_party_id, red_after_days}, issuer_party_id, issuer_name,
+  //   invoice_no, payment_no, amount, vat_amount, invoice_date, due_date, date, importer_no_read, bl_read, containers_read[],
+  //   document_id, status unpaid|paid|undocumented, payer office|client|null, paid_at, receipt_document_id, has_proof,
+  //   disbursement:{id, ref, status, review_status, movement_type, paid_amount, linked}|{linked}|null, linked_at,
+  //   mismatch:[importer|bl|container], tone red|yellow|green|grey|none, source reading|manual|checklist|archive, action_id,
+  //   action_code, note, hidden, hidden_at, hide_reason, can_record, version, created_at, updated_at }
+  // save (operations writers): o = { transactionId, id? (null = new), version? (required with id), payload: { fee_type_id |
+  //   fee_type_code, issuer_party_id?, issuer_name?, invoice_no?, payment_no?, amount?, vat_amount?, invoice_date?, due_date?,
+  //   importer_no_read?, bl_read?, containers_read?[], document_id?, status?, payer?, paid_at?, receipt_document_id?, note?,
+  //   ai_usage_id? + read_fields? (the confirmed reading, together) } }, opts.idemKey optional → the fee row
+  //   (MRS_STALE version, MRS_FEE_INVOICE_TAKEN invoice_no: hint = the other row's transaction ref)
+  var FEE_PAYLOAD_KEYS = ['fee_type_id', 'fee_type_code', 'issuer_party_id', 'issuer_name', 'invoice_no', 'payment_no', 'amount', 'vat_amount',
+    'invoice_date', 'due_date', 'importer_no_read', 'bl_read', 'containers_read', 'document_id', 'status', 'payer', 'paid_at',
+    'receipt_document_id', 'note', 'ai_usage_id', 'read_fields', 'confirm_mismatch'];
+  function saveTxFeeInvoice(o, opts) {
+    o = o || {}; opts = opts || {};
+    if (!configured) return demoOnly();
+    if (!isUuid(o.transactionId)) return Promise.resolve(fail('MRS_REQUIRED', 'transaction'));
+    if (o.id != null && !isUuid(o.id)) return Promise.resolve(fail('MRS_INVALID', 'fee_invoice'));
+    if (o.id != null && !(o.version >= 1)) return Promise.resolve(fail('MRS_REQUIRED', 'version'));
+    var src = o.payload && typeof o.payload === 'object' ? o.payload : {}, p = {};
+    FEE_PAYLOAD_KEYS.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(src, k) && src[k] !== undefined) p[k] = src[k]; });
+    return idemRpc('save_tx_fee_invoice', opts.idemKey, function (k) {
+      return { p_tx: o.transactionId, p_payload: p, p_id: o.id || null, p_version: o.id ? Number(o.version) : null, p_idem_key: k };
+    });
+  }
+  // hide a row (operations or finance writers; a reason; refused while a recorded payment is linked: MRS_FEE_LINKED) → the fee row
+  function hideTxFeeInvoice(id, version, reason) {
+    if (!configured) return demoOnly();
+    if (!isUuid(id)) return Promise.resolve(fail('MRS_REQUIRED', 'fee_invoice'));
+    return rpc('hide_tx_fee_invoice', { p_id: id, p_version: Number(version) || null, p_reason: reason == null ? null : String(reason) });
+  }
+  // the rows of one transaction (staff of its branch) → { transaction_id, can_edit, can_record, types:[{id, code, label_ar,
+  //   label_en, service_code, default_party_id, action_code, sort_order}], rows:[fee row] }
+  function txFeeInvoices(txId) {
+    if (!configured) return demoOnly();
+    if (!isUuid(txId)) return Promise.resolve(fail('MRS_REQUIRED', 'transaction'));
+    return rpc('tx_fee_invoices', { p_tx: txId });
+  }
+  // one row + { ai_usage_id, read_fields, read_at, transaction:{bl_number, house_bl_number, containers[], fasah_importer_no} }
+  function getTxFeeInvoice(id) {
+    if (!configured) return demoOnly();
+    if (!isUuid(id)) return Promise.resolve(fail('MRS_REQUIRED', 'fee_invoice'));
+    return rpc('get_tx_fee_invoice', { p_id: id });
+  }
+  // the finance statement (finance readers): filters = { q?, date_from?, date_to?, period? today|week|month|all, status?,
+  //   payer?, fee_type? (code), tone?, client_id?, transaction_id?, branch_id?, include_hidden? (approvers), limit? ≤ 500,
+  //   offset? } → { total, limit, offset, today, date_from, date_to, rows:[fee row], totals:{ office_paid, client_paid, unpaid,
+  //   count, undocumented_count, tones:{red, yellow, green, grey, none} } }
+  var FEE_FILTER_KEYS = ['q', 'date_from', 'date_to', 'period', 'status', 'payer', 'fee_type', 'tone', 'client_id', 'transaction_id',
+    'branch_id', 'include_hidden', 'unrecorded', 'limit', 'offset'];
+  function listTxFeeInvoices(orgIdArg, filters) {
+    if (!configured) return demoOnly();
+    var src = filters && typeof filters === 'object' ? filters : {}, f = {};
+    FEE_FILTER_KEYS.forEach(function (k) { if (src[k] != null && src[k] !== '') f[k] = src[k]; });
+    return aiOrg(orgIdArg).then(function (r) { return r.error ? r : rpc('list_tx_fee_invoices', { p_org: r.data, p_filters: f }); });
+  }
+  // «سجّل في السدادات» (finance writers): payload = the recordPaymentBundle form of the row's transaction (single; movement_type
+  //   org_paid for payer office, client_direct for payer client) → { payment: the full payment, fee: the fee row }
+  //   (MRS_FEE_LINKED: a recorded payment is linked already; MRS_BAD_TRANSITION not_paid; MRS_INVALID movement_type)
+  function recordFeeInvoicePayment(feeId, payload, o) {
+    o = o || {};
+    if (!configured) return demoOnly();
+    if (!isUuid(feeId)) return Promise.resolve(fail('MRS_REQUIRED', 'fee_invoice'));
+    if (!payload || typeof payload !== 'object') return Promise.resolve(fail('MRS_REQUIRED', 'payment'));
+    var p = Object.assign({}, payload);
+    delete p.idempotencyKey;
+    return idemRpc('record_fee_invoice_payment', o.idemKey, function (k) { return { p_fee: feeId, p_payload: p, p_idem_key: k }; });
+  }
+  // the fee invoice types of the org (staff read; the org admin edits through saveTxFeeType), inactive rows included
+  var FEE_TYPE_COLS = 'id,org_id,code,label_ar,label_en,sort_order,action_code,service_code,default_party_id,red_after_days,operation,mode,' +
+    'transaction_type,hidden,is_active,created_at,updated_at';
+  function listTxFeeTypes(orgIdArg) {
+    if (!configured) return demoOnly();
+    return inActiveOrg(orgIdArg, function (oid) {
+      return online(function (c) { return c.from('tx_fee_types').select(FEE_TYPE_COLS).eq('org_id', oid).order('sort_order').order('code'); });
+    });
+  }
+  // insert (no id) or update (id) of a type (org admin; RLS). code is fixed once saved; no delete (is_active = false)
+  function saveTxFeeType(p) {
+    return saveRow('tx_fee_types', FEE_TYPE_COLS, p, function () { return orgId(); });
+  }
+
   /* ------------------------------------------------------------------
      One stage list everywhere (owner review 2026-11-26). The 11 internal stages (operational_status) are the engine;
      a user sees the OWNER step that holds the internal stage, from the transaction's stage set (tx_stage_sets /
@@ -3264,7 +3363,9 @@
     transaction_not_found: 'MRS_NOT_FOUND', not_configured: 'MRS_AI_UNAVAILABLE', upstream_busy: 'MRS_AI_UNAVAILABLE',
     upstream_error: 'MRS_AI_FAILED', bad_output: 'MRS_AI_FAILED', bad_request: 'MRS_AI_FAILED', internal: 'MRS_AI_FAILED',
     // 20261121000100: an appointment card / EIR read — the wrong document (field = the reason), a card without a transaction
-    wrong_document_type: 'MRS_AI_WRONG_DOCUMENT', transaction_required: 'MRS_REQUIRED'
+    wrong_document_type: 'MRS_AI_WRONG_DOCUMENT', transaction_required: 'MRS_REQUIRED',
+    // 20261218000100: a fee invoice read of another document (field = the reason)
+    not_fee_invoice: 'MRS_AI_WRONG_DOCUMENT'
   };
   var AI_MEDIA = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
   var AI_DOC_TYPES = ['bill_of_lading', 'commercial_invoice', 'customs_declaration', 'supplier_invoice', 'auto'];
@@ -3272,7 +3373,9 @@
   // 20261121000100: + appointment_ticket (needs transactionId) / empty_return_receipt (≤ 8 MB)
   // 20261122000100: + payment_proof / appointment_invoice (the payment form: ≤ 4 MB each, ≤ 6 documents, one per call)
   var AI_DOC_TYPES_V3 = ['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'supplier_invoice', 'auto',
-    'appointment_ticket', 'empty_return_receipt', 'payment_proof', 'appointment_invoice'];
+    'appointment_ticket', 'empty_return_receipt', 'payment_proof', 'appointment_invoice', 'fee_invoice'];
+  // 20261218000100: + fee_invoice (the transaction's fee invoices: ≤ 4 MB like the payment documents)
+  var AI_FEE_TYPES = ['fee_invoice'];
   var AI_MAX_EIR_BYTES = 8 * 1024 * 1024;
   var AI_PAY_TYPES = ['payment_proof', 'appointment_invoice'];
   var AI_MAX_PAY_BYTES = 4 * 1024 * 1024;
@@ -3333,6 +3436,7 @@
     var docType = (v3 ? AI_DOC_TYPES_V3 : AI_DOC_TYPES).indexOf(o.docType) !== -1 ? o.docType : 'auto';
     if (docType === 'empty_return_receipt' && Math.floor(f.data_b64.length / 4) * 3 > AI_MAX_EIR_BYTES) return Promise.resolve(fail('MRS_AI_TOO_LARGE'));
     if (AI_PAY_TYPES.indexOf(docType) !== -1 && Math.floor(f.data_b64.length / 4) * 3 > AI_MAX_PAY_BYTES) return Promise.resolve(fail('MRS_PAY_DOCUMENT', 'size'));
+    if (AI_FEE_TYPES.indexOf(docType) !== -1 && Math.floor(f.data_b64.length / 4) * 3 > AI_MAX_PAY_BYTES) return Promise.resolve(fail('MRS_AI_TOO_LARGE'));
     if (docType === 'appointment_ticket' && !o.transactionId) return Promise.resolve(fail('MRS_REQUIRED', 'transaction_id'));
     return aiOrg(o.orgId).then(function (r) {
       if (r.error) return r;
@@ -4705,7 +4809,7 @@
   // p = { report, format, filters, row_count } — only these keys travel (never rows or totals); the filters are the
   // report's own filter object without limit / offset / empty values (G6a-9: the server stores who / what / how many)
   var EXPORT_REPORTS = ['search', 'transactions', 'containers', 'trips', 'margins', 'costs', 'fasah_sheet',
-    'movements', 'payments', 'tx_followup', 'fasah_recon'], EXPORT_FORMATS = ['xlsx', 'csv', 'print'];
+    'movements', 'payments', 'tx_followup', 'fasah_recon', 'tx_fees'], EXPORT_FORMATS = ['xlsx', 'csv', 'print'];
   function logReportExport(p) {
     p = p || {};
     if (!configured) return demoOnly();
@@ -5315,6 +5419,8 @@
     cancelTransaction: cancelTransaction, checkTxDuplicates: checkTxDuplicates, txLifecycle: txLifecycle, saveMovement: saveMovement,
     // per-stage checklists «إجراءات» (20261216011100)
     txActions: txActions, answerTxAction: answerTxAction, listStageActions: listStageActions, saveStageAction: saveStageAction,
+    saveTxFeeInvoice: saveTxFeeInvoice, hideTxFeeInvoice: hideTxFeeInvoice, txFeeInvoices: txFeeInvoices, getTxFeeInvoice: getTxFeeInvoice,
+    listTxFeeInvoices: listTxFeeInvoices, recordFeeInvoicePayment: recordFeeInvoicePayment, listTxFeeTypes: listTxFeeTypes, saveTxFeeType: saveTxFeeType,
     // one stage list everywhere (20261216007100): the owner steps (pure helpers), the org's stage sets, the steps per transaction
     stages: STAGES, listStageSets: listStageSets, txStageSteps: txStageSteps,
     listMovements: listMovements, driverDirectory: driverDirectory, portOperators: portOperators, listCustomsPorts: listCustomsPorts,

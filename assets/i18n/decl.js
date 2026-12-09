@@ -46,7 +46,7 @@
       ai_off: 'القراءة الآلية (Claude) غير مفعّلة لمؤسستك أو لا تملك صلاحيتها.',
       ai_remaining: 'المتبقي اليوم لمؤسستك: {n} قراءة.',
       wrong_kind: 'يبدو أن الملف ليس بيانًا جمركيًا (نوعه المقروء: {kind}). لم يُحفظ. ارفع ملف البيان نفسه.',
-      kind_bill_of_lading: 'بوليصة شحن', kind_commercial_invoice: 'فاتورة تجارية', kind_packing_list: 'بيان تعبئة', kind_operator_invoice: 'فاتورة مشغل / مورد',
+      kind_bill_of_lading: 'بوليصة شحن', kind_commercial_invoice: 'فاتورة تجارية', kind_packing_list: 'بيان تعبئة', kind_operator_invoice: 'فاتورة مشغل / مورد', kind_fee_invoice: 'فاتورة سداد',
       kind_supplier_invoice: 'فاتورة مورد', kind_certificate_of_origin: 'شهادة منشأ', kind_other: 'مستند آخر',
       draft_rule: 'كل قيمة قرأها Claude مسودة حتى يعتمدها موظف. رقم بوليصة المعاملة لا يُستبدل أبدًا.',
       // review
@@ -229,7 +229,7 @@
       ai_off: 'AI reading (Claude) is not enabled for your organization or you do not have access to it.',
       ai_remaining: 'Left today for your organization: {n} readings.',
       wrong_kind: 'The file does not look like a customs declaration (type read: {kind}). It was not saved. Upload the declaration itself.',
-      kind_bill_of_lading: 'Bill of lading', kind_commercial_invoice: 'Commercial invoice', kind_packing_list: 'Packing list', kind_operator_invoice: 'Operator / supplier invoice',
+      kind_bill_of_lading: 'Bill of lading', kind_commercial_invoice: 'Commercial invoice', kind_packing_list: 'Packing list', kind_operator_invoice: 'Operator / supplier invoice', kind_fee_invoice: 'Fee invoice',
       kind_supplier_invoice: 'Supplier invoice', kind_certificate_of_origin: 'Certificate of origin', kind_other: 'Other document',
       draft_rule: 'Every value read by Claude is a draft until a staff member approves it. The transaction’s B/L number is never replaced.',
       sec_decl: 'Declaration', sec_read_facts: 'Other values read from the declaration (for review)', sec_bl: 'Bill of lading', sec_containers: 'Containers', sec_items: 'Declaration items',

@@ -198,6 +198,8 @@
       // legacy step 6 (assets/js/fin/payments.js, custody.js)
       { id: 'payments', key: 'pay.nav_payments', href: 'admin.html#payments', icon: 'receipt', allow: R.finRead },
       { id: 'custody', key: 'pay.nav_custody', href: 'admin.html#custody', icon: 'shield', allow: R.finRead },
+      // phase 5 (20261218000100): the transactions' fee invoices statement (assets/js/fin/fee-statement.js)
+      { id: 'tx_fees', key: 'fee.nav_title', href: 'admin.html#tx_fees', icon: 'receipt', allow: R.finRead },
       { id: 'margins', key: 'fin.nav_margins', href: 'admin.html#margins', icon: 'chart', allow: R.finRead },
       { id: 'demurrage', key: 'fin.nav_demurrage', href: 'admin.html#demurrage', icon: 'clock', allow: R.finRead },
       // G5 billing & Daftra (assets/js/bill/*.js views, allow 'finRead')
@@ -242,7 +244,7 @@
       'ops.nav_parties': 'الجهات والناقلون', 'ops.nav_drivers': 'السائقون', 'ops.nav_requirements': 'قواعد المستندات', 'ops.nav_alerts_badge': 'التنبيهات المفتوحة: {n}',
       'fin.nav_group': 'المالية التشغيلية', 'fin.nav_costs': 'فواتير الموردين', 'fin.nav_payables': 'المستحقات والمدفوعات',
       'fin.nav_margins': 'الهامش والتكاليف', 'fin.nav_demurrage': 'الأرضيات والغرامات',
-      'pay.nav_payments': 'السدادات والمصروفات', 'pay.nav_custody': 'عهدة العملاء',
+      'pay.nav_payments': 'السدادات والمصروفات', 'pay.nav_custody': 'عهدة العملاء', 'fee.nav_title': 'فواتير المعاملات وسداداتها',
       'bill.nav_billing': 'الفوترة', 'bill.nav_daftra': 'الربط المحاسبي',
       'rpt.nav_group': 'التقارير والبحث', 'rpt.nav_search': 'البحث المتقدم', 'rpt.nav_reports': 'التقارير',
       'rpt.cmdk_advanced': 'بحث متقدم عن «{q}»…',
@@ -255,7 +257,7 @@
       'ops.nav_parties': 'Parties & carriers', 'ops.nav_drivers': 'Drivers', 'ops.nav_requirements': 'Document rules', 'ops.nav_alerts_badge': 'Open alerts: {n}',
       'fin.nav_group': 'Operating finance', 'fin.nav_costs': 'Supplier invoices', 'fin.nav_payables': 'Payables & payments',
       'fin.nav_margins': 'Margins & costs', 'fin.nav_demurrage': 'Storage & demurrage',
-      'pay.nav_payments': 'Payments & disbursements', 'pay.nav_custody': 'Client custody',
+      'pay.nav_payments': 'Payments & disbursements', 'pay.nav_custody': 'Client custody', 'fee.nav_title': 'Transaction fee invoices',
       'bill.nav_billing': 'Billing', 'bill.nav_daftra': 'Accounting link',
       'rpt.nav_group': 'Reports & search', 'rpt.nav_search': 'Advanced search', 'rpt.nav_reports': 'Reports',
       'rpt.cmdk_advanced': 'Advanced search for "{q}"…',

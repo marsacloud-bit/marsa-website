@@ -291,7 +291,7 @@ check('lrpt.css: phone width — grid / stack children min-width 0, the column f
     && /\.rpt-table tbody tr\.lrpt-stage-released > td \{ background-color:/.test(CSS) && /td\.is-tone-danger \{ background: #F8D7DA/.test(CSS)
     && !/prefers-color-scheme/.test(CSS) && /\.cf-row \{[^}]*min-block-size: 32px/.test(CSS)) || 'css');
 check('export kit: logReportExport knows the four new reports; every new def report is one of them', () =>
-  (/'movements', 'payments', 'tx_followup', 'fasah_recon'\], EXPORT_FORMATS/.test(SRC.supa) && ['movements', 'payments', 'tx_followup'].every(k => K.defs[k] && K.defs[k].report === k)
+  (/'movements', 'payments', 'tx_followup', 'fasah_recon'(, 'tx_fees')?\], EXPORT_FORMATS/.test(SRC.supa) && ['movements', 'payments', 'tx_followup'].every(k => K.defs[k] && K.defs[k].report === k)
     && /report: 'fasah_recon'/.test(SRC.recon)) || 'reports');
 check('every MarsaApi function the step-8 UI calls is exported by supa.js', () => {
   const names = ['dashTxCounts', 'txAttention', 'reportMovements', 'reportPayments', 'reportFasahScope', 'getStatusAgingRules', 'setStatusAgingRules', 'setEmailOtpLogin',
@@ -931,7 +931,7 @@ function rtApi(calls, rows) {
     check('regression: a client / employee id that this org\'s complete lists do not contain is dropped (never sent); the vessel filter stays', () =>
       (first && !('client_id' in first[1]) && !('employee_id' in first[1]) && first[1].vessel === 'MSC X') || J(first));
     check('regression: after an org switch the register starts clean (no filters of the previous org); the org-switch handler resets register / fasah_recon / changes and strips their hash query', () =>
-      (second && !('vessel' in second[1]) && !('client_id' in second[1]) && /var ORG_VIEWS = \['search', 'reports', 'register', 'fasah_recon', 'changes'\];/.test(SRC.exp)
+      (second && !('vessel' in second[1]) && !('client_id' in second[1]) && /var ORG_VIEWS = \['search', 'reports', 'register', 'fasah_recon', 'changes'(, 'tx_fees')?\];/.test(SRC.exp)
         && typeof ctx.w.MarsaOps.views.changes._reset === 'function') || J(second));
   }
 

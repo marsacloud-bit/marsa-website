@@ -708,7 +708,11 @@ const NOT_EXERCISED = ['accept_invitation', 'ack_alert', 'import_commit', 'porta
   'create_draft_transaction', 'create_draft_transaction[min]',
   // return extension (20261128000100): these take an extension request id (the builder sends a transaction id → MRS_NOT_FOUND request);
   // isolation (other branch / org / client / anon) is asserted by return-extension-sql-tests.js
-  'cancel_return_extension', 'decide_return_extension[min]', 'mark_return_extension_sent', 'update_return_extension[min]'];
+  'cancel_return_extension', 'decide_return_extension[min]', 'mark_return_extension_sent', 'update_return_extension[min]',
+  // tx fee invoices (20261218000100): get / hide / record take a fee invoice id (the builder sends a transaction id → MRS_NOT_FOUND
+  // fee_invoice); the minimal save payload has no fee type (MRS_REQUIRED for B too); isolation (other branch / org / roles / client /
+  // anon) is asserted by tx-fee-invoices-sql-tests.js and rls-tests.js
+  'get_tx_fee_invoice', 'hide_tx_fee_invoice', 'record_fee_invoice_payment', 'record_fee_invoice_payment[min]', 'save_tx_fee_invoice[min]'];
 async function positiveControl() {
   section('8. positive control: the §1 argument builder with B\'s own staff');
   const fns = (await listRpcs()).filter(f => !PUBLIC_BY_DESIGN[f.proname] && !/^platform_/.test(f.proname));

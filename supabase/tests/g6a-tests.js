@@ -336,7 +336,9 @@ async function secCatalog() {
     const m = Object.fromEntries(r.map(x => [x.domain, x]));
     // legacy step 8 (20261124000100): + 4 report kinds (movements, payments, tx_followup, fasah_recon) and the 'updated' date field
     const l8 = fs.readdirSync(path.join(ROOT, 'supabase', 'migrations')).some(f => f.startsWith('20261124000100'));
-    return (m.report_kind.n === 7 + (l8 ? 4 : 0) && !m.report_kind.anyv && m.export_format.n === 3 && !m.export_format.anyv
+    // phase 5 (20261218000100): + report kind tx_fees
+    const p5 = fs.readdirSync(path.join(ROOT, 'supabase', 'migrations')).some(f => f.startsWith('20261218000100'));
+    return (m.report_kind.n === 7 + (l8 ? 4 : 0) + (p5 ? 1 : 0) && !m.report_kind.anyv && m.export_format.n === 3 && !m.export_format.anyv
             && m.search_date_field.n === 4 + (l8 ? 1 : 0) && !m.search_date_field.anyv && m.portal_payment_status.n === 4 && m.portal_payment_status.v
             && r.every(x => x.l)) || JSON.stringify(r);
   });

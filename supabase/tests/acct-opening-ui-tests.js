@@ -123,9 +123,11 @@ const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.
   });
 });
 check('every changed file compiles (sw.js too)', () => { ['kit', 'settings', 'txbill', 'txview', 'dict', 'billDict'].forEach(k => new vm.Script(SRC[k], { filename: FILES[k] })); new vm.Script(SW); return true; });
-check('sw.js: VERSION 2026-12-07.11, its comment starts with "owner: " and names the phase-4 screens', () => {
-  const m = /var VERSION = '([^']+)';\s+\/\/ (.*)$/m.exec(SW);
-  return (m && m[1] === '2026-12-07.11' && /^owner: /.test(m[2]) && /phase 4/.test(m[2].slice(0, 200))) || (m && m[1]);
+// a later phase bumps VERSION and puts its own note first, so: this release or newer, and the phase-4 note kept in the comment
+check('sw.js: VERSION 2026-12-07.11 or newer, its comment starts with "owner: " and still names the phase-4 screens', () => {
+  const m = /var VERSION = '(\d{4}-\d{2}-\d{2}\.\d+)';\s+\/\/ (.*)$/m.exec(SW);
+  return (m && m[1].localeCompare('2026-12-07.11', 'en', { numeric: true }) >= 0 && /^owner: /.test(m[2])
+    && /owner: new transaction flow, phase 4 — the read-only search in the accounting program/.test(m[2])) || (m && m[1]);
 });
 check('the UI calls only the step-A wrappers (setOpeningMode, stampRefLookupVerified, openingCreateAfterReview) and they exist in supa.js', () =>
   (/U\.call\(api, 'setOpeningMode', v\.mode, String\(v\.reason\)\.trim\(\)\)/.test(SRC.settings) && /U\.call\(api, 'stampRefLookupVerified', on, String\(v\.reason\)\.trim\(\)\)/.test(SRC.settings)
@@ -140,7 +142,8 @@ check('#txv: the «نشطة» stage (customs_declaration) mounts bill-invoices; 
   const reg = ['declaration_reading', 'declarations', 'storage', 'fin-pay-docs', 'bill-invoices'].map(id => ({ id }));
   const all = P.sectionsForStages(['customs_declaration'], reg);
   const fin = { can: (s, b) => s === 'finRead' && b === 'b1' }, ops = { can: () => false };
-  return (J(P.SECTIONS_OF.customs_declaration) === J(['declaration_reading', 'declarations', 'storage', 'fin-pay-docs', 'bill-invoices'])
+  // 20261218000100: + 'fee-invoices' (the fee invoices of the transaction, ops/fee-reader.js) before the finance parts
+  return (J(P.SECTIONS_OF.customs_declaration) === J(['declaration_reading', 'declarations', 'storage', 'fee-invoices', 'fin-pay-docs', 'bill-invoices'])
     && J(P.forViewer(all, fin, { branch_id: 'b1' })) === J(all) && J(P.forViewer(all, ops, { branch_id: 'b1' })) === J(all.slice(0, 4))
     && J(P.forViewer(['appointments'], ops, { branch_id: 'b1' })) === J(['appointments'])) || J(all);
 });

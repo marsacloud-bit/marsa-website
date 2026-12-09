@@ -37,7 +37,7 @@
       one_manual_opened: 'فُتح الإدخال اليدوي لهذا الملف. الملف باقٍ في القائمة ويمكن إرفاقه عند الحفظ.',
       one_manual_auto: 'تعذّرت قراءة الملفات. الملفات باقية في القائمة، وفُتح الإدخال اليدوي لأول ملف.',
       cls_bill_of_lading: 'بوليصة شحن', cls_commercial_invoice: 'فاتورة تجارية', cls_packing_list: 'قائمة التعبئة',
-      cls_customs_declaration: 'بيان جمركي', cls_operator_invoice: 'فاتورة سداد / مورد', cls_appointment: 'بطاقة الموعد',
+      cls_customs_declaration: 'بيان جمركي', cls_operator_invoice: 'فاتورة سداد / مورد', cls_fee_invoice: 'فاتورة سداد', cls_appointment: 'بطاقة الموعد',
       cls_certificate_of_origin: 'شهادة منشأ', cls_other: 'مرفق آخر',
       // AI reading (Claude) — shown only online, to signed-in staff, when the org admin enabled it (20261114000100)
       engine_label: 'طريقة القراءة',
@@ -336,7 +336,7 @@
       one_manual_opened: 'Manual entry is open for this file. The file stays in the list and can be attached when saving.',
       one_manual_auto: 'The files could not be read. They stay in the list, and manual entry is open for the first one.',
       cls_bill_of_lading: 'B/L', cls_commercial_invoice: 'Commercial invoice', cls_packing_list: 'Packing list',
-      cls_customs_declaration: 'Customs declaration', cls_operator_invoice: 'Payment / supplier invoice', cls_appointment: 'Appointment card',
+      cls_customs_declaration: 'Customs declaration', cls_operator_invoice: 'Payment / supplier invoice', cls_fee_invoice: 'Fee invoice', cls_appointment: 'Appointment card',
       cls_certificate_of_origin: 'Certificate of origin', cls_other: 'Other attachment',
       engine_label: 'Reading method',
       engine_tesseract: 'In-browser reading (Tesseract) — the file is not sent anywhere',

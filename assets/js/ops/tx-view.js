@@ -30,7 +30,8 @@
   var SECTIONS_OF = {
     new: ['draft_approval', 'completeness', 'checklist', 'shipment_docs', 'bls'],
     in_progress: ['draft_approval', 'completeness', 'checklist', 'shipment_docs', 'bls'],
-    customs_declaration: ['declaration_reading', 'declarations', 'storage', 'fin-pay-docs', 'bill-invoices'],   // + the invoice search state at «نشطة» (20261217000100)
+    // + the invoice search state at «نشطة» (20261217000100); + the fee invoices «فواتير وسدادات» (20261218000100, ops/fee-reader.js)
+    customs_declaration: ['declaration_reading', 'declarations', 'storage', 'fee-invoices', 'fin-pay-docs', 'bill-invoices'],
     appointment: ['readiness', 'appointment_cards', 'appointments', 'driver_classify', 'carrier_order', 'empty_return'],
     transport: ['readiness', 'appointment_cards', 'trips', 'movements', 'driver_classify', 'empty_return'],
     empty_return: ['empty_return', 'containers'],
@@ -47,11 +48,12 @@
     bill_of_lading: 'new', commercial_invoice: 'new', packing_list: 'new', delivery_order: 'new',
     customs_declaration: 'customs_declaration', saber_certificate: 'customs_declaration', certificate_of_origin: 'customs_declaration',
     appointment: 'appointment', container_delivery_eir: 'transport',
-    empty_return_receipt: 'empty_return', empty_return_note: 'empty_return', operator_invoice: 'under_billing'
+    empty_return_receipt: 'empty_return', empty_return_note: 'empty_return', operator_invoice: 'under_billing',
+    fee_invoice: 'customs_declaration'   // 20261218000100: a fee invoice is read at «نشطة»
   };
   // the kinds offered when a file is dropped (all valid documents.kind values)
   var KINDS = ['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'delivery_order', 'appointment',
-    'container_delivery_eir', 'empty_return_receipt', 'operator_invoice', 'certificate_of_origin', 'saber_certificate', 'other'];
+    'container_delivery_eir', 'empty_return_receipt', 'fee_invoice', 'operator_invoice', 'certificate_of_origin', 'saber_certificate', 'other'];
   // who may move a transaction INTO a stage by hand (mirror of public.set_transaction_status: admin.js STATUS_ROLES);
   // the button is shown to everyone, enabled only for these roles at the transaction's branch (the server decides anyway)
   var OPS_W = ['clearance_staff', 'operations_manager', 'branch_manager', 'supervisor', 'admin'];
@@ -124,6 +126,10 @@
     var n = String(name || '').toLowerCase();
     if (/\b(b\s*\/?\s*l|bol|bill[\s_-]*of[\s_-]*lading)\b|بوليص/.test(n)) return 'bill_of_lading';
     if (/packing|بيان[\s_-]*التعبئة|تعبئة/.test(n)) return 'packing_list';
+    // 20261218000100: a fee invoice (SADAD / port / discharge / extension), before the generic invoice rule; a declaration
+    // («بيان … ميناء جدة») or a payment receipt / proof («إيصال سداد», «إثبات سداد») is never guessed as one
+    if (!/declaration|بيان|receipt|proof|إيصال|ايصال|إثبات|اثبات/.test(n)
+        && /sadad|(^|[^a-z])(port|discharge|extension|demurrage)([^a-z]|$)|سداد|موانئ|ميناء|تمديد|تفريغ/.test(n)) return 'fee_invoice';
     if (/\binv(oice)?\b|commercial|فاتور/.test(n)) return 'commercial_invoice';
     if (/declaration|بيان/.test(n)) return 'customs_declaration';
     if (/appointment|tasto|موعد/.test(n)) return 'appointment';

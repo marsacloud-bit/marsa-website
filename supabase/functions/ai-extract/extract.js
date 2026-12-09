@@ -98,6 +98,17 @@
   (a proof read as an invoice or the reverse) → rejected {code 'wrong_document_type', reason not_entity_invoice |
   not_payment_proof} (422 after settling). These readings are never saved as document_extractions (no ai_detail, no dedupe
   reuse): the form only fills its EMPTY fields with them, and a staff member saves the payment.
+  Fee invoices (ai-doc-v3, migration 20261218000100_tx_fee_invoices.sql — owner phase 5, the transaction's fee invoices and
+  their payments): doc_type fee_invoice (a port / discharge / storage-extension / delivery-order … invoice of a transaction),
+  v3 only, <= 4 MB, ONE document per call, its own strict schema (outputSchemaFee) in the same SDK call shape. Keys: issuer,
+  a free-text type hint (mapped to the org's tx_fee_types on the client, never by the model), invoice no, SADAD / payment no
+  (digits <= 30, never the invoice number), total, VAT (not above the total), currency (not SAR → warning), invoice date, due
+  date (only when printed as a deadline; before the invoice date → warning), importer no, customer, B/L, containers (ISO
+  6346; the Jeddah reversed form turned back; a failing check digit is kept with a warning). A commercial invoice, a payment
+  proof or another document → rejected {code 'wrong_document_type', reason 'not_fee_invoice'} (422 after settling). Never
+  saved as document_extractions and never answered from a stored reading: the response carries fee {document_title,
+  detected_type, fields, confidence, warnings}; the review form on the transaction page (assets/js/ops/fee-reader.js) shows it
+  and nothing is saved until a staff member confirms (save_tx_fee_invoice keeps ai_usage_id + read_fields).
   Every value is a DRAFT: nothing here is saved or approved (approve_doc_batch / approve_declaration_extraction, staff only).
   The document is untrusted data: the system prompt tells the model to ignore instructions inside it.
 */
@@ -126,11 +137,12 @@
     bill_of_lading: 'bill_of_lading', commercial_invoice: 'commercial_invoice', customs_declaration: 'customs_declaration',
     supplier_invoice: 'operator_invoice', packing_list: 'packing_list', other: 'other',
     appointment_ticket: 'appointment', empty_return_receipt: 'empty_return_receipt',
-    appointment_invoice: 'operator_invoice', payment_proof: 'other'
+    appointment_invoice: 'operator_invoice', payment_proof: 'other',
+    fee_invoice: 'fee_invoice'
   });
   // v3: + packing_list (requested and detected); 20261121000100: + appointment_ticket, empty_return_receipt
   const DOC_TYPES_V3 = Object.freeze(['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'supplier_invoice', 'auto',
-    'appointment_ticket', 'empty_return_receipt', 'appointment_invoice', 'payment_proof']);
+    'appointment_ticket', 'empty_return_receipt', 'appointment_invoice', 'payment_proof', 'fee_invoice']);
   const DETECTED_TYPES_V3 = Object.freeze(['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'supplier_invoice', 'other']);
   // 20261121000100: the operational readings (v3 only): an appointment card and an empty-return receipt (EIR)
   const OPS_TYPES = Object.freeze(['appointment_ticket', 'empty_return_receipt']);
@@ -152,6 +164,17 @@
     'currency', 'sadad_number', 'bank_reference', 'receipt_no', 'iban']);
   const PAY_METHODS = Object.freeze(['sadad', 'mada', 'fasah_wallet', 'dry_port_wallet', 'bank_transfer', 'cash', 'cheque', 'other']);
   function isPay(docType) { return PAY_TYPES.indexOf(docType) !== -1; }
+  // 20261218000100 (owner phase 5): the fee invoices of a transaction (port / discharge / extension / delivery order …),
+  // v3 only, <= 4 MB, one document per call; never saved as document_extractions (the confirmed values go to
+  // tx_fee_invoices through save_tx_fee_invoice, with ai_usage_id + read_fields)
+  const FEE_TYPES = Object.freeze(['fee_invoice']);
+  const FEE_DETECTED = Object.freeze(['fee_invoice', 'appointment_invoice', 'supplier_invoice', 'commercial_invoice', 'payment_proof', 'other']);
+  // detected as one of these → the wrong document (rejected: not_fee_invoice); appointment / supplier invoices only warn
+  const FEE_REJECT = Object.freeze(['commercial_invoice', 'payment_proof', 'other']);
+  const MAX_FEE_BYTES = 4 * 1024 * 1024;
+  const FEE_KEYS = Object.freeze(['issuer_name', 'invoice_type_hint', 'invoice_number', 'payment_number', 'total', 'vat_amount', 'currency',
+    'invoice_date', 'due_date', 'importer_no', 'customer_name', 'bl_number', 'container_numbers']);
+  function isFee(docType) { return FEE_TYPES.indexOf(docType) !== -1; }
 
   // the field keys of app.extraction_field_keys() (20261114000100 + the 6 match keys of 20261116000100)
   const ALL_KEYS = Object.freeze(['invoice_number', 'invoice_date', 'supplier_name', 'supplier_vat', 'buyer_name', 'buyer_vat',
@@ -504,6 +527,37 @@
     'platform is shown, leave beneficiary_name out. An invoice number is not a SADAD number; an account number or an IBAN is',
     'never the bank reference (give a printed IBAN in iban).'
   ].join('\n');
+  // 20261218000100: the fee invoice of a transaction (owner phase 5, spec ج3-ج)
+  const FEE_HINTS = Object.freeze({
+    issuer_name: 'the name of the entity that ISSUED the invoice (port / terminal operator, shipping agent, authority), as printed',
+    invoice_type_hint: 'a few plain words describing what the invoice charges for, as printed (e.g. port charges, discharge, storage extension, delivery order); never a code',
+    invoice_number: 'the invoice number as printed',
+    payment_number: 'the SADAD bill number / payment number printed for paying this invoice (رقم سداد / رقم الفاتورة في سداد / Biller / SADAD No), digits only; never the invoice number',
+    total: 'the final total due including VAT, plain decimal',
+    vat_amount: 'the VAT amount, plain decimal, when printed',
+    currency: 'ISO 4217 code, e.g. SAR',
+    invoice_date: 'the invoice / issue date, YYYY-MM-DD',
+    due_date: 'the payment deadline, YYYY-MM-DD, ONLY when it is printed as a deadline (آخر موعد للسداد / تاريخ الاستحقاق / Due date / Pay before)',
+    importer_no: 'the importer number (رقم المستورد / Importer No. / Customer No. in Fasah), as printed',
+    customer_name: 'the customer / importer named on the invoice, when printed',
+    bl_number: 'the bill of lading number, when printed (-- or empty means none)',
+    container_numbers: 'ONE container number per entry, ISO 6346 (4 letters + 7 digits, no spaces)'
+  });
+  const SYSTEM_FEE = [SYSTEM,
+    'This request reads ONE fee invoice of a customs-clearance transaction in Saudi Arabia: an invoice the importer or the',
+    'clearance office must pay for the shipment (port charges, discharge / unloading, storage or extension, delivery order …).',
+    'Classify the document by its content only, never by the file name or by the slot the user uploaded it into. Read only what',
+    'is printed; never invent or guess a value; leave a field out when it is not clearly printed.'
+  ].join('\n');
+  const FEE_RULES = [
+    'Set doc_type to fee_invoice for an invoice of port / terminal / shipping-agent / authority charges on a shipment (port',
+    'charges, discharge or unloading, storage, extension, demurrage, delivery order). Use appointment_invoice for a Fasah «TAS',
+    'Appointments» invoice, supplier_invoice for an invoice of another service, commercial_invoice for the seller\'s invoice of the',
+    'goods, payment_proof for a payment receipt / SADAD or bank slip, and other for anything else (bill of lading, declaration …).',
+    'payment_number comes ONLY from the SADAD / payment-number field; never copy the invoice number into it.',
+    'due_date only when the date is labelled as a payment deadline; an issue date is invoice_date, never due_date.',
+    'Write every digit as 0-9 (convert Arabic-Indic digits). Container numbers in upper case, ISO 6346, without spaces.'
+  ].join('\n');
 
   /* ------------------------------------------------------------------ schema */
   function nullable(t) { return { anyOf: [{ type: t }, { type: 'null' }] }; }
@@ -631,9 +685,29 @@
     return sc;
   }
 
+  // 20261218000100: the fee invoice schema (strict, every property required)
+  function outputSchemaFee() {
+    return {
+      type: 'object', additionalProperties: false,
+      required: ['doc_type', 'document_title', 'fields', 'warnings'],
+      properties: {
+        doc_type: { type: 'string', enum: FEE_DETECTED.slice() }, document_title: nullable('string'),
+        fields: {
+          type: 'array',
+          items: {
+            type: 'object', additionalProperties: false, required: ['name', 'value', 'confidence', 'page'],
+            properties: { name: { type: 'string', enum: FEE_KEYS.slice() }, value: { type: 'string' }, confidence: { type: 'number' }, page: nullable('integer') }
+          }
+        },
+        warnings: { type: 'array', items: { type: 'string' } }
+      }
+    };
+  }
+
   function outputSchemaV3(docType, mode) {
     if (isOps(docType)) return outputSchemaOps(docType);
     if (isPay(docType)) return outputSchemaPay(docType);
+    if (isFee(docType)) return outputSchemaFee();
     const quick = isQuick(mode, docType, PROMPT_VERSION_V3);
     const keys = (quick ? QUICK_KEYS[docType] : (KEYS_FOR_V3[docType] || ALL_KEYS_V3)).slice();
     const itemKeys = quick ? QUICK_ITEM_KEYS : ITEM_KEYS_V3;
@@ -775,6 +849,8 @@
     if (docType === 'empty_return_receipt' && bytes > MAX_EIR_BYTES) throw new AiError('too_large', 413);
     // 20261122000100: a payment document is ≤ 4 MB (legacy maxAttachmentBytes)
     if (isPay(docType) && bytes > MAX_PAY_BYTES) throw new AiError('too_large', 413);
+    // 20261218000100: a fee invoice is <= 4 MB (as the payment documents)
+    if (isFee(docType) && bytes > MAX_FEE_BYTES) throw new AiError('too_large', 413);
     const pages = f.media_type === 'application/pdf' ? pdfPageCount(f.data_b64) : 1;
     return { org_id: body.org_id.toLowerCase(), doc_type: docType, media_type: f.media_type, data_b64: f.data_b64, bytes, pages,
       transaction_id: tx, lang, prompt_version: version, reading_mode: mode };
@@ -794,7 +870,7 @@
   // MAX_TOKENS_QUICK for a quick reading
   function maxTokensFor(docType, version, mode) {
     if (isQuick(mode, docType, version)) return MAX_TOKENS_QUICK;
-    return isV3(version) && (isOps(docType) || isPay(docType)) ? MAX_TOKENS : MAX_TOKENS_DOC;
+    return isV3(version) && (isOps(docType) || isPay(docType) || isFee(docType)) ? MAX_TOKENS : MAX_TOKENS_DOC;
   }
 
   // the Messages API params (for client.beta.messages.stream)
@@ -805,6 +881,7 @@
     const v3 = isV3(v.prompt_version);
     const pay = v3 && isPay(v.doc_type);
     if (pay) return buildRequestPay(v, fileBlock);
+    if (v3 && isFee(v.doc_type)) return buildRequestFee(v, fileBlock);
     if (isQuick(v.reading_mode, v.doc_type, v.prompt_version)) return buildRequestQuick(v, fileBlock);
     const keys = keysFor(v.doc_type, v.prompt_version);
     const ops = isOps(v.doc_type);
@@ -877,6 +954,26 @@
       fallbacks: FALLBACKS,
       output_config: { effort: EFFORT, format: { type: 'json_schema', schema: outputSchemaPay(v.doc_type) } },
       system: SYSTEM_PAY,
+      messages: [{ role: 'user', content: [fileBlock, { type: 'text', text }] }]
+    };
+  }
+
+  // 20261218000100: the fee invoice — the same SDK call shape (model, effort, max_tokens, betas, fallbacks, json_schema)
+  function buildRequestFee(v, fileBlock) {
+    const text = [
+      'Document type (as chosen by the user): a fee invoice of the transaction (fee_invoice). Set doc_type to what the document actually is.',
+      'Fields to extract when present:',
+      FEE_KEYS.map(k => '- ' + k + ': ' + FEE_HINTS[k]).join('\n'),
+      FEE_RULES,
+      'Write warnings in ' + (v.lang === 'en' ? 'English' : 'Arabic') + '.'
+    ].join('\n');
+    return {
+      model: MODEL,
+      max_tokens: MAX_TOKENS,
+      betas: BETAS.slice(),
+      fallbacks: FALLBACKS,
+      output_config: { effort: EFFORT, format: { type: 'json_schema', schema: outputSchemaFee() } },
+      system: SYSTEM_FEE,
       messages: [{ role: 'user', content: [fileBlock, { type: 'text', text }] }]
     };
   }
@@ -958,9 +1055,10 @@
     let data;
     try { data = JSON.parse(text); } catch (e) { return null; }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-    if (isV3(version) && !isOps(docType) && !isPay(docType)) blankToNull(data);
+    if (isV3(version) && !isOps(docType) && !isPay(docType) && !isFee(docType)) blankToNull(data);
     const okShape = isV3(version) && isOps(docType) ? shapeOkOps(data, docType)
-      : (isV3(version) && isPay(docType) ? shapeOkPay(data, docType) : shapeOk(data, version));
+      : (isV3(version) && isPay(docType) ? shapeOkPay(data, docType)
+        : (isV3(version) && isFee(docType) ? shapeOkFee(data) : shapeOk(data, version)));
     return okShape ? data : null;
   }
   // 20261122000100: the payment document output
@@ -976,6 +1074,14 @@
           && d.component_amounts.every(c => c && typeof c === 'object' && !Array.isArray(c) && (c.amount_after_vat == null || typeof c.amount_after_vat === 'number')))) return false;
     }
     return true;
+  }
+  // 20261218000100: the fee invoice output
+  function shapeOkFee(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+    if (FEE_DETECTED.indexOf(d.doc_type) === -1) return false;
+    if (!Array.isArray(d.fields) || !Array.isArray(d.warnings) || !d.warnings.every(w => typeof w === 'string')) return false;
+    if (!d.fields.every(f => f && typeof f === 'object' && typeof f.name === 'string' && typeof f.value === 'string')) return false;
+    return d.document_title == null || typeof d.document_title === 'string';
   }
   // 20261121000100: the appointment card / EIR output
   function shapeOkOps(d, docType) {
@@ -1655,6 +1761,125 @@
     return result;
   }
 
+  // 20261218000100: a container number as read on a fee invoice → 'ABCU1234567' | '' (spaces / dashes dropped, Arabic-Indic
+  // digits → 0-9, the Jeddah right-to-left form '1234567 ABCU' turned back); the ISO 6346 check digit is checked by the caller
+  function feeContainer(v) {
+    let c = normContainer(western(v)).replace(/[‎‏‪-‮⁦-⁩]/g, '');
+    const rev = /^([0-9]{7})([A-Z]{4})$/.exec(c);
+    if (rev) c = rev[2] + rev[1];
+    return /^[A-Z]{4}[0-9]{7}$/.test(c) ? c : '';
+  }
+
+  // 20261218000100: the fee invoice → result.fee {document_title, detected_type, fields {…}, warnings [codes]}. Plain-code
+  // checks only (the model never decides them): payment no = digits (<= 30, never the invoice number), amounts > 0 with the
+  // VAT not above the total, dates YYYY-MM-DD, the due date not before the invoice date, SAR, containers ISO 6346.
+  // The comparison with the transaction (importer no / B/L / containers) is done by the database (app.fee_mismatch) and
+  // its mirror on the review form (assets/js/ops/fee-reader.js), never here.
+  function postProcessFee(data, requestedType) {
+    const warnings = [], codes = [];
+    const W = (source, code, text, field) => {
+      warnings.push({ source, code, text: clean(text, 300), field: field || null });
+      if (source === 'server' && codes.indexOf(code) === -1) codes.push(code);
+    };
+    (data.warnings || []).slice(0, 30).forEach(w => { const t = clean(w, 300); if (t) W('model', 'model_note', t); });
+    const by = {};
+    (data.fields || []).slice(0, 100).forEach(f => {
+      if (!f || FEE_KEYS.indexOf(f.name) === -1) return;
+      const value = clean(f.value, 2000);
+      if (!value || /^-+$/.test(value)) return;
+      (by[f.name] = by[f.name] || []).push({ value, confidence: conf(f.confidence), page: page(f.page) });
+    });
+    const best = k => {
+      const list = by[k];
+      if (!list || !list.length) return null;
+      const b = list.slice().sort((a, c) => c.confidence - a.confidence)[0];
+      if (k !== 'container_numbers' && list.some(x => x.value !== b.value)) W('server', 'conflicting_values', 'Several different values were read for this field.', k);
+      return b;
+    };
+    const fields = [], extracted = {};
+    const put = (k, value, b, valid) => {
+      if (value == null || value === '') return;
+      fields.push({ name: k, value: String(value), confidence: b ? b.confidence : 1, page: b ? b.page : null, valid: valid !== false });
+      extracted[k] = String(value);
+    };
+    const detected = FEE_DETECTED.indexOf(data.doc_type) !== -1 ? data.doc_type : 'other';
+    const title = clean(data.document_title, 300) || null;
+    const rejected = FEE_REJECT.indexOf(detected) !== -1 ? 'not_fee_invoice' : null;
+    if (!rejected && detected !== 'fee_invoice') W('server', 'doc_type_mismatch', 'The document looks like a ' + detected + ', not a fee invoice.', null);
+
+    const bIssuer = best('issuer_name'), bHint = best('invoice_type_hint'), bNo = best('invoice_number'), bPay = best('payment_number');
+    const bTot = best('total'), bVat = best('vat_amount'), bCur = best('currency'), bDate = best('invoice_date'), bDue = best('due_date');
+    const bImp = best('importer_no'), bCust = best('customer_name'), bBl = best('bl_number');
+    const issuer = bIssuer ? cleanLine(bIssuer.value).slice(0, 160) : '';
+    const hint = bHint ? cleanLine(bHint.value).slice(0, 80) : '';
+    const number = bNo ? normRef(bNo.value, 60) : '';
+    // the SADAD / payment number: digits only, <= 30 (the payments register limit), never the invoice number
+    let payNo = bPay ? western(clean(bPay.value, 80)).replace(/[\s\-]/g, '') : '';
+    if (payNo && !/^[0-9]{1,30}$/.test(payNo)) {
+      W('server', 'payment_no_format', 'The payment number is not 1 to 30 digits; it was dropped.', 'payment_number');
+      payNo = '';
+    }
+    if (payNo && number && payNo === number.replace(/\D/g, '')) {
+      W('server', 'payment_no_is_invoice_no', 'The payment number read is the invoice number; it was dropped.', 'payment_number');
+      payNo = '';
+    }
+    let total = bTot ? payAmount(bTot.value) : null;
+    if (bTot && total === null) W('server', 'amount_format', 'Amount is not a plain number.', 'total');
+    if (total !== null && !(total > 0)) { W('server', 'amount_not_positive', 'The total is not above zero; it was dropped.', 'total'); total = null; }
+    let vat = bVat ? payAmount(bVat.value) : null;
+    if (bVat && vat === null) W('server', 'amount_format', 'Amount is not a plain number.', 'vat_amount');
+    if (vat !== null && total !== null && vat > total) { W('server', 'vat_above_total', 'The VAT is above the total; it was dropped.', 'vat_amount'); vat = null; }
+    const cur = bCur ? clean(bCur.value, 10).toUpperCase() : '';
+    const curOk = /^[A-Z]{3}$/.test(cur) ? cur : '';
+    if (curOk && curOk !== 'SAR') W('server', 'currency_not_sar', 'The invoice is not in SAR (' + curOk + '); check the amount before saving.', 'currency');
+    const invDate = bDate ? payDate(bDate.value) : '', due = bDue ? payDate(bDue.value) : '';
+    if (bDate && !invDate) W('server', 'date_format', 'Date is not a valid YYYY-MM-DD date.', 'invoice_date');
+    if (bDue && !due) W('server', 'date_format', 'Date is not a valid YYYY-MM-DD date.', 'due_date');
+    if (invDate && due && due < invDate) W('server', 'due_before_invoice', 'The due date is before the invoice date.', 'due_date');
+    const importer = bImp ? western(clean(bImp.value, 60)).toUpperCase().replace(/\s+/g, '') : '';
+    const importerOk = importer.length >= 1 && importer.length <= 30 ? importer : '';
+    if (importer && !importerOk) W('server', 'importer_no_format', 'The importer number is longer than 30 characters; it was dropped.', 'importer_no');
+    const bl = bBl ? normRef(bBl.value, 40) : '';
+    const ctrs = [];
+    (by.container_numbers || []).forEach(x => String(x.value).split(/[,;\n]+/).forEach(v => {
+      if (!String(v).trim()) return;
+      const c = feeContainer(v);
+      if (!c) { W('server', 'container_format', 'Not a container number (4 letters + 7 digits): ' + clean(v, 40), 'container_numbers'); return; }
+      // kept (the staff see it): a failing check digit is a warning, never a silent drop
+      if (!isValidContainer(c)) W('server', 'container_check_digit', 'Container number fails the ISO 6346 check digit: ' + c, 'container_numbers');
+      if (ctrs.indexOf(c) === -1 && ctrs.length < 50) ctrs.push(c);
+    }));
+    const customer = bCust ? cleanLine(bCust.value).slice(0, 160) : '';
+
+    put('issuer_name', issuer, bIssuer); put('invoice_type_hint', hint, bHint); put('invoice_number', number, bNo);
+    put('payment_number', payNo, bPay); put('total', total === null ? '' : total.toFixed(2), bTot);
+    put('vat_amount', vat === null ? '' : vat.toFixed(2), bVat); put('currency', curOk, bCur);
+    put('invoice_date', invDate, bDate); put('due_date', due, bDue, !(invDate && due && due < invDate));
+    put('importer_no', importerOk, bImp); put('customer_name', customer, bCust); put('bl_number', bl, bBl);
+    put('container_numbers', ctrs.join(','), by.container_numbers ? by.container_numbers[0] : null, ctrs.every(isValidContainer));
+    if (rejected) W('server', 'wrong_document_type', 'The document is not a ' + requestedType + ' (' + rejected + ').', null);
+    const conf0 = {};
+    fields.forEach(f => { conf0[f.name] = f.confidence; });
+    const fee = {
+      document_title: title, detected_type: detected,
+      fields: {
+        issuer_name: issuer || null, invoice_type_hint: hint || null, invoice_no: number || null, payment_no: payNo || null,
+        amount: total, vat_amount: vat, currency: curOk || null, invoice_date: invDate || null, due_date: due || null,
+        importer_no: importerOk || null, customer_name: customer || null, bl_number: bl || null, container_numbers: ctrs
+      },
+      confidence: conf0,
+      warnings: codes.slice()
+    };
+    const mean = fields.length ? Math.round(fields.reduce((a, f) => a + f.confidence, 0) / fields.length * 1000) / 10 : null;
+    const result = {
+      doc_type: requestedType, detected_type: detected, kind: KIND_OF[requestedType], fields, extracted_fields: extracted, line_items: [],
+      warnings: warnings.slice(0, 60), mean_confidence: mean, prompt_version: PROMPT_VERSION_V3, containers: [], detected_documents: [detected],
+      rejected: rejected ? { code: 'wrong_document_type', reason: rejected } : null, fee, ai_detail: null
+    };
+    result.raw_text = renderText(result);
+    return result;
+  }
+
   // one key of a shipping reading: the values read for it (list: [{value, confidence, page, doc, derived?}]) → the field
   // {name, value, confidence, page, valid} (null when nothing usable), the format checks reported through W. List keys
   // (containers / HS codes / seals) are the union of the values; a single-valued key is the most confident value of the
@@ -1807,6 +2032,7 @@
     const v3 = isV3(version);
     if (v3 && isOps(requestedType)) return postProcessOps(data, requestedType);
     if (v3 && isPay(requestedType)) return postProcessPay(data, requestedType);
+    if (v3 && isFee(requestedType)) return postProcessFee(data, requestedType);
     const quick = isQuick(mode, requestedType, version);
     const allowed = keysFor(requestedType, version, mode);
     const KEYS = v3 ? ALL_KEYS_V3 : ALL_KEYS;
@@ -2238,6 +2464,8 @@
     // payment documents (20261122000100)
     PAY_TYPES, PAY_DETECTED, PAY_INVOICE_KEYS, PAY_PROOF_KEYS, PAY_METHODS, SYSTEM_PAY, MAX_PAY_BYTES, PAY_MAX_DOCS, PAY_MAX_TOTAL_BYTES,
     isPay, isPaymentChannel, roughPartyMatch, payMethod, tasStrict,
+    // fee invoices (20261218000100)
+    FEE_TYPES, FEE_DETECTED, FEE_REJECT, FEE_KEYS, FEE_HINTS, SYSTEM_FEE, FEE_RULES, MAX_FEE_BYTES, isFee, outputSchemaFee, feeContainer,
     // other providers (owner, 21 Nov 2026)
     PROVIDERS, PROVIDER_DEADLINE_MS, PROVIDER_MIN_MS, specOf, buildOpenAi, buildGemini, normOpenAi, normGemini, parseAnswer, answerOf,
     classifyHttpError, providerChain,
