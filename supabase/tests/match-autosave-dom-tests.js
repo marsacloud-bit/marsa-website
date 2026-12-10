@@ -87,7 +87,8 @@ function page(opts) {
   };
   ['assets/js/i18n.js', 'assets/i18n/ocr.js', 'assets/i18n/decl.js', 'assets/js/doc-match.js', 'assets/js/ops/fasah-sheet.js', 'assets/js/ocr-match.js']
     .forEach(f => { try { w.eval(rd(f) + '\n//# sourceURL=' + f); } catch (e) { throw new Error(f + ': ' + e.message); } });
-  w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
+  // jsdom fires DOMContentLoaded itself while the document is still loading; a second one would start the page twice
+  if (w.document.readyState !== 'loading') w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
   return { w, calls, extRow, $: id => w.document.getElementById(id), n: name => calls.filter(c => c.n === name) };
 }
 // readings of the single reader that it already saved (no file / no AI call needed): reused, never inserted
