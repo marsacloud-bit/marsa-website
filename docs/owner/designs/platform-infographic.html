@@ -58,14 +58,24 @@
   .stage b{display:block;font-size:14px;margin-bottom:2px}
   .stage .in{display:inline-block;background:var(--olive-soft);border-radius:6px;padding:1px 6px;margin-bottom:4px;font-size:12px}
   .stage ul{margin:0;padding-inline-start:16px;color:#4b4943}
-  .outs{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:14px}
+  .outs{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:14px}
   .out{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fbfaf6;font-size:13px}
   .out b{display:block}
-  .rules{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .rules{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   .rule{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px}
   .rule b{display:block;margin-bottom:2px}
   .dot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:middle;margin-inline-end:3px}
   .sub-h{font-weight:700;margin:14px 0 8px;color:#4b4943}
+  .phases{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  .phase{background:#fbfaf6;border:1px solid var(--line);border-inline-start:4px solid var(--olive);border-radius:10px;padding:9px 11px;font-size:12.5px}
+  .phase b{display:block;font-size:13.5px;margin-bottom:2px}
+  .road{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+  .rd{position:relative;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 6px;font-size:12.5px}
+  .rd b{display:block;font-size:13.5px}
+  .rd .k{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#6d6a62;color:#fff;font-size:12px;margin-bottom:3px}
+  .rd.now{border-color:var(--ok);background:#eaf5ee}
+  .rd.now .k{background:var(--ok)}
+  .rd.no{border-style:dashed;color:var(--mute)}
   .ltr{direction:ltr;unicode-bidi:isolate}
   @media print{body{background:#fff}.level{break-inside:avoid}}
 </style>
@@ -78,7 +88,7 @@
       <h1>مخطط المشروع كاملًا</h1>
       <p class="lead">من المنصة، إلى المكاتب المشتركة فيها، إلى بوابات كل مكتب، إلى طريقة سير المعاملة</p>
     </div>
-    <span class="note">اسم المنصة مؤقت · ما لم يُبنَ بعد مكتوب كتصميم</span>
+    <span class="note">محدّث 11 ديسمبر 2026 · اسم المنصة مؤقت · ما لم يُبنَ بعد مكتوب كتصميم</span>
   </div>
 
   <!-- ================= Level 1: platform ================= -->
@@ -156,8 +166,9 @@
           <li>العملاء وأنواعهم: شركات، مؤسسات، أفراد</li>
           <li>المراحل والإجراءات والمدد بحسب نوع المعاملة</li>
           <li>الربط المحاسبي واسم البرنامج المربوط</li>
-          <li>ربط الإيميل والواتس وجوجل درايف</li>
-          <li><b>هيكلة مجلدات المكتب في التخزين السحابي</b> (خدمة إضافية): ترتيب مستمر، وإعادة ترتيب الموجود بمعاينة وتراجع</li>
+          <li>ربط إيميل خاص بالمكتب والواتس الرسمي وجوجل درايف (لاحقًا)</li>
+          <li><b>هيكلة مجلدات المكتب في التخزين السحابي</b> (خدمة إضافية): فحص ثم تقرير ثم معاينة قبل وبعد ثم موافقة. المكتب يختار «نسخ» (أأمن، ومساحة إضافية على حسابه مع تقدير حجمها) أو «نقل» (قابل للتراجع). لا يُحذف شيء أبدًا</li>
+          <li>قواعد الأيام المجانية لكل خط ملاحي، وقوالب الرسائل للوكلاء</li>
           <li>مفتاح ذكاء اصطناعي خاص (اختياري)</li>
         </ul>
       </div>
@@ -176,7 +187,8 @@
         <div class="who">داخل المكتب</div>
         <ul>
           <li>مراجعة مسودة فاتورة التخليص واعتمادها</li>
-          <li>كشف فواتير المعاملات وسداداتها</li>
+          <li>كشف «فواتير المعاملات وسداداتها»: من سدّد (المكتب أم العميل)، والمتأخر بالأحمر، والتعارض بالأصفر</li>
+          <li>المطالبات المالية للحاويات (أرضيات، تأخير)</li>
           <li>متابعة التحصيل وعهدة العملاء</li>
         </ul>
       </div>
@@ -193,7 +205,8 @@
         <ul>
           <li><b>الوارد اليوم:</b> مستندات وصلت تنتظر التأكيد</li>
           <li><b>المعاملات:</b> شاشة واحدة لكل معاملة بثلاثة أعمدة</li>
-          <li><b>الكشوف:</b> المعاملات، والسدادات، وحركة النقل</li>
+          <li><b>الكشوف:</b> المعاملات، والسدادات، وحركة النقل (مع جوال السائق)</li>
+          <li><b>سجل الحاويات:</b> «قائمة اليوم» مرتبة بالأخطر أولًا</li>
           <li><b>المالية:</b> الفواتير، والسدادات، والعهدة</li>
           <li><b>التقارير والمراسلات</b> مع التصدير إلى إكسل</li>
           <li><b>مظهري:</b> كل موظف يختار ألوانه</li>
@@ -219,9 +232,9 @@
 
     <div class="sub-h">أ) وصول المستندات ومعالجتها</div>
     <div class="flow">
-      <div class="step"><b>📥 الوارد</b><span>يدويًا: سحب وإفلات، لصق، مشاركة من الجوال · تلقائيًا لاحقًا: إيميل، واتس، جوجل درايف</span></div>
+      <div class="step"><b>📥 الوارد</b><span>صندوق واحد ببابين: <b>يدوي أولًا</b> (سحب وإفلات، لصق، مشاركة من الجوال، زر «إضافة مستندات») و<b>تلقائي لاحقًا</b> (إيميل خاص بالمكتب، واتس الأعمال الرسمي، أرشيف جوجل درايف للقراءة فقط)</span></div>
       <div class="step"><b>🔎 الفرز والقراءة</b><span>يعرف النظام نوع كل مستند ويقرأ الأساسية، والباقي يُحفظ مرفقًا</span></div>
-      <div class="step"><b>🔗 الربط بالمعاملة</b><span>بالحاوية، ثم البوليصة، ثم رقم المستورد؛ أو يقترح معاملة جديدة</span></div>
+      <div class="step"><b>🔗 الربط بالمعاملة</b><span>بالحاوية، ثم البوليصة، ثم رقم المستورد؛ أو يقترح معاملة جديدة. الفواتير تُقرأ من صفحة المعاملة</span></div>
       <div class="step"><b>✅ تأكيد الموظف</b><span>لا شيء يُحفظ دون تأكيد بشري، وكل تعديل مسجّل باسم صاحبه</span></div>
       <div class="step"><b>📊 التحديث</b><span>تتقدم المرحلة وتتحدث الكشوف وحدها</span></div>
     </div>
@@ -235,7 +248,7 @@
       <div class="stage"><b>3. منتهية تشغيليًا</b><span class="in">بطاقة حجز الموعد</span>
         <ul><li>الشاحنة والسائق وجواله</li><li>البيان والحاوية والبوليصة والميناء</li></ul></div>
       <div class="stage"><b>4. إرجاع الفارغ</b><span class="in">إثبات تسليم الفارغ</span>
-        <ul><li>طلبه وقراءته</li><li>تنبيه متصاعد حتى يُسجَّل</li></ul></div>
+        <ul><li>موعد الرد يُدخل فور الخروج</li><li>إثبات دخولها فارغة</li><li>تنبيه متصاعد حتى يُسجَّل</li></ul></div>
       <div class="stage"><b>5. تحت الفوترة</b><span class="in">مسودة الفاتورة</span>
         <ul><li>مراجعة المحاسب</li><li>لا تكرار للفواتير</li></ul></div>
       <div class="stage"><b>6. تمت الفوترة</b><span class="in">اعتماد الفاتورة</span>
@@ -244,14 +257,39 @@
         <ul><li>متابعة السداد حتى التحصيل</li></ul></div>
     </div>
 
-    <div class="sub-h">ج) ما يخرج من المعاملة</div>
+    <div class="sub-h">ج) سجل الحاويات وردّ الفارغ — خمس مراحل (للمعاملات التي فيها حاويات خط ملاحي فقط)</div>
+    <div class="phases">
+      <div class="phase"><b>1. سجل الحاويات</b>شاشة فيها «قائمة اليوم»: ما يجب ردّه اليوم وغدًا، بالأخطر أولًا</div>
+      <div class="phase"><b>2. الأيام المجانية</b>قواعد لكل خط ملاحي في الإعدادات، ويحسب النظام آخر يوم مجاني؛ عند الشك يأخذ التاريخ الأقرب بالأصفر</div>
+      <div class="phase"><b>3. «تعذّر الرد»</b>حالة تُحفظ بأدلتها، ورسائل جاهزة للوكيل يعدّلها المكتب</div>
+      <div class="phase"><b>4. عهدة الساحات</b>حاويات في ساحات مؤقتة، مطابقة يومية، تسليم المناوبات، وتنبيه قبل 72 ثم 48 ثم 24 ساعة</div>
+      <div class="phase"><b>5. المطالبات والأرقام</b>غرامات الأرضيات والتأخير في المالية، وأرقام للإدارة</div>
+    </div>
+
+    <div class="sub-h">د) ما يخرج من المعاملة</div>
     <div class="outs">
       <div class="out"><b>📋 كشف المعاملات</b>كل معاملة ومرحلتها وما ينقصها</div>
       <div class="out"><b>💳 كشف الفواتير والسدادات</b>من سدّد، وكم، والإيصال</div>
-      <div class="out"><b>🚚 كشف حركة النقل</b>من بطاقات المواعيد</div>
+      <div class="out"><b>🚚 كشف حركة النقل</b>من بطاقات المواعيد، مع جوال السائق، والعميل يُعرف من المعاملة</div>
+      <div class="out"><b>📦 سجل الحاويات</b>موعد الرد، والإثبات، والمطالبات</div>
       <div class="out"><b>🧮 البرنامج المحاسبي</b>المسودة ثم الفاتورة، بلا تكرار</div>
-      <div class="out"><b>📁 نسخة جوجل درايف</b>شركات / مؤسسات / أفراد ← العميل ← المعاملة</div>
+      <div class="out"><b>📁 نسخة جوجل درايف</b>شركات / مؤسسات / أفراد ← العميل ← المعاملة (اسم المجلد يتغير: البوليصة ثم بوليصة الخط ثم رقم البيان)</div>
     </div>
+  </section>
+
+  <!-- ================= roadmap ================= -->
+  <section class="level" style="border-color:var(--line)">
+    <div class="tag"><span class="n" style="background:#6d6a62">⏱</span>ترتيب التنفيذ المقترح <small>خطوة بعد خطوة، وكل خطوة تُجرَّب قبل التي بعدها</small></div>
+    <div class="road">
+      <div class="rd now"><span class="k">1</span><b>الإدخال اليدوي</b>سحب وإفلات ولصق ومشاركة</div>
+      <div class="rd"><span class="k">2</span><b>الإيميل</b>إيميل خاص بالمكتب فقط</div>
+      <div class="rd"><span class="k">3</span><b>جوجل درايف</b>قراءة الأرشيف دون تعديل</div>
+      <div class="rd"><span class="k">4</span><b>الواتس</b>رقم أعمال رسمي من ميتا</div>
+      <div class="rd"><span class="k">5</span><b>ملف العميل</b>الفاتورة مع المستندات</div>
+      <div class="rd"><span class="k">6</span><b>المساعد</b>يقرأ ويجيب فقط، لا يعتمد</div>
+      <div class="rd no"><span class="k">7</span><b>فسح</b>إن توفر ربط رسمي</div>
+    </div>
+    <p style="margin:10px 0 0;font-size:12.5px;color:var(--mute)">الإيميل المشترك الحالي مع مكتب آخر لا يُربط. وسجل الحاويات يبدأ بتجربة يدوية مع وكيلين في جدة.</p>
   </section>
 
   <!-- ================= rules ================= -->
@@ -262,6 +300,8 @@
       <div class="rule"><b>التنبيه بدل المنع</b>عند تعارض مستندين تُعرض القيمتان والقرار للموظف</div>
       <div class="rule"><b>ألوان المعنى ثابتة</b><span class="dot" style="background:var(--ok)"></span>مؤكد <span class="dot" style="background:var(--warn)"></span>يحتاج مراجعة <span class="dot" style="background:var(--bad)"></span>متأخر أو متعارض</div>
       <div class="rule"><b>كل شيء من الإعدادات</b>المراحل والإجراءات وأنواع العملاء والمدد، بحسب نوع المعاملة: بحري، جوي، بري، صادر، عبور</div>
+      <div class="rule"><b>لا رقم ثابت</b>الأيام المجانية والأسعار والمدد إعدادات، ومع كل واحد مصدره وتاريخه</div>
+      <div class="rule"><b>الإجراءات لا تمنع التقدم</b>الناقص يظهر أصفر، ثم أحمر بعد مدة من الإعدادات، والإجابة بأزرار</div>
     </div>
   </section>
 
