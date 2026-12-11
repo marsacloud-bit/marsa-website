@@ -263,7 +263,7 @@ async function secFile() {
     if (!/source = 'import' AND source_ref = 'arc:'/.test(chk) || (chk.match(/-- IB/g) || []).length !== 2 || !/'inb:' \|\| id::text/.test(chk)) bad.push('path_chk');
     return bad.length === 0 || J(bad);
   });
-  const LATER_PHASES = [];
+  const LATER_PHASES = ['20261222000100_tx_email_intake.sql'];
   await check('this file is the latest migration (later phases excepted)', () => J(migFiles().filter(f => f > MIG)) === J(LATER_PHASES) || 'later ' + J(migFiles().filter(f => f > MIG)));
   const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
   await check('all_migrations.sql: appended verbatim, in order, once; the paste note names it', () => {
@@ -364,7 +364,7 @@ async function secPriv() {
     const chk = await q(`SELECT conname FROM pg_constraint WHERE conrelid = 'public.inbox_items'::regclass AND contype = 'c'
                           AND pg_get_constraintdef(oid) ~ '\\m(source|via|state) = ANY'`);
     const k = (await one(`SELECT app.inbox_new_tx_kinds() k`)).k;
-    return (m.inbox_source === 3 && m.inbox_via === 7 && m.inbox_item_state === 12 && m.inbox_match_by === 6 && m.inbox_follow_up === 6 && m.inbox_new_tx_kinds === 3
+    return (m.inbox_source === 3 && m.inbox_via === 8 /* + mailbox (20261222000100) */ && m.inbox_item_state === 12 && m.inbox_match_by === 6 && m.inbox_follow_up === 6 && m.inbox_new_tx_kinds === 3
       && r.every(x => x.ok) && chk.length === 0 && J(k) === J(['bill_of_lading', 'commercial_invoice', 'packing_list'])) || J({ r, chk, k });
   });
   await check('the inbox_items policy spells the message read roles (the API roles cannot run app.msg_read_roles)', async () => {

@@ -2636,6 +2636,75 @@
   }
 
   /* ------------------------------------------------------------------
+     «إيميل المعاملات» (20261222000100): the receive-only transactions mailbox — the settings card, the held messages and
+     the files that were not taken in. Staff RPCs only: the worker RPCs (tx_mail_run_open … tx_mail_close) belong to the
+     Edge Function tx-mail-intake (service_role) and have no wrapper here. No password is ever sent from the page.
+     ------------------------------------------------------------------ */
+  var TXMAIL_BOX_KEYS = ['address', 'branch_id', 'policy', 'daily_cap'];
+  var TXMAIL_ENABLE_KEYS = ['on', 'reason'];
+  var TXMAIL_SENDER_KEYS = ['kind', 'value', 'rule', 'note'];
+  var TXMAIL_LIST_KEYS = ['state', 'day', 'limit'];
+  var TXMAIL_RELEASE_KEYS = ['message_id', 'always_allow'];
+  // o = { orgId? } → { box: null | {id, address, branch_id, branch_name, enabled, policy, daily_cap, last_poll_at,
+  //   last_ok_at, last_error, connected}, today: {received, stored, held, skipped, failed}, senders: [{id, kind, value,
+  //   rule, note}], can_admin }
+  function txMailBoxGet(o) {
+    o = o || {};
+    return inActiveOrg(o.orgId, function (oid) { return rpc('tx_mail_box_get', { p_org: oid }); });
+  }
+  // o = { orgId?, payload: {address?, branch_id?, policy?, daily_cap?} } → the txMailBoxGet shape (an org admin;
+  //   MRS_TXMAIL_FORBIDDEN, MRS_TXMAIL_ADDRESS_TAKEN, MRS_TXMAIL_STATE)
+  function txMailBoxSave(o) {
+    o = o || {};
+    var p = arcPick(o.payload, TXMAIL_BOX_KEYS);
+    return inActiveOrg(o.orgId, function (oid) { return rpc('tx_mail_box_save', { p_org: oid, p_payload: p }); });
+  }
+  // o = { orgId?, on: true|false, reason? (required to turn it off) } → the txMailBoxGet shape (on: an org admin; off:
+  //   any triage role; MRS_TXMAIL_NOT_CONFIGURED)
+  function txMailSetEnabled(o) {
+    o = o || {};
+    var p = { on: !!o.on };
+    if (o.reason != null && String(o.reason).trim() !== '') p.reason = String(o.reason);
+    if (!p.on && !p.reason) return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    p = arcPick(p, TXMAIL_ENABLE_KEYS);
+    return inActiveOrg(o.orgId, function (oid) { return rpc('tx_mail_set_enabled', { p_org: oid, p_payload: p }); });
+  }
+  // o = { orgId?, payload: {kind address|domain, value, rule allow|deny, note?} } → { id } (an org admin)
+  function txMailSenderSave(o) {
+    o = o || {};
+    var p = arcPick(o.payload, TXMAIL_SENDER_KEYS);
+    return inActiveOrg(o.orgId, function (oid) { return rpc('tx_mail_sender_save', { p_org: oid, p_payload: p }); });
+  }
+  // o = { orgId?, id } → { ok } (an org admin; hidden, never deleted)
+  function txMailSenderHide(o) {
+    o = o || {};
+    var bad = arcId(o.id, 'id'); if (bad) return bad;
+    return inActiveOrg(o.orgId, function (oid) { return rpc('tx_mail_sender_hide', { p_org: oid, p_id: o.id }); });
+  }
+  // o = { orgId?, state held|problems|all, day? YYYY-MM-DD, limit? ≤ 200 } → [{id, from, subject, received_at, state,
+  //   dmarc, sender_basis, parts:[{name, mime, size, state, skip_reason}]}]
+  function txMailList(o) {
+    o = o || {};
+    var p = arcPick({ state: o.state || undefined, day: o.day || undefined, limit: o.limit || undefined }, TXMAIL_LIST_KEYS);
+    return inActiveOrg(o.orgId, function (oid) { return rpc('tx_mail_list', { p_org: oid, p_payload: p }); });
+  }
+  // «استلام»: o = { orgId?, messageId, alwaysAllow? (an org admin: also allows this exact sender) } → { ok, state }
+  function txMailRelease(o) {
+    o = o || {};
+    var bad = arcId(o.messageId, 'message_id'); if (bad) return bad;
+    var p = { message_id: o.messageId };
+    if (o.alwaysAllow) p.always_allow = true;
+    p = arcPick(p, TXMAIL_RELEASE_KEYS);
+    return inActiveOrg(o.orgId, function (oid) { return rpc('tx_mail_release', { p_org: oid, p_payload: p }); });
+  }
+  // «تجاهل»: o = { orgId?, messageId } → { ok, state } (hidden, never deleted)
+  function txMailIgnore(o) {
+    o = o || {};
+    var bad = arcId(o.messageId, 'message_id'); if (bad) return bad;
+    return inActiveOrg(o.orgId, function (oid) { return rpc('tx_mail_ignore', { p_org: oid, p_message_id: o.messageId }); });
+  }
+
+  /* ------------------------------------------------------------------
      One stage list everywhere (owner review 2026-11-26). The 11 internal stages (operational_status) are the engine;
      a user sees the OWNER step that holds the internal stage, from the transaction's stage set (tx_stage_sets /
      tx_stage_steps, 20261204000100: per org and transaction kind) — the same list as the #tx timeline
@@ -5816,6 +5885,9 @@
     inboxMarkStored: inboxMarkStored, inboxClaim: inboxClaim, inboxFileResult: inboxFileResult, inboxList: inboxList, inboxGet: inboxGet,
     inboxCounts: inboxCounts, inboxSetKind: inboxSetKind, inboxConfirm: inboxConfirm, inboxNewTransaction: inboxNewTransaction,
     inboxHide: inboxHide, inboxRetry: inboxRetry,
+    // «إيميل المعاملات» (20261222000100): the staff RPCs only
+    txMailBoxGet: txMailBoxGet, txMailBoxSave: txMailBoxSave, txMailSetEnabled: txMailSetEnabled, txMailSenderSave: txMailSenderSave,
+    txMailSenderHide: txMailSenderHide, txMailList: txMailList, txMailRelease: txMailRelease, txMailIgnore: txMailIgnore,
     // one stage list everywhere (20261216007100): the owner steps (pure helpers), the org's stage sets, the steps per transaction
     stages: STAGES, listStageSets: listStageSets, txStageSteps: txStageSteps,
     listMovements: listMovements, driverDirectory: driverDirectory, portOperators: portOperators, listCustomsPorts: listCustomsPorts,

@@ -260,7 +260,7 @@
       'arc.nav_title': 'إدخال المعاملات المنتهية',
       'msg.nav_group': 'المراسلات', 'msg.nav_inbox': 'صندوق المراسلات', 'msg.nav_contacts': 'جهات الاتصال',
       'msg.nav_templates': 'القوالب والتعليمات', 'msg.nav_channels': 'القنوات', 'msg.nav_inbox_badge': 'محادثات غير مسندة أو تحتاج مراجعة ربط: {n}',
-      'inbx.nav_today': 'الوارد اليوم', 'inbx.nav_today_badge': 'مستندات بانتظار التأكيد: {n}',
+      'inbx.nav_today': 'الوارد اليوم', 'inbx.nav_today_badge': 'بانتظارك في الوارد اليوم: {n}',
       'app.grp_support': 'المساعدة', 'app.nav_help': 'دليل الاستخدام' },
     en: { 'ops.nav_group': 'Operations', 'ops.nav_alerts': 'Alerts', 'ops.nav_schedule': 'Daily schedule', 'ops.nav_exceptions': 'Exceptions',
       'ops.nav_parties': 'Parties & carriers', 'ops.nav_drivers': 'Drivers', 'ops.nav_requirements': 'Document rules', 'ops.nav_alerts_badge': 'Open alerts: {n}',
@@ -275,7 +275,7 @@
       'arc.nav_title': 'Finished transactions entry',
       'msg.nav_group': 'Communications', 'msg.nav_inbox': 'Inbox', 'msg.nav_contacts': 'Contacts',
       'msg.nav_templates': 'Templates & instructions', 'msg.nav_channels': 'Channels', 'msg.nav_inbox_badge': 'Unassigned or link-review conversations: {n}',
-      'inbx.nav_today': "Today's inbox", 'inbx.nav_today_badge': 'Documents waiting for confirmation: {n}',
+      'inbx.nav_today': "Today's inbox", 'inbx.nav_today_badge': "Waiting in Today's inbox: {n}",
       'app.grp_support': 'Help', 'app.nav_help': 'User guide' }
   };
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -776,8 +776,18 @@
     return call(function () { return api.inboxCounts(org); }).then(function (r) {
       if (seq !== todayPoll.seq || org !== S.orgId) return null;
       var n = r.error || !r.data || r.data.pending == null || isNaN(+r.data.pending) ? null : +r.data.pending;
-      setBadge('inbox_today', n, org);
-      return n;
+      if (n == null || typeof api.txMailBoxGet !== 'function') { setBadge('inbox_today', n, org); return n; }
+      // «إيميل المعاملات» (20261222000100): the held mail waiting for «استلام» / «تجاهل» is added — only for the roles
+      // that see those buttons (msgTriage, as assets/js/inbox/mailbox.js: a supervisor reads the card but cannot clear
+      // the held mail); a failed read (the migration not applied yet, no role) leaves the count of the documents alone
+      if (!canAny(R.msgTriage)) { setBadge('inbox_today', n, org); return n; }
+      return call(function () { return api.txMailBoxGet({ orgId: org }); }).then(function (m) {
+        if (seq !== todayPoll.seq || org !== S.orgId) return null;
+        var h = m && !m.error && m.data && m.data.today ? +m.data.today.held : NaN;
+        if (!isNaN(h) && h > 0) n += h;
+        setBadge('inbox_today', n, org);
+        return n;
+      });
     });
   }
   window.addEventListener('marsa:inboxchange', function () { refreshInboxBadge(); });

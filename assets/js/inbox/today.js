@@ -25,6 +25,11 @@
      فقط», «إخفاء» (with a reason; hide, never delete), «إعادة القراءة», «عرض الملف».
    * After the confirmation the existing writers update the transaction (documents, the doc batch, the declaration, the
      appointment); the row shows the follow-up link.
+   * «إيميل المعاملات» (migration 20261222000100): e-mail rows (source 'email', via 'mailbox') carry the badge, the sender /
+     subject / received time of item.meta.mail (dates LTR mono), «لم يُتحقق من هوية المرسل» unless meta.mail.dmarc is
+     'pass', and «أُضيف بواسطة: إيميل المعاملات» when no person added them; the chip «من الإيميل» (source 'email'); the
+     held mail, the files not added and the mailbox card come from assets/js/inbox/mailbox.js (MarsaOps.inboxMailbox),
+     mounted under the notes. The reading queue (inbox-queue.js / inbox_claim) reads e-mail rows like any other.
    Every name, number and value is DATA: textContent / createElement only (MarsaOps.ui). Strings: 'inbx.<k>'
    (assets/i18n/inbx.js). ES5.
 
@@ -94,6 +99,8 @@
   function sourceWord(it) {
     var s = it && it.source;
     if (s === 'manual') return it.created_by_name ? T('src_manual', { name: it.created_by_name }) : T('src_manual_plain');
+    // the transactions mailbox: created_by is the mailbox (no person), so «أُضيف بواسطة: إيميل المعاملات»
+    if (s === 'email' && it.via === 'mailbox') return T('mail_added_by', { name: it.created_by_name || T('mail_badge') });
     return SOURCES.indexOf(s) !== -1 ? T('src_' + s) : String(s || '');
   }
   function viaWord(v) { return VIAS.indexOf(v) !== -1 ? T('via_' + v) : ''; }
@@ -147,6 +154,23 @@
     var p = day.split('-'), h = hijriDay(day);
     var g = p[2] + '/' + p[1] + '/' + p[0];
     return h ? T('date_line', { g: g, h: h }) : g;
+  }
+  // an e-mail time (ISO) → 'DD/MM/YYYY HH:MM' in Asia/Riyadh, digits 0-9; '' when unknown
+  function mailWhen(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d)) return '';
+    try {
+      var p = {};
+      new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        .formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+      if (p.year && p.month && p.day && p.hour && p.minute) return p.day + '/' + p.month + '/' + p.year + ' ' + p.hour + ':' + p.minute;
+    } catch (e) { /* fall through */ }
+    return d.toISOString().slice(0, 16).replace('T', ' ');
+  }
+  // the mail facts of an e-mail row (meta.mail of the transactions mailbox), null otherwise
+  function mailOf(it) {
+    var m = it && it.meta && it.meta.mail;
+    return it && it.source === 'email' && m && typeof m === 'object' ? m : null;
   }
   // the words of the writers' results (unknown pairs are left out)
   function resultWords(results) {
@@ -264,13 +288,14 @@
     var dateP = el('p', { class: 'inbx-date text-sm text-muted', text: dateLine(riyadhDay()) });
     head.querySelector('.ops-head-main').appendChild(dateP);
     var notes = el('div', { class: 'inbx-notes', 'aria-live': 'polite' });
+    var mailHost = Ops.inboxMailbox ? el('div', { class: 'inbx-mail-host' }) : null;
     var intake = triage ? intakeBox(api, function (entries, via) { ingest(entries, via); }, branches, branchState) : null;
     var upBox = el('section', { class: 'inbx-up', 'aria-live': 'polite' });
     var tiles = el('div', { class: 'adm-tiles ops-kpis inbx-kpis' });
     var bar = el('div', { class: 'inbx-filters' });
     var selBar = el('div', { class: 'inbx-selbar' });
     var body = el('div', { class: 'inbx-list-body' });
-    [head, notes, intake, upBox, tiles, bar, selBar, body].forEach(function (n) { if (n) root.appendChild(n); });
+    [head, notes, mailHost, intake, upBox, tiles, bar, selBar, body].forEach(function (n) { if (n) root.appendChild(n); });
     if (!triage) notes.appendChild(u.alertBox('info', T('no_intake_role')));
     branchState.onChange = function () {
       if (!branchState.id || !PENDING.length) return;
@@ -467,8 +492,13 @@
         b.addEventListener('click', function () { ST.filter = f; drawBar(); load(); });
         return b;
       }));
+      // «من الإيميل»: the e-mail rows only (the same source filter as the select)
+      var mailChip = el('button', { type: 'button', class: 'chip inbx-chip inbx-chip-mail' + (ST.source === 'email' ? ' is-active' : ''), 'aria-pressed': String(ST.source === 'email'),
+        'data-filter': 'email', text: T('mail_chip') });
+      mailChip.addEventListener('click', function () { ST.source = ST.source === 'email' ? '' : 'email'; drawBar(); load(); });
+      chips.appendChild(mailChip);
       var src = u.select('source', T('f_source'), [['', T('all_sources')]].concat(SOURCES.map(function (s) { return [s, T('src_' + (s === 'manual' ? 'manual_plain' : s))]; })),
-        ST.source, function (v) { ST.source = v; load(); });
+        ST.source, function (v) { ST.source = v; drawBar(); load(); });
       var mine = el('input', { type: 'checkbox', name: 'mine', class: 'inbx-mine' });
       mine.checked = !!ST.mine;
       mine.addEventListener('change', function () { ST.mine = !!mine.checked; load(); });
@@ -523,6 +553,19 @@
       add(T('lbl_declaration'), n.declarations);
       if (it.importer_no) add(T('lbl_importer'), [it.importer_no]);
       return parts.length ? el('div', { class: 'inbx-nums' }, parts) : el('div', { class: 'inbx-nums text-xs text-muted', text: it.display === 'reading' ? '' : T('no_numbers') });
+    }
+    // the sender, subject and time of an e-mail row (all DATA: textContent only); the unverified-sender note
+    function mailNode(it) {
+      var m = mailOf(it);
+      if (!m) return null;
+      var kids = [];
+      if (m.from) kids.push(el('span', { class: 'inbx-mail-l text-xs text-muted', text: T('mail_from') + ' ' }), el('bdi', { class: 'inbx-mail-from', dir: 'ltr', text: String(m.from) }));
+      if (m.subject) kids.push(el('span', { class: 'inbx-mail-l text-xs text-muted', text: ' · ' + T('mail_subject') + ' ' }), el('bdi', { class: 'inbx-mail-subject', dir: 'auto', text: String(m.subject) }));
+      var w = mailWhen(m.received_at);
+      if (w) kids.push(el('span', { class: 'inbx-mail-l text-xs text-muted', text: ' · ' + T('mail_received') + ' ' }), mono(w));
+      var box = el('div', { class: 'inbx-mail-info text-xs' }, kids);
+      if (m.dmarc !== 'pass') box.appendChild(el('div', { class: 'inbx-mail-unverified text-xs', text: T('mail_unverified') }));
+      return box;
     }
     function kindNode(it) {
       var word = kindWord(it.kind) + (it.kind === 'customs_declaration' && it.declaration_stage && has('stage_' + it.declaration_stage) ? ' — ' + T('stage_' + it.declaration_stage) : '');
@@ -613,9 +656,10 @@
         nameKids.push(cb);
       }
       nameKids.push(el('bdi', { class: 'inbx-name', dir: 'auto', text: it.name || '' }));
+      if (it.source === 'email' && it.via === 'mailbox') nameKids.push(el('span', { class: 'badge badge-teal inbx-mail-badge', text: T('mail_badge') }));
       var srcLine = [sourceWord(it), viaWord(it.via), it.created_at ? u.fmtTime(it.created_at) : null].filter(Boolean).join(' · ');
       var main = el('div', { class: 'inbx-row-main' }, [
-        el('div', { class: 'inbx-file' }, [el('div', { class: 'inbx-name-row' }, nameKids), el('span', { class: 'inbx-src text-xs text-muted', text: srcLine })]),
+        el('div', { class: 'inbx-file' }, [el('div', { class: 'inbx-name-row' }, nameKids), el('span', { class: 'inbx-src text-xs text-muted', text: srcLine }), mailNode(it)]),
         kindNode(it), numbersNode(it), txNode(it, chosen),
         el('div', { class: 'inbx-status' }, [u.pill(tone(d), statusWord(it))])
       ]);
@@ -775,6 +819,7 @@
     }
 
     drawUp(); drawTiles(); drawBar();
+    if (mailHost) Ops.inboxMailbox.mount(mailHost, api, { onChange: function () { if (sc.alive()) load(); } });
     var first = load();
     if (triage) startReading();
     if (HANDOFF && triage) { var h = HANDOFF; HANDOFF = null; ingest(h.entries, h.via); }
@@ -788,7 +833,7 @@
     render: function (root, api, param) { return render(root, api, param); },
     _pure: { statusWord: statusWord, tone: tone, kindWord: kindWord, matchWord: matchWord, followWord: followWord, followHref: followHref,
       sourceWord: sourceWord, viaWord: viaWord, fmtCtr: fmtCtr, targetOf: targetOf, filterOf: filterOf, riyadhDay: riyadhDay,
-      hijriDay: hijriDay, dateLine: dateLine, resultWords: resultWords, upSummary: upSummary, triageBranches: triageBranches,
+      hijriDay: hijriDay, dateLine: dateLine, mailWhen: mailWhen, mailOf: mailOf, resultWords: resultWords, upSummary: upSummary, triageBranches: triageBranches,
       _state: function () { return { ST: ST, CHOSEN: CHOSEN, SEL: SEL, UP: UP, PENDING: PENDING }; },
       _reset: function () { ST.filter = 'today'; ST.source = ''; ST.mine = false; CHOSEN = {}; SEL = {}; UP.rows = []; UP.batch = 0; UP.last = 0; HANDOFF = null; PENDING = []; SHARE_BUSY = false; } }
   };

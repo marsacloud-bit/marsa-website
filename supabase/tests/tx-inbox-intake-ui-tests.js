@@ -90,10 +90,10 @@ check('plat-chrome.js: inbox_today in the msg group after inbox; its badge paint
   (/\{ id: 'msg', items: \['inbox', 'inbox_today', 'messages'/.test(SRC.chrome) && /\['alerts', 'inbox', 'inbox_today', 'requests'\]/.test(SRC.chrome)) || 'chrome');
 check('msg/inbox.js: the list head mounts the phase 8 bar (MarsaOps.inboxIntake.mount) — a small edit only', () =>
   (/Ops\.inboxIntake\.mount\(intakeHost, api, root\)/.test(SRC.inbox) && (SRC.inbox.match(/inboxIntake/g) || []).length === 3) || 'inbox');
-check('sw.js: VERSION 2026-12-10.1 (later than phase 7 2026-12-09.1), comment starts with "owner: ", the phase 8 note first, phase 7 + 6 kept; the inbox files precached; the header names the share-target exception', () => {
+check('sw.js: VERSION 2026-12-10.1 or newer (later than phase 7 2026-12-09.1), comment starts with "owner: ", the phase 8 note kept (a later phase may come first), phase 7 + 6 kept; the inbox files precached; the header names the share-target exception', () => {
   const m = SW.match(/var VERSION = '([^']+)';\s+\/\/ (.{7})/) || [];
-  return (m[1] === '2026-12-10.1' && m[1] > '2026-12-09.1' && m[2] === 'owner: '
-    && /var VERSION = '[^']+';\s+\/\/ owner: new transaction flow, phase 8 — the manual intake into the inbox and «الوارد اليوم»/.test(SW)
+  return ((m[1] || '').localeCompare('2026-12-10.1', undefined, { numeric: true }) >= 0 && m[1] > '2026-12-09.1' && m[2] === 'owner: '
+    && /var VERSION = '[^']+';\s+\/\/ [^\n]*owner: new transaction flow, phase 8 — the manual intake into the inbox and «الوارد اليوم»/.test(SW)
     && /owner: new transaction flow, phase 7 — «إدخال المعاملات المنتهية»/.test(SW) && /owner: new transaction flow, phase 6 — the transport statement/.test(SW)
     && ["'assets/css/pages/inbox-today.css'", "'assets/js/inbox/share-stash.js'", "'assets/js/inbox/intake.js'", "'assets/js/inbox/inbox-queue.js'", "'assets/js/inbox/today.js'", "'assets/i18n/inbx.js'"].every(x => SW.indexOf(x) !== -1)
     && /non-GET \(one exception: the share-target POST below\)/.test(SW) && /importScripts\('assets\/js\/inbox\/share-stash\.js'\)/.test(SW)) || J(m.slice(1));

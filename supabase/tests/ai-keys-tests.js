@@ -118,7 +118,7 @@ async function secFile() {
     const body = nx < 0 ? all.slice(i + h.length) : all.slice(i + h.length, nx);
     return (i > 0 && (body === s || body + '\n' === s) && all.indexOf(h, i + 1) < 0 && all.slice(0, 30000).includes(MIG) && J(order) === J(migFiles())) || 'bundle';
   });
-  const LATER_PHASES = ['20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql', '20261216010100_collection_stage.sql', '20261216011100_tx_stage_actions.sql', '20261217000100_acct_opening_search.sql', '20261218000100_tx_fee_invoices.sql', '20261219000100_tx_transport.sql', '20261220000100_tx_archive_entry.sql', '20261221000100_tx_inbox_intake.sql'];
+  const LATER_PHASES = ['20261210000100_org_served_ports.sql', '20261211000100_reconvert.sql', '20261213000100_site_profile.sql', '20261214000100_org_ai_keys.sql', '20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql', '20261216010100_collection_stage.sql', '20261216011100_tx_stage_actions.sql', '20261217000100_acct_opening_search.sql', '20261218000100_tx_fee_invoices.sql', '20261219000100_tx_transport.sql', '20261220000100_tx_archive_entry.sql', '20261221000100_tx_inbox_intake.sql', '20261222000100_tx_email_intake.sql'];
   await check('this file is the latest migration (later phases excepted)', () => J(migFiles().filter(f => f > MIG)) === J(LATER_PHASES) || 'later ' + J(migFiles().filter(f => f > MIG)));
   await check('the key is never written to a log, a notice or the audit trail by the SQL (only last 4 characters)', () =>
     (!/RAISE\s+(NOTICE|LOG|INFO|WARNING)/i.test(s) && /'last4', v_last4/.test(s) && !/'key', v_key|jsonb_build_object\([^)]*p_key/.test(s) && /v_key := NULL;/.test(s)) || 'logging');
@@ -191,7 +191,7 @@ async function secSql() {
     const r = await setKey('owner', 'openai', KEY2);
     const row = await one(`SELECT secret_id, key_last4, tested_at FROM app.ai_provider_keys WHERE provider = 'openai'`);
     const v = await one(`SELECT decrypted_secret s FROM vault.decrypted_secrets WHERE id = $1`, [row.secret_id]);
-    const n = await one(`SELECT count(*)::int n FROM vault.secrets`);
+    const n = await one(`SELECT count(*)::int n FROM vault.secrets WHERE name <> 'tx_mail_cron_token' /* 20261222000100 */`);
     return (row.secret_id === sid && v.s === KEY2 && r.last4 === '9876' && r.tested_at === null && n.n === 1) || J({ row, r, n });
   });
   await check('bad keys refused (too short, spaces inside, too long, not printable); unknown provider refused', async () => {
@@ -260,7 +260,7 @@ async function secSql() {
   });
   await check('delete: the Vault secret is removed, the row stays without a secret (source none: no secret fallback), an audit row without the key; a second delete is harmless', async () => {
     const r = await as('owner', `SELECT public.platform_ai_clear_key('openai') r`).then(x => x[0].r);
-    const n = await one(`SELECT (SELECT count(*)::int FROM vault.secrets) v, (SELECT count(*)::int FROM app.ai_provider_keys WHERE secret_id IS NULL AND key_last4 IS NULL) k`);
+    const n = await one(`SELECT (SELECT count(*)::int FROM vault.secrets WHERE name <> 'tx_mail_cron_token') v, (SELECT count(*)::int FROM app.ai_provider_keys WHERE secret_id IS NULL AND key_last4 IS NULL) k`);
     const a = await one(`SELECT action, old_data o FROM public.audit_log WHERE table_name = 'ai_provider_keys' ORDER BY id DESC LIMIT 1`);
     const nA = await one(`SELECT count(*)::int n FROM public.audit_log WHERE table_name = 'ai_provider_keys'`);
     const again = await as('owner', `SELECT public.platform_ai_clear_key('openai') r`).then(x => x[0].r);

@@ -727,7 +727,10 @@ const NOT_EXERCISED = ['accept_invitation', 'ack_alert', 'import_commit', 'porta
   // tx inbox intake (20261221000100): they take an inbox item id (the builder sends a transaction id → MRS_NOT_FOUND inbox_item);
   // isolation (other branch / org / roles / client / anon) is asserted by tx-inbox-intake-sql-tests.js and rls-tests.js
   'inbox_confirm[min]', 'inbox_file_result', 'inbox_file_result[min]', 'inbox_get', 'inbox_hide', 'inbox_mark_stored', 'inbox_retry',
-  'inbox_set_kind'];
+  'inbox_set_kind',
+  // tx email intake (20261222000100): they take a message / sender rule id (the builder sends a transaction id → MRS_NOT_FOUND);
+  // isolation (other org / roles / client / anon) is asserted by tx-email-intake-sql-tests.js and rls-tests.js
+  'tx_mail_ignore', 'tx_mail_release[min]', 'tx_mail_sender_hide'];
 async function positiveControl() {
   section('8. positive control: the §1 argument builder with B\'s own staff');
   const fns = (await listRpcs()).filter(f => !PUBLIC_BY_DESIGN[f.proname] && !/^platform_/.test(f.proname));

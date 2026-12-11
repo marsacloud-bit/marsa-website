@@ -671,6 +671,9 @@ const TENANT_TABLES = [
   // manual inbox intake (20261221000100): the files dropped into «الوارد اليوم» (staff of the item's branch read; no write grant
   // at all: written only through the inbox_* RPCs)
   ['inbox_items', `SELECT id::text id FROM public.inbox_items WHERE org_id = $1 LIMIT 1`, 'id::text', 'name = name'],
+  // transactions mailbox (20261222000100): the org's one receive-only mailbox (staff of the org read; no write grant at all:
+  // written only through the tx_mail_* RPCs)
+  ['tx_mail_box', `SELECT id::text id FROM public.tx_mail_box WHERE org_id = $1 LIMIT 1`, 'id::text', 'daily_cap = daily_cap'],
   // storage gate (20261206000100): the ports where an unpaid storage invoice blocks the appointment; the manager overrides
   ['storage_gate_ports', `SELECT id::text id FROM public.storage_gate_ports WHERE org_id = $1 LIMIT 1`, 'id::text', 'is_active = is_active'],
   ['tx_storage_overrides', `SELECT id::text id FROM public.tx_storage_overrides WHERE org_id = $1 LIMIT 1`, 'id::text', 'reason = reason'],
@@ -702,7 +705,10 @@ const NO_API_TABLES = ['idempotency_keys', 'platform_admins', 'schema_versions',
   // G7: subscription plans / per-org subscriptions / events / usage cache — read through platform RPCs only
   'plans', 'org_subscriptions', 'subscription_events', 'org_usage_counters',
   // platform subscription requests from the home page (20261216009500): platform admins read them through platform_* RPCs only
-  'platform_signup_requests'];
+  'platform_signup_requests',
+  // transactions mailbox (20261222000100): the forbidden addresses, the sender rules, the messages (metadata) and their parts
+  // are read only through tx_mail_box_get / tx_mail_list (RLS on, no policy, nothing granted)
+  'tx_mail_forbidden', 'tx_mail_senders', 'tx_mail_messages', 'tx_mail_parts'];
 // platform reference tables without org: read-only for authenticated, nothing for anon (legacy core 20261117000100)
 const PLATFORM_TABLES = ['customs_ports'];
 const ALL_PUBLIC_TABLES = TENANT_TABLES.map(t => t[0]).concat(['status_labels'], NO_API_TABLES, PLATFORM_TABLES);
@@ -829,6 +835,24 @@ async function main() {
     if (n !== 2) throw new Error('inbox items for ' + n + ' of the 2 orgs');
     pass('inbox intake fixtures: one item per org');
   } catch (e) { fail('inbox intake fixtures', errText(e)); return finish(); }
+  // transactions mailbox (20261222000100): one box (off), one sender rule, one held message with one part per org (as the
+  // table owner; synthetic example.com addresses)
+  try {
+    await db.exec(`WITH o AS (SELECT DISTINCT ON (b.org_id) b.org_id, b.id branch_id,
+                                     (SELECT m.user_id FROM public.memberships m WHERE m.org_id = b.org_id ORDER BY m.created_at LIMIT 1) u
+                                FROM public.branches b WHERE b.org_id = ANY (ARRAY['${A}','${B}']::uuid[]) ORDER BY b.org_id, b.created_at, b.id),
+                   bx AS (INSERT INTO public.tx_mail_box (org_id, address_norm, branch_id, created_by)
+                          SELECT org_id, 'tx-' || left(org_id::text, 8) || '@rls.example.com', branch_id, u FROM o RETURNING *),
+                   sd AS (INSERT INTO public.tx_mail_senders (org_id, kind, value_norm, rule, created_by)
+                          SELECT org_id, 'domain', 'sender-' || left(org_id::text, 8) || '.example.com', 'allow', created_by FROM bx RETURNING id),
+                   mm AS (INSERT INTO public.tx_mail_messages (org_id, box_id, message_key, from_norm, subject, state, part_count)
+                          SELECT org_id, id, 'uid:1:1', 'agent@unknown.example.com', 'RLS-SUBJECT', 'held', 1 FROM bx RETURNING *)
+                   INSERT INTO public.tx_mail_parts (org_id, message_id, part_no, name, mime, claimed_size)
+                   SELECT org_id, id, '2', 'rls-mail.pdf', 'application/pdf', 100 FROM mm`);
+    const n = (await q(`SELECT count(DISTINCT org_id)::int n FROM public.tx_mail_parts WHERE org_id = ANY($1)`, [[A, B]]))[0].n;
+    if (n !== 2) throw new Error('mailbox rows for ' + n + ' of the 2 orgs');
+    pass('transactions mailbox fixtures: one box + rule + held message + part per org');
+  } catch (e) { fail('transactions mailbox fixtures', errText(e)); return finish(); }
 
   /* ---------------------------------------------------------------- catalog */
   section('catalog: RLS, grants, function privileges');
@@ -991,6 +1015,9 @@ async function main() {
       // tx inbox intake (20261221000100): manual intake into «الوارد اليوم», the reading queue, the one-click confirmation
       'inbox_register_files', 'inbox_mark_stored', 'inbox_claim', 'inbox_file_result', 'inbox_list', 'inbox_get', 'inbox_counts',
       'inbox_set_kind', 'inbox_confirm', 'inbox_new_transaction', 'inbox_hide', 'inbox_retry',
+      // transactions mailbox (20261222000100): the staff RPCs only (the 7 worker RPCs are service_role only)
+      'tx_mail_box_get', 'tx_mail_box_save', 'tx_mail_set_enabled', 'tx_mail_sender_save', 'tx_mail_sender_hide', 'tx_mail_list',
+      'tx_mail_release', 'tx_mail_ignore',
       // legacy daftra review: the audited supplier unlink (bill_admin, reason)
       'unlink_daftra_supplier',
       // legacy reports (20261124000100): KPI counts, attention, movements / payments / Fasah scope readers, aging rules (owner write),
@@ -1003,7 +1030,7 @@ async function main() {
       'legacy_import_commit', 'legacy_import_void', 'legacy_import_get_run', 'legacy_import_list_runs', 'legacy_import_list_rows',
       'legacy_import_skip_rows', 'legacy_import_queue_daftra', 'legacy_import_daftra_candidates'];
     const got = r.map(x => x.proname);
-    if (exp.length !== 386) return 'expected list has ' + exp.length + ' names';   // + 12 inbox_* (20261221000100)   // + 23 archive_* + platform_ai_boost (20261220000100)   // + transport_sheet, transport_sheet_pick, transport_sheet_find_tx (20261219000100)   // + save_tx_fee_invoice, hide_tx_fee_invoice, tx_fee_invoices, get_tx_fee_invoice, list_tx_fee_invoices, record_fee_invoice_payment (20261218000100)   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
+    if (exp.length !== 394) return 'expected list has ' + exp.length + ' names';   // + 8 tx_mail_* staff RPCs (20261222000100)   // + 12 inbox_* (20261221000100)   // + 23 archive_* + platform_ai_boost (20261220000100)   // + transport_sheet, transport_sheet_pick, transport_sheet_find_tx (20261219000100)   // + save_tx_fee_invoice, hide_tx_fee_invoice, tx_fee_invoices, get_tx_fee_invoice, list_tx_fee_invoices, record_fee_invoice_payment (20261218000100)   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
     const extra = got.filter(x => !exp.includes(x));
     const missing = exp.filter(x => !got.includes(x));
     return (extra.length === 0 && missing.length === 0) || 'unexpected: ' + extra.join(', ') + ' missing: ' + missing.join(', ');
@@ -2139,6 +2166,20 @@ async function main() {
     try { await as('staffB', `SELECT public.inbox_get($1)`, [item]); } catch (e) { r = e.message; }
     try { await as('staffB', `SELECT public.inbox_list($1, '{}'::jsonb)`, [A]); } catch (e) { l = e.message; }
     return (ad === 1 && sb === 0 && ca === 0 && w === 'perm' && /MRS_NOT_FOUND/.test(r) && /MRS_FORBIDDEN/.test(l)) || JSON.stringify({ ad, sb, ca, w, r, l });
+  });
+  await check('transactions mailbox (20261222000100): adminA reads the org-A box; staffB and clientA read nothing of org A; no direct write; senders / messages / parts not readable; the staff RPCs refuse org B; the worker RPCs refuse every signed-in user', async () => {
+    const n = who => as(who, `SELECT count(*) n FROM public.tx_mail_box WHERE org_id = $1`, [A]).then(r => Number(r[0].n));
+    const [ad, sb, ca] = [await n('adminA'), await n('staffB'), await n('clientA')];
+    const w = await denied('adminA', `UPDATE public.tx_mail_box SET enabled = true WHERE org_id = '${A}'`);
+    const msg = await denied('adminA', `SELECT 1 FROM public.tx_mail_messages WHERE org_id = '${A}'`);
+    const mid = (await q(`SELECT id FROM public.tx_mail_messages WHERE org_id = $1 LIMIT 1`, [A]))[0].id;
+    let g = 'ok', l = 'ok', r = 'ok', wk = 'ok';
+    try { await as('staffB', `SELECT public.tx_mail_box_get($1)`, [A]); } catch (e) { g = e.message; }
+    try { await as('staffB', `SELECT public.tx_mail_list($1, '{}'::jsonb)`, [A]); } catch (e) { l = e.message; }
+    try { await as('staffB', `SELECT public.tx_mail_release($1, $2)`, [A, { message_id: mid }]); } catch (e) { r = e.message; }
+    try { await as('adminA', `SELECT public.tx_mail_run_open('x@rls.example.com', 'x')`); } catch (e) { wk = e.message; }
+    return (ad === 1 && sb === 0 && ca === 0 && w === true && msg === true && /MRS_FORBIDDEN/.test(g) && /MRS_FORBIDDEN/.test(l)
+      && /MRS_FORBIDDEN/.test(r) && /permission denied/.test(wk)) || JSON.stringify({ ad, sb, ca, w, msg, g, l, r, wk });
   });
   await check('tx_fee_invoices: staffA reads its org-A rows; staffB reads its own and nothing of org A; clientA reads none; no direct write', async () => {
     const a = (await as('staffA', `SELECT count(*)::int n FROM public.tx_fee_invoices WHERE org_id = $1`, [A]))[0].n;
