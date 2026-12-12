@@ -218,6 +218,8 @@
   // code label: admin's label (status_labels + page dictionaries) first, then the G5 billing dictionaries
   // (bill.<domain>_<code>, billtx.lbl_<domain>_<code>; the connection status prefix is 'daftra_conn_status'), else the code
   var LABEL_ALIAS = { daftra_connection_status: 'daftra_conn_status' };
+  // production (Marsa.isProduction): no mock / simulation wording is ever shown
+  function isProd() { try { return !!(window.Marsa && typeof window.Marsa.isProduction === 'function' && window.Marsa.isProduction()); } catch (e) { return false; } }
   function lbl(api, domain, code) {
     if (code == null || code === '') return t(api, 'none');
     var s = null;
@@ -408,7 +410,7 @@
     // header note + mock banner
     var last = off.last_synced_at ? api.fmtDate(off.last_synced_at, true) : t(api, 'never_synced');
     box.appendChild(api.el('div', { class: 'alert alert-info dash-note', role: 'note', 'data-dash-note': 'official' }, [api.el('div', { text: t(api, 'fin_note', { d: last }) })]));
-    if (conn.mode === 'mock') box.appendChild(api.el('div', { class: 'alert alert-warning dash-mock', role: 'note' }, [api.el('div', { text: t(api, 'mock_banner') })]));
+    if (conn.mode === 'mock' && !isProd()) box.appendChild(api.el('div', { class: 'alert alert-warning dash-mock', role: 'note' }, [api.el('div', { text: t(api, 'mock_banner') })]));
 
     var byCur = obj(pay.by_currency), overdueCount = 0;
     currencies(byCur).forEach(function (c) { overdueCount += num(obj(byCur[c]).overdue_count) || 0; });
@@ -451,7 +453,7 @@
       var x = obj(byCur[c]);
       return tr(api, [ltr(api, c), money(api, x.open_amount, c), money(api, x.overdue_amount, c), count(api, x.open_count), count(api, x.overdue_count)]);
     });
-    var connLine = conn.status ? t(api, 'conn_line', { s: lbl(api, 'daftra_connection_status', conn.status), m: lbl(api, 'daftra_mode', conn.mode), e: conn.sync_enabled ? t(api, 'sync_on') : t(api, 'sync_off') }) : null;
+    var connLine = conn.status ? t(api, 'conn_line', { s: lbl(api, 'daftra_connection_status', conn.status), m: conn.mode && !(conn.mode === 'mock' && isProd()) ? lbl(api, 'daftra_mode', conn.mode) : t(api, 'none'), e: conn.sync_enabled ? t(api, 'sync_on') : t(api, 'sync_off') }) : null;
     box.appendChild(api.el('div', { class: 'adm-cols' }, [
       card(api, t(api, 'sec_payables'), table(api, [t(api, 'col_currency'), t(api, 'col_open_amount'), t(api, 'col_overdue_amount'), t(api, 'col_open_count'), t(api, 'col_overdue_count')],
         payRows, t(api, 'payables_empty')), [linkBtn(api, t(api, 'see_all'), '#payables')]),

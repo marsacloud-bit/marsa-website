@@ -50,7 +50,7 @@ For accountants and accounts managers (and branch managers in their branch, and 
 
 Accounts manager and organization admin, from "Accounting link" (the program connected today: Daftra) with tabs "Connection", "Clients" and "Items":
 
-1. "Connection": mode (mock), subdomain, sync on / off, tax settings. Then "Probe capabilities".
+1. "Connection": mode, subdomain, sync on / off, tax settings. Then "Probe capabilities".
 2. "Clients": link a Blue Sea client to a Daftra client (optional; the push searches by reference, then creates). Differences are shown for review and never overwritten automatically on either side.
 3. "Items": one item key per Daftra product.
 
@@ -65,7 +65,9 @@ Accounts manager and organization admin, from "Accounting link" (the program con
 ## What the system does not do
 
 - It never issues an official invoice: it prepares a draft only; issuing happens in Daftra.
+<!-- env:staging -->
 - It does not connect to a real Daftra account while the connection is in mock mode: the mode is a **mock** and sync jobs stay "queued" unless the worker runs.
+<!-- /env -->
 - It never infers payment from an invoice status; payment comes from payment records or from Daftra.
 - It never converts currencies or adds amounts in different currencies.
 - It does not bill the subscription itself (plan billing is deferred).

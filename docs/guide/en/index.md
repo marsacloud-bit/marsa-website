@@ -78,11 +78,16 @@ The side menu of the "Staff console" is split into groups that fold open and clo
 |---|---|
 | "The result could not be confirmed because the connection dropped…" | Retry safely; no duplicate will be created |
 | "Your organization reached its plan limit (…). Nothing was saved." | The plan does not allow another record of this kind; the organization admin contacts the platform team |
-| "The organization's subscription is not active (…)." | The trial period has ended: you can view and update data but cannot create new records. If the organization is suspended or cancelled, access is blocked entirely for staff and clients (data kept) until the platform team reactivates it — in that case staff see the general "no permission" page, not this message |
+| "The organization's subscription is not active (…)." | The subscription term has ended: you can view and update data but cannot create new records. If the organization is suspended or cancelled, access is blocked entirely for staff and clients (data kept) until the platform team reactivates it — in that case staff see the general "no permission" page, not this message |
 
 ## What the system does not do
 
-- It never sends an e-mail or WhatsApp message by itself. Every reply needs an approval and then a separate manual send, and while the channel is in **mock** mode nothing actually leaves.
+- It never sends an e-mail or WhatsApp message by itself. Every reply needs an approval and then a separate manual send.
+<!-- env:staging -->
+- While the channel is in **mock** mode nothing actually leaves.
+<!-- /env -->
+<!-- env:staging -->
 - It does not connect to a real Daftra account while the connection is in mock mode: the connection is a **mock** and sync jobs stay "queued" unless the worker runs.
+<!-- /env -->
 - It never treats automatic analysis (category, extracted references, summary, draft) as fact before a staff member confirms it.
 - It never deletes records: a correction is a new record or a cancellation with a reason, and everything stays in the history.

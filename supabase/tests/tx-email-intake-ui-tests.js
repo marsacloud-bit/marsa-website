@@ -71,10 +71,10 @@ check('admin.html: inbox/mailbox.js once, after inbox/today.js and before admin.
   return (ADMIN_HTML.split('assets/js/inbox/mailbox.js').length === 2 && i('assets/js/inbox/today.js') > 0
     && i('assets/js/inbox/mailbox.js') > i('assets/js/inbox/today.js') && i('assets/js/inbox/mailbox.js') < i('assets/js/admin.js')) || 'order';
 });
-check('sw.js: VERSION changed (2026-12-10.2 or newer, above phase 8 2026-12-10.1), the «إيميل المعاملات» note first, phase 8 kept; inbox/mailbox.js precached', () => {
+check('sw.js: VERSION changed (2026-12-10.2 or newer, above phase 8 2026-12-10.1), the «إيميل المعاملات» note kept (later notes go first), phase 8 kept; inbox/mailbox.js precached', () => {
   const m = SW.match(/var VERSION = '([^']+)';\s+\/\/ (.*)$/m) || [];
   return ((m[1] || '').localeCompare('2026-12-10.2', undefined, { numeric: true }) >= 0 && m[1] !== '2026-12-10.1'
-    && /^owner: new transaction flow, phase 9 — «إيميل المعاملات»/.test(m[2] || '') && /owner: new transaction flow, phase 8 — the manual intake/.test(SW)
+    && /owner: new transaction flow, phase 9 — «إيميل المعاملات»/.test(m[2] || '') && /owner: new transaction flow, phase 8 — the manual intake/.test(SW)
     && /'assets\/js\/inbox\/today\.js', 'assets\/js\/inbox\/mailbox\.js'/.test(SW)) || J(m[1]);
 });
 check('i18n inbx: ar and en have the same keys; no Hindi digits; the platform name is never written', () => {

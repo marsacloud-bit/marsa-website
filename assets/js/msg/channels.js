@@ -41,7 +41,7 @@
         U.doneLoading(chanBox);
         if (r.error) { chanBox.appendChild(U.errorState(api, r.error, loadChannels)); return; }
         var d = K.dataOf(r), items = K.itemsOf(r);
-        if (d.mock !== false || items.some(function (c) { return !c.mode || c.mode === 'mock'; })) chanBox.appendChild(K.mockBanner());
+        if (!K.isProd() && (d.mock !== false || items.some(function (c) { return !c.mode || c.mode === 'mock'; }))) chanBox.appendChild(K.mockBanner());
         var acts = admin ? [U.btn([U.icon('plus'), el('span', { text: t('add_channel') })], 'btn-primary msg-add-channel', function () { channelDialog(null); })] : [];
         var content;
         if (!items.length) content = U.emptyState('inbox', t('channels_empty_title'), t('channels_empty_text'), null, true);
@@ -89,6 +89,9 @@
     function channelDialog(c) {
       c = c || {};
       var brOpts = [['', t('org_wide')]].concat(K.branchOptions(api, false));
+      // production: 'mock' is not offered for a new channel and never the default; an existing mock channel keeps its value
+      var prod = K.isProd(), curMode = c.mode || (prod ? 'live_pending' : 'mock');
+      var modeOpts = K.options('msg_channel_mode').filter(function (o) { return !prod || o[0] !== 'mock' || curMode === 'mock'; });
       U.formModal({
         title: c.id ? t('edit_channel') : t('add_channel'), size: 'lg', intro: t('channel_intro'), warn: t('no_secret_text'),
         fields: [
@@ -96,7 +99,7 @@
           { name: 'name', label: t('col_name'), required: true, max: 120, value: c.name || '' },
           { name: 'address', label: t('col_address'), required: true, max: 254, ltr: true, value: c.address || '', hint: t('address_hint') },
           { name: 'default_branch_id', label: t('default_branch'), type: 'select', options: brOpts, value: c.default_branch_id || '', hint: t('default_branch_hint') },
-          { name: 'mode', label: t('col_mode'), type: 'select', options: K.options('msg_channel_mode'), value: c.mode || 'mock', hint: t('mode_hint') },
+          { name: 'mode', label: t('col_mode'), type: 'select', options: modeOpts, value: curMode, hint: t('mode_hint') },
           { name: 'ingest_enabled', label: t('flag_ingest_long'), type: 'checkbox', value: !!c.ingest_enabled },
           { name: 'send_enabled', label: t('flag_send_long'), type: 'checkbox', value: !!c.send_enabled },
           { name: 'provider_terms_ack', label: t('terms_ack'), type: 'checkbox', value: !!c.provider_terms_ack_at, full: true, hint: t('terms_ack_hint') }

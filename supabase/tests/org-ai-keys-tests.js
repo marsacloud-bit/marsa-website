@@ -126,7 +126,7 @@ async function secFile() {
     const body = nx < 0 ? all.slice(i + h.length) : all.slice(i + h.length, nx);
     return (i > 0 && (body === s || body + '\n' === s) && all.indexOf(h, i + 1) < 0 && all.slice(0, 30000).includes(MIG) && J(order) === J(migFiles())) || 'bundle';
   });
-  const LATER_PHASES = ['20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql', '20261216010100_collection_stage.sql', '20261216011100_tx_stage_actions.sql', '20261217000100_acct_opening_search.sql', '20261218000100_tx_fee_invoices.sql', '20261219000100_tx_transport.sql', '20261220000100_tx_archive_entry.sql', '20261221000100_tx_inbox_intake.sql', '20261222000100_tx_email_intake.sql'];
+  const LATER_PHASES = ['20261215000100_team_tiers.sql', '20261216005100_platform_name_labels.sql', '20261216007100_tx_stage_steps_rpc.sql', '20261216008300_house_bl_fasah_no.sql', '20261216009500_platform_signup.sql', '20261216009700_review26_followups.sql', '20261216010100_collection_stage.sql', '20261216011100_tx_stage_actions.sql', '20261217000100_acct_opening_search.sql', '20261218000100_tx_fee_invoices.sql', '20261219000100_tx_transport.sql', '20261220000100_tx_archive_entry.sql', '20261221000100_tx_inbox_intake.sql', '20261222000100_tx_email_intake.sql', '20261223000100_remove_test_wording.sql'];
   await check('only the known later migrations follow this file', () => {
     const later = migFiles().filter(f => f > MIG);
     return later.every(f => LATER_PHASES.includes(f)) || 'unexpected later files: ' + later.join(', ');

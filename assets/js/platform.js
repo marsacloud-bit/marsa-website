@@ -477,6 +477,12 @@
   function statusBadge(st) { return h('span', { class: 'badge ' + (STATUS_BADGE[st] || 'badge-muted'), text: statusLabel(st) }); }
   function planName(p) { return (lang() === 'en' && p.name_en) ? p.name_en : (p.name_ar || p.name_en || p.code || ''); }
   function subPlanName(s) { return (lang() === 'en' && s.plan_name_en) ? s.plan_name_en : (s.plan_name_ar || s.plan_name_en || s.plan_code || '—'); }
+  // a plan code → its display name (the event history stores codes; the default code 'pilot' is never shown raw)
+  function planNameByCode(code) {
+    if (!code) return '—';
+    for (var i = 0; i < plans.length; i++) if (plans[i] && plans[i].code === code) return planName(plans[i]);
+    return code;
+  }
   function subOrgName(s) { return (lang() === 'en' && s.name_en) ? s.name_en : (s.name_ar || s.name_en || s.slug || ''); }
   function overOf(s) {
     var a = (s && Array.isArray(s.over_limit)) ? s.over_limit : (s && s.usage && Array.isArray(s.usage.over_limit) ? s.usage.over_limit : []);
@@ -829,7 +835,7 @@
       var cells = [
         h('td', null, [h('strong', { text: subOrgName(s) }), h('span', { class: 'pf-sub pf-mono', dir: 'ltr', text: s.slug || '' }),
           s.status_reason ? h('span', { class: 'pf-sub', text: tr('reasonPrefix', { reason: s.status_reason }) }) : null]),
-        h('td', null, [h('span', { text: subPlanName(s) }), h('span', { class: 'pf-sub pf-mono', dir: 'ltr', text: s.plan_code || '' }),
+        h('td', null, [h('span', { text: subPlanName(s) }), s.plan_code && s.plan_code !== 'pilot' ? h('span', { class: 'pf-sub pf-mono', dir: 'ltr', text: s.plan_code }) : null,
           ovKeys.length ? h('span', { class: 'pf-sub', text: tr('hasOverrides', { n: fmtNum(ovKeys.length) }) }) : null]),
         h('td', null, [statusBadge(s.status),
           paused ? h('span', { class: 'badge badge-danger', 'data-pf-paused': '', title: tr('orgPausedTip'), text: tr('orgPaused') }) : null,
@@ -1079,7 +1085,7 @@
   }
   function eventChange(ev) {
     var parts = [];
-    if (ev.from_plan || ev.to_plan) { if (ev.from_plan !== ev.to_plan) parts.push((ev.from_plan || '—') + ' → ' + (ev.to_plan || '—')); else parts.push(ev.to_plan); }
+    if (ev.from_plan || ev.to_plan) { if (ev.from_plan !== ev.to_plan) parts.push(planNameByCode(ev.from_plan) + ' → ' + planNameByCode(ev.to_plan)); else parts.push(planNameByCode(ev.to_plan)); }
     if (ev.from_status || ev.to_status) { if (ev.from_status !== ev.to_status) parts.push(statusLabel(ev.from_status) + ' → ' + statusLabel(ev.to_status)); }
     return parts.join(' · ') || '—';
   }

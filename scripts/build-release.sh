@@ -78,14 +78,21 @@ def key_kind(k, ref):
     return 'anon' if pl.get('ref') == ref else 'other-project'
 
 STAGING = re.compile(r'staging|test environment|بيئة تجريبية|البيئة التجريبية|البيئة الحالية تجريبية|بيئة اختبار|بيئة التجربة'
-                     r'|خادم الاختبار|نسخة عرض تجريبية|نسخة العرض التجريبية', re.I)
+                     r'|خادم الاختبار|نسخة عرض تجريبية|نسخة العرض التجريبية|مراحل تجريبية|محاكاة تجريبية|نسخة العرض', re.I)
 HIDDEN = re.compile(r'\s+hidden(?=[\s/>])')
 def start_tags(s, attr, fn):
     return re.sub(r'<[a-zA-Z][^<>]*\s' + attr + r'[^<>]*>', lambda m: fn(m.group(0)), s)
 def add_hidden(t): return t if HIDDEN.search(t) else re.sub(r'\s*(/?)>$', r' hidden\1>', t)
-def prod_html(s):
+def privacy_production(main_js):
+    # STR.privacy.production of assets/js/main.js (what main.js puts into [data-privacy-text] in production)
+    m = re.search(r"\bprivacy:\s*\{.*?\n\s*production:\s*'((?:[^'\\\n]|\\.)*)'", main_js, re.S)
+    if not m: raise ValueError("assets/js/main.js: STR.privacy.production not found")
+    return m.group(1).replace("\\'", "'")
+def prod_html(s, privacy=None):
     if not re.search(r'<html\b[^>]*\sdata-marsa-env=', s):
         s = re.sub(r'<html\b', '<html data-marsa-env="production"', s, count=1)
+    if privacy is not None:   # the static footer line already production (first paint / crawlers: no «نسخة العرض»)
+        s = re.sub(r'(<span data-privacy-text>).*?(</span>)', lambda m: m.group(1) + privacy + m.group(2), s, flags=re.S)
     s = start_tags(s, r'data-demo-banner(?=[\s>])', add_hidden)
     s = start_tags(s, r'data-show-mode="demo"', add_hidden)
     s = start_tags(s, r'data-show-mode="online"', lambda t: HIDDEN.sub('', t))
@@ -174,6 +181,11 @@ def self_test():
     ok('data-demo-banner hidden>' in out and '<p data-demo-banner-text>' in out, 'demo banner hidden (not its text)')
     ok('<p data-show-mode="demo" hidden>' in out and '<p class="lead" data-show-mode="online">' in out, 'show-mode demo hidden / online shown')
     ok('content="لوحة مرسى: الطلبات."' in out, 'meta description note removed')
+    pv = privacy_production("var STR = {\n    privacy: {\n      demo: 'x',\n      production: '<strong>الخصوصية:</strong> it\\'s ok'\n    }")
+    ok(pv == "<strong>الخصوصية:</strong> it's ok", 'privacy_production read from main.js, got %r' % pv)
+    foot = '<p><span data-privacy-text><strong>الخصوصية في نسخة العرض:</strong> محلي.</span></p>'
+    ok(len(scan_html(foot)) == 1 and prod_html(foot, pv) == '<p><span data-privacy-text>' + pv + '</span></p>'
+       and scan_html(prod_html(foot, pv)) == [], 'static footer privacy line → production')
     ok(scan_html(out) == [], 'scan: clean transformed page, got %r' % scan_html(out))
     ok(len(scan_html(page)) == 1 and 'content=' in scan_html(page)[0][1], 'scan: meta content with the note')
     for frag, hits in [('<p>بيئة تجريبية متصلة (Staging)</p>', 1), ('<p title="Test environment">x</p>', 1),
@@ -206,7 +218,9 @@ if cmd == 'key-kind':
     print(key_kind(os.environ['PROD_KEY'], args[0]))
 elif cmd == 'transform':
     site = args[0]; ps = pages(site)
-    for f in ps: wr(f, prod_html(rd(f)))
+    try: privacy = privacy_production(rd(os.path.join(site, 'assets', 'js', 'main.js')))
+    except (OSError, ValueError) as e: sys.exit('build-release: ' + str(e))
+    for f in ps: wr(f, prod_html(rd(f), privacy))
     try:
         for f in guides(site): wr(f, prod_md(rd(f), os.path.relpath(f, site)))
     except ValueError as e: sys.exit('build-release: ' + str(e))

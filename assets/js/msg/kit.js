@@ -268,7 +268,9 @@
       return el('div', { class: 'alert alert-' + type + ' msg-note', role: 'note' }, [U.icon(type === 'danger' || type === 'warning' ? 'alert' : 'info'),
         el('div', null, [title ? el('strong', { text: title }) : null, text ? el('span', { text: (title ? ' ' : '') + text }) : null])]);
     }
-    // «وضع المحاكاة — لا بريد أو واتساب حقيقي»
+    // production (config environment 'production'): no simulation banner, no 'mock' channel mode offered
+    function isProd() { return !!(window.Marsa && typeof window.Marsa.isProduction === 'function' && window.Marsa.isProduction()); }
+    // «وضع المحاكاة — لا بريد أو واتساب حقيقي» (staging only — callers check isProd())
     function mockBanner() {
       return el('div', { class: 'alert alert-warning msg-mock-banner', role: 'note', 'data-msg-banner': 'mock' }, [U.icon('info'),
         el('div', null, [el('strong', { text: t('mock_banner_title') }), el('span', { text: ' ' + t('mock_banner_text') })])]);
@@ -396,7 +398,7 @@
       safe: safe, addr: addr, ref: ref, preview: preview, visibleBidi: visibleBidi, when: when, day: day, list: list,
       dataOf: dataOf, itemsOf: itemsOf, toastErr: toastErr, done: done, fmtSize: fmtSize,
       can: can, canFlag: canFlag, branchName: branchName, branchOptions: branchOptions, hasApi: hasApi, apiMissing: apiMissing,
-      tabs: tabs, dl: dl, pager: pager, note: note, mockBanner: mockBanner, workerNote: workerNote,
+      tabs: tabs, dl: dl, pager: pager, note: note, mockBanner: mockBanner, isProd: isProd, workerNote: workerNote,
       riskBadges: riskBadges, riskBanners: riskBanners, senderBadge: senderBadge, kindIcon: kindIcon, aiTag: aiTag,
       bodyNode: bodyNode, spanSnippet: spanSnippet, cps: cps, cpSlice: cpSlice, cpLen: cpLen,
       changed: changed, recipientNode: recipientNode, recipientList: recipientList, reasonsNode: reasonsNode, attachmentList: attachmentList,

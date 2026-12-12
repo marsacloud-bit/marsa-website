@@ -137,11 +137,13 @@
       try { return !!(api && typeof api.can === 'function' && (api.can('billAdmin') || api.can(['accounts_manager', 'admin']))); } catch (e) { return false; }
     }
     function canOrg(api, set) { try { return !!(api && typeof api.can === 'function' && api.can(set)); } catch (e) { return false; } }
+    // production (Marsa.isProduction): no mock / simulation wording is ever shown
+    function isProd() { try { return !!(window.Marsa && typeof window.Marsa.isProduction === 'function' && window.Marsa.isProduction()); } catch (e) { return false; } }
     function mockBanner(conn) {
       if (!conn) return null;
       var c = conn.connection || conn;
       var box = el('div', { class: 'bill-banners' });
-      if (!c.mode || c.mode === 'mock') {
+      if ((!c.mode || c.mode === 'mock') && !isProd()) {
         box.appendChild(el('div', { class: 'alert alert-warning bill-mock-banner', role: 'note' }, [U.icon('info'),
           el('div', null, [el('strong', { text: t('mock_banner_title') }), el('span', { class: 'bill-mock-sub', text: ' ' + t('mock_banner_text') })])]));
       }
@@ -200,7 +202,7 @@
           el('div', { class: 'bill-attempt-head' }, [
             el('strong', { text: t('attempt_n', { n: a.attempt_no != null ? a.attempt_no : '?' }) }), ' ',
             a.outcome ? pill('bill_attempt_outcome', a.outcome, api) : U.pill('info', t('attempt_open')), ' ',
-            el('span', { class: 'text-xs text-muted', text: [a.adapter_mode ? lab('daftra_mode', a.adapter_mode) : null, /(?:^|[?&])debug=1(?:&|$)/.test(String(window.location && window.location.search || '')) ? a.worker : null, when(a.started_at) + (a.finished_at ? ' → ' + when(a.finished_at) : '')].filter(Boolean).join(' · ') })
+            el('span', { class: 'text-xs text-muted', text: [a.adapter_mode && !(a.adapter_mode === 'mock' && isProd()) ? lab('daftra_mode', a.adapter_mode) : null, /(?:^|[?&])debug=1(?:&|$)/.test(String(window.location && window.location.search || '')) ? a.worker : null, when(a.started_at) + (a.finished_at ? ' → ' + when(a.finished_at) : '')].filter(Boolean).join(' · ') })
           ]),
           a.error ? el('p', { class: 'form-error bill-attempt-err' }, [t('attempt_error') + ': ', ref([a.error.kind, a.error.code].filter(Boolean).join(' / ')), errText(a.error) ? ' ' + errText(a.error) : '']) : null,
           calls.length ? el('div', { class: 'bill-calls' }, calls.map(function (c) {
@@ -328,7 +330,7 @@
 
     return {
       F: F, U: U, el: el, t: t, has: has, lab: lab, tone: tone, pill: pill, ref: ref, intentLink: intentLink, txLink: txLink, when: when,
-      clientName: clientName, itemLabel: itemLabel, list: list, canAdmin: canAdmin, canOrg: canOrg, mockBanner: mockBanner, kv: kv, val: val, pre: pre,
+      clientName: clientName, itemLabel: itemLabel, list: list, canAdmin: canAdmin, canOrg: canOrg, isProd: isProd, mockBanner: mockBanner, kv: kv, val: val, pre: pre,
       done: done, idOf: idOf, jobsTable: jobsTable, attemptsNode: attemptsNode, reviewDialog: reviewDialog, reviewDetails: reviewDetails,
       CAPABILITY_KEYS: CAPABILITY_KEYS, PUSH_CAPABILITIES: PUSH_CAPABILITIES, NEVER_USED: NEVER_USED, UUID_RE: UUID_RE
     };

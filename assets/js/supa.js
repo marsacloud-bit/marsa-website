@@ -329,7 +329,7 @@
       client_review: 'ربط العميل بدفترة يحتاج مراجعة (وُجد أكثر من عميل محتمل). اختر العميل الصحيح من «الربط المحاسبي».',
       item_review: 'بعض الأصناف تحتاج مراجعة في دفترة (منتج بالاسم نفسه برمز آخر). اربطها يدويًا من «الربط المحاسبي».',
       client_in_use: 'لا يُفك ربط العميل وله فاتورة قائمة في دفترة.',
-      mock_version: 'تغيّر حساب المحاكاة أثناء الحفظ؛ أعد المحاولة.',
+      mock_version: 'تغيّرت بيانات الحساب أثناء الحفظ؛ أعد المحاولة.',
       link_exists: 'هذا العميل مربوط بدفترة من قبل؛ افتح الربط القائم بدلًا من إنشاء ربط ثانٍ.',
       no_conflict: 'لا يوجد تعارض مفتوح على هذه الفاتورة؛ حدّث الصفحة.',
       conflict_reason: 'هذا القرار لا يناسب نوع التعارض ({x}).',
@@ -366,8 +366,8 @@
       reply_locked: 'الرد قيد الإرسال أو أُرسل؛ لا يُعدّل.',
       not_draft: 'هذا الإجراء متاح للمسودات فقط.',
       ai_budget: 'تجاوز التقدير الشهري لتكلفة المعالجة الآلية الميزانية المحددة.',
-      not_configured: 'الحساب الحقيقي غير مُعدّ في هذه البيئة (وضع المحاكاة فقط).',
-      attachment_not_stored: 'المرفق لم يُحفظ في التخزين بعد (في وضع المحاكاة تُحفظ بياناته الوصفية فقط)، فلا يمكن تنزيله.'
+      not_configured: 'الحساب الحقيقي غير مُعدّ بعد.',
+      attachment_not_stored: 'المرفق لم يُحفظ في التخزين بعد، فلا يمكن تنزيله.'
     },
     // G6b: messages for a detail word under one code only ('CODE:detail'); checked before details / the code text
     codeDetails: {
@@ -488,9 +488,9 @@
       'MRS_BAD_TRANSITION:subscription_suspended': 'الاشتراك موقوف: أعد التفعيل من إدارة الاشتراكات.',
       'MRS_BAD_TRANSITION:use_suspend': 'لتعليق الاشتراك أو إلغائه استخدم «تعليق» بدلًا من تغيير الباقة.',
       'MRS_BAD_TRANSITION:org_suspended': 'اشتراك المؤسسة موقوف أو ملغى: أعد تفعيله أولًا ثم غيّر الباقة.',
-      'MRS_BAD_TRANSITION:pilot_required': 'باقة «تجريبية (pilot)» لا يمكن إيقافها؛ هي الباقة الافتراضية للمؤسسات.',
+      'MRS_BAD_TRANSITION:pilot_required': '«الباقة الافتراضية (بلا حدود)» لا يمكن إيقافها؛ هي الباقة الافتراضية للمؤسسات.',
       'MRS_INVALID:plan_inactive': 'الباقة المختارة غير مفعّلة. فعّلها من «الباقات» أو اختر باقة أخرى.',
-      'MRS_INVALID:period': 'فترة الاشتراك غير صحيحة: تاريخ النهاية يجب ألا يسبق البداية، وهو مطلوب للتجربة.',
+      'MRS_INVALID:period': 'فترة الاشتراك غير صحيحة: تاريخ النهاية يجب ألا يسبق البداية، وهو مطلوب للاشتراك محدد المدة.',
       'MRS_INVALID:limit_overrides': 'قيم الحدود الخاصة غير صحيحة (أعداد صحيحة غير سالبة فقط).',
       'MRS_INVALID:months': 'عدد الأشهر غير صحيح (من 1 إلى 24).',
       'MRS_NOT_FOUND:plan': 'الباقة غير موجودة.',
@@ -560,7 +560,7 @@
       metric_users: 'عدد المستخدمين', metric_branches: 'عدد الفروع', metric_transactions_month: 'المعاملات في الشهر',
       metric_storage_mb: 'مساحة التخزين', metric_storage_bytes: 'مساحة التخزين', metric_messages_month: 'الرسائل في الشهر',
       metric_ai_runs_month: 'عمليات المعالجة الآلية في الشهر',
-      inactive_trial_expired: 'انتهت الفترة التجريبية', inactive_suspended: 'الاشتراك موقوف', inactive_cancelled: 'الاشتراك ملغى'
+      inactive_trial_expired: 'انتهت مدة الاشتراك', inactive_suspended: 'الاشتراك موقوف', inactive_cancelled: 'الاشتراك ملغى'
     }
   };
 
@@ -621,13 +621,13 @@
         plan_metric_users: 'users', plan_metric_branches: 'branches', plan_metric_transactions_month: 'transactions per month',
         plan_metric_storage_mb: 'storage', plan_metric_storage_bytes: 'storage', plan_metric_messages_month: 'messages per month',
         plan_metric_ai_runs_month: 'automated-processing runs per month',
-        plan_inactive_trial_expired: 'trial period ended', plan_inactive_suspended: 'subscription suspended', plan_inactive_cancelled: 'subscription cancelled',
+        plan_inactive_trial_expired: 'subscription term ended', plan_inactive_suspended: 'subscription suspended', plan_inactive_cancelled: 'subscription cancelled',
         'cdetail_MRS_BAD_TRANSITION_subscription_suspended': 'The subscription is suspended: reactivate it from subscription management.',
         'cdetail_MRS_BAD_TRANSITION_use_suspend': 'To suspend or cancel a subscription use "Suspend" instead of changing the plan.',
         'cdetail_MRS_BAD_TRANSITION_org_suspended': 'The organization\'s subscription is suspended or cancelled: reactivate it first, then change the plan.',
-        'cdetail_MRS_BAD_TRANSITION_pilot_required': 'The "pilot" plan cannot be deactivated; it is the default plan for organizations.',
+        'cdetail_MRS_BAD_TRANSITION_pilot_required': 'The "Default (unlimited)" plan cannot be deactivated; it is the default plan for organizations.',
         'cdetail_MRS_INVALID_plan_inactive': 'The selected plan is not active. Activate it under "Plans" or choose another plan.',
-        'cdetail_MRS_INVALID_period': 'Invalid subscription period: the end date must not be before the start, and it is required for a trial.',
+        'cdetail_MRS_INVALID_period': 'Invalid subscription period: the end date must not be before the start, and it is required for a fixed-term subscription.',
         'cdetail_MRS_INVALID_limit_overrides': 'Invalid custom limits (non-negative whole numbers only).',
         'cdetail_MRS_INVALID_months': 'Invalid number of months (1 to 24).',
         'cdetail_MRS_NOT_FOUND_plan': 'The plan does not exist.',
@@ -685,7 +685,7 @@
         detail_client_review: 'The Daftra client link needs review (several possible clients were found). Choose the right one in "Accounting link".',
         detail_item_review: 'Some items need review in Daftra (a product with the same name and another code). Map them manually in "Accounting link".',
         detail_client_in_use: 'The client cannot be unlinked while it has an invoice in Daftra.',
-        detail_mock_version: 'The mock account changed while saving; try again.',
+        detail_mock_version: 'The account data changed while saving; try again.',
         detail_link_exists: 'This client is already linked to Daftra; open the existing link instead of creating a second one.',
         detail_no_conflict: 'There is no open conflict on this invoice; refresh the page.',
         detail_conflict_reason: 'This decision does not fit the conflict type ({x}).',
@@ -713,8 +713,8 @@
         detail_reply_locked: 'The reply is being sent or was sent; it cannot be edited.',
         detail_not_draft: 'This action is available for drafts only.',
         detail_ai_budget: 'The month\'s estimated automated-processing cost would exceed the set budget.',
-        detail_not_configured: 'The real account is not configured in this environment (mock mode only).',
-        detail_attachment_not_stored: 'The attachment is not stored yet (in mock mode only its metadata is kept), so it cannot be downloaded.',
+        detail_not_configured: 'The real account is not configured yet.',
+        detail_attachment_not_stored: 'The attachment is not stored yet, so it cannot be downloaded.',
         'cdetail_MRS_NOT_FOUND_thread': 'The conversation does not exist or you may not view it (messaging is separated by organisation and branch).',
         'cdetail_MRS_NOT_FOUND_message': 'The message does not exist or you may not view it.',
         'cdetail_MRS_NOT_FOUND_reply': 'The reply does not exist or you may not view it.',

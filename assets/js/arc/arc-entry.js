@@ -62,7 +62,13 @@
   var CF_STATE = null;
   var LAST_BATCH = null;
 
+  // production never shows the staging-only trial wording: a trial batch that already exists there is described
+  // neutrally (the '<key>_prod' strings); the code value is_trial / 'trial' is unchanged
+  var PROD_KEYS = { trial: 1, trial_note: 1, trial_client: 1, inv_trial: 1, approve_text_trial: 1, op_trial: 1,
+    err_MRS_ARCHIVE_TRIAL_CLIENT: 1 };
+  function isProd() { return !!(window.Marsa && typeof window.Marsa.isProduction === 'function' && window.Marsa.isProduction()); }
   function T(k, vars) {
+    if (own(PROD_KEYS, k) && isProd()) k = k + '_prod';
     var I = window.MarsaI18n, key = 'arc.' + k;
     if (I && typeof I.t === 'function') { var s = I.t(key, vars); if (s != null && s !== key) return s; }
     return k;
@@ -439,7 +445,8 @@
     var fields = [{ name: 'title', label: T('f_title'), type: 'text', required: true, max: 120, full: true, placeholder: T('f_title_ph') }];
     if (brs.length > 1) fields.push({ name: 'branch_id', label: T('f_branch'), type: 'select', required: true, full: true, value: '',
       options: [['', T('f_branch_pick')]].concat(brs.map(function (b) { return [b.id, branchLabel(b)]; })) });
-    fields.push({ name: 'is_trial', label: T('f_trial'), type: 'checkbox', hint: T('f_trial_hint'), full: true });
+    // trial batches (dummy files) are a staging tool: never offered in production
+    if (!isProd()) fields.push({ name: 'is_trial', label: T('f_trial'), type: 'checkbox', hint: T('f_trial_hint'), full: true });
     var made = null;
     return U.formModal({ title: T('batch_new'), intro: T('batch_new_intro'), submitText: T('batch_create'), fields: fields,
       fieldMap: { title: 'title', branch_id: 'branch_id' },
@@ -1266,7 +1273,7 @@
       var ctrs = list(d.containers);
       var fields = [
         ctrs.length ? { name: 'container_no', label: T('eir_container'), type: 'select', required: true, full: true, options: [['', T('eir_container_pick')]].concat(ctrs.map(function (c) { return [c, fmtCtr(c)]; })) }
-          : { name: 'container_no', label: T('eir_container'), type: 'text', required: true, max: 20, ltr: true, full: true, placeholder: 'TSTU 1234568' },
+          : { name: 'container_no', label: T('eir_container'), type: 'text', required: true, max: 20, ltr: true, full: true, placeholder: 'MSCU 1234566' },
         { name: 'returned_at', label: T('eir_returned_at'), type: 'datetime-local', required: true, full: true, hint: T('eir_returned_hint') },
         { name: 'depot', label: T('eir_depot'), type: 'text', required: true, max: 120, full: true }
       ];

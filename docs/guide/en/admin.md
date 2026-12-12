@@ -54,7 +54,9 @@ Example: invite `clearance.jed@example.com` as "Clearance staff" in branch `JED`
 Organization admin only, from "Channels" (`admin.html#channels`):
 
 1. "Add channel": e-mail or WhatsApp, with the organization's official address (no shared accounts). One account belongs to one organization.
+<!-- env:staging -->
 2. In this phase every channel is a **mock**: capabilities are "proven by simulation only".
+<!-- /env -->
 3. Messaging settings and "Analysis usage & cost" are on the same page (cost is zero today: the analysis is local rules).
 
 > Never enter a password or key on this screen; there is no field for it.
@@ -68,4 +70,6 @@ The plan and its limits are managed by the platform admin. This release has no p
 - It does not e-mail invitations; the link is copied and sent by hand.
 - It never deletes a member, branch or record; deactivation only, the data stays.
 - It never reveals whether an e-mail has an account.
+<!-- env:staging -->
 - A channel in **mock** mode never connects to a real mailbox or WhatsApp account.
+<!-- /env -->

@@ -1,6 +1,6 @@
 /* =====================================================================
    مرسى | MARSA — حاسبة الرسوم الجمركية (calculator.js)
-   Live estimator (Saudi Arabia) — نسخة عرض تجريبية، أرقام توضيحية — ليست عرض سعر.
+   Live estimator (Saudi Arabia) — indicative estimate, illustrative figures — ليست عرض سعر.
    Local only: results are kept in localStorage (marsa_calculations, marsa_calc_draft).
 
    Three groups (domain-01 / domain-02):
@@ -454,7 +454,7 @@
       ['سعر الصرف', s.currency === LOCAL ? '—' : '1 ' + s.currency + ' (' + CUR_NAMES[s.currency] + ') = ' + fmtNum(s.rate, 2) + ' ر.س (افتراضي استرشادي)'],
       ['رسوم الميناء والمناولة', !s.handlingOn ? 'غير مضافة' :
         (s.mode === 'fcl' ? fmtNum(s.handlingUnit, 2) + ' × ' + fmtNum(s.containers, 0) + ' حاوية = ' : '') + fmtSAR(s.handling)],
-      ['تنبيه', 'نسخة عرض تجريبية — أرقام توضيحية، ليست عرض سعر']
+      ['تنبيه', 'تقدير استرشادي — أرقام توضيحية، ليست عرض سعر']
     ];
     if (s.qty) rows.push(['عدد الوحدات', fmtNum(s.qty, 0)]);
     var ul = $('print-kv');

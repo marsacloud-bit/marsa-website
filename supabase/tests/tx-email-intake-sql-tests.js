@@ -222,7 +222,7 @@ async function secFile() {
     return (lost.length === 0 && lost2.length === 0 && /app\.inbox_register_one\(p_org, v_branch, 'manual', v_via, auth\.uid\(\)/.test(b)
       && /app\.inbox_item_lock\(p_item, true\);\n  i := app\.inbox_mark_stored_core\(i\);/.test(s)) || J({ lost, lost2 });
   });
-  const LATER_PHASES = [];
+  const LATER_PHASES = ['20261223000100_remove_test_wording.sql'];
   await check('this file is the latest migration (later phases excepted)', () => J(migFiles().filter(f => f > MIG)) === J(LATER_PHASES) || 'later ' + J(migFiles().filter(f => f > MIG)));
   const all = fs.readFileSync(path.join(SUPA, 'all_migrations.sql'), 'utf8');
   await check('all_migrations.sql: appended verbatim, in order, once; the paste note names it (paste alone on 20261221000100)', () => {

@@ -33,6 +33,8 @@
     'containers.return_status': 'container_return_status', 'containers.operational_state': 'container_state',
     'port_appointments.status': 'appt_status', 'transport_trips.status': 'trip_status', 'customs_declarations.status': 'declaration_status',
     'client_disbursements.review_status': 'pay_review_status', 'client_disbursements.status': 'pay_status', 'client_disbursements.movement_type': 'pay_movement_type',
+    // connection modes / subscription status: never the raw code ('mock', 'trial') in the staff view
+    'daftra_connections.mode': 'daftra_mode', 'msg_channels.mode': 'msg_channel_mode', 'org_subscriptions.status': 'subscription_status',
     'billing_intents.status': 'billing_intent_status', 'billing_intents.purpose': 'billing_purpose', 'billing_intents.origin': 'billing_origin', 'billing_intents.sync_state': 'billing_sync_state',
     'operational_status': 'operational_status', 'financial_status': 'financial_status', 'return_status': 'container_return_status', 'declaration_status': 'declaration_status'
   };

@@ -352,7 +352,7 @@
     v2_st3: "Inspection and release", v2_st3d: "Today — awaiting inspection",
     v2_st4: "Delivery to client",
     v2_tx_bl: "B/L", v2_tx_cont: "Container",
-    v2_sample: "Sample of what a client sees in the portal",
+    v2_sample: "Example of what a client sees in the portal",
     v2_svc_title: "Our services", v2_svc_sub: "Everything you need to clear your shipment, in one place.",
     v2_s1: "Import clearance", v2_s1d: "From arrival at the port until it leaves customs.",
     v2_s2: "Export clearance", v2_s2d: "Export documents prepared and procedures completed.",

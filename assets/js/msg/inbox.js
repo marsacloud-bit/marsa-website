@@ -96,7 +96,7 @@
       if (!sc.alive() || r.error) return;
       var d = K.dataOf(r);
       channels = K.itemsOf(r);
-      if (d.mock === true || channels.some(function (c) { return !c.mode || c.mode === 'mock'; })) banners.insertBefore(K.mockBanner(), banners.firstChild);
+      if (!K.isProd() && (d.mock === true || channels.some(function (c) { return !c.mode || c.mode === 'mock'; }))) banners.insertBefore(K.mockBanner(), banners.firstChild);
       if (!channels.length) banners.appendChild(K.note('info', null, t('no_channels_hint')));
       drawBar();
     });
@@ -270,7 +270,7 @@
       body.appendChild(U.head(th.subject ? K.preview(th.subject, 200) : (chanKind === 'whatsapp' ? t('wa_conversation') : t('no_subject')),
         [chanName, K.lab('msg_channel_kind', chanKind), K.branchName(api, br)].filter(Boolean).join(' · '),
         [el('a', { class: 'btn btn-sm btn-secondary', href: '#inbox', text: t('back_inbox') })]));
-      if (!mode || mode === 'mock') body.appendChild(K.mockBanner());
+      if (!K.isProd() && (!mode || mode === 'mock')) body.appendChild(K.mockBanner());
       K.riskBanners(th.risk_flags).forEach(function (n) { body.appendChild(n); });
 
       body.appendChild(triageCard(th, can));

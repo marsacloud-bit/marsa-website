@@ -20,7 +20,7 @@
       // batches
       batches_title: 'الدفعات', batch_new: 'دفعة جديدة', batch_create: 'إنشاء الدفعة', batch_open: 'فتح',
       batch_new_intro: 'الدفعة مجموعة ملفات تُرفع وتُقرأ معًا، ويمكن إيقافها والعودة إليها لاحقًا.',
-      batches_empty_title: 'لا توجد دفعات بعد', batches_empty_text: 'ابدأ بدفعة تجريبية بملفات وهمية، ثم أنشئ دفعة للمعاملات الحقيقية.',
+      batches_empty_title: 'لا توجد دفعات بعد', batches_empty_text: 'أنشئ دفعة جديدة للمعاملات لتبدأ.',
       batch_open_state: 'مفتوحة', batch_closed: 'مغلقة', batch_paused: 'موقوفة: {why}',
       batch_missing_title: 'الدفعة غير موجودة', batch_missing_text: 'ربما أُغلقت أو ليست من فروعك.',
       batch_sub: 'اسحب المجلدات إلى المربع أدناه. القراءة تعمل ما دامت هذه الصفحة مفتوحة، ويمكن إيقافها واستئنافها.',
@@ -110,7 +110,7 @@
       set_operation: 'نوع العملية', set_operation_import: 'استيراد', set_operation_export: 'تصدير',
       set_mode: 'وسيلة الشحن', set_mode_sea: 'بحري', set_mode_air: 'جوي', set_mode_land: 'بري',
       set_cargo_unit_type: 'نوع الشحنة', set_cargo_unit_type_container: 'حاويات', set_cargo_unit_type_roro: 'رورو (بلا حاويات)',
-      bl_type: 'رقم البوليصة (كتابة)', bl_type_ph: 'مثال TST7654321', bl_type_save: 'حفظ الرقم',
+      bl_type: 'رقم البوليصة (كتابة)', bl_type_ph: 'مثال MSKU7654321', bl_type_save: 'حفظ الرقم',
       op_searching: 'يُبحث عن فاتورتها في البرنامج المحاسبي الآن.', op_queued: 'فُتحت مسودة فاتورة في البرنامج المحاسبي.',
       op_exists: 'لها فاتورة مسجلة من قبل.', op_blocked: 'توقف البحث عن الفاتورة؛ يظهر في مراجعة الفوترة.',
       op_skipped: 'لم يُبحث عن الفاتورة.', op_disabled: 'البحث عن الفواتير متوقف في إعدادات الربط المحاسبي.',
@@ -151,7 +151,13 @@
       err_MRS_ARCHIVE_READING: 'ما زالت بعض ملفاتها تُقرأ.', err_MRS_ARCHIVE_TRIAL_CLIENT: 'في الدفعة التجريبية اختر عميلًا يبدأ اسمه بـ «تجريبي — ».',
       err_MRS_ARCHIVE_GROUP_FROZEN: 'هذه المعاملة اعتُمدت أو تُجوهلت من قبل.', err_MRS_ARCHIVE_PAUSED: 'القراءة موقوفة.',
       err_MRS_ARCHIVE_CLOSED: 'الدفعة مغلقة.', err_MRS_ARCHIVE_NOT_STORED: 'لم يصل الملف إلى التخزين بعد.', err_MRS_ARCHIVE_LEASE: 'يقرأ الملف تبويب آخر.',
-      err_MRS_CONFIRM_REQUIRED: 'يلزم التأكيد قبل الاعتماد.', err_MRS_DATETIME_REQUIRED: 'أدخل التاريخ والوقت معًا.'
+      err_MRS_CONFIRM_REQUIRED: 'يلزم التأكيد قبل الاعتماد.', err_MRS_DATETIME_REQUIRED: 'أدخل التاريخ والوقت معًا.',
+      // production wording for a batch flagged is_trial (no accounting search); never mentions the staging trial
+      trial_prod: 'بلا بحث محاسبي', trial_note_prod: 'هذه الدفعة لا يُبحث فيها عن الفواتير في البرنامج المحاسبي.',
+      trial_client_prod: 'هذه الدفعة تقبل فقط العملاء المخصصين لها.', inv_trial_prod: 'لا يُبحث',
+      approve_text_trial_prod: 'هذه الدفعة لا يُبحث فيها في البرنامج المحاسبي.',
+      op_trial_prod: 'لم يُبحث في البرنامج المحاسبي لهذه الدفعة.',
+      err_MRS_ARCHIVE_TRIAL_CLIENT_prod: 'هذه الدفعة تقبل فقط العملاء المخصصين لها.'
     },
     en: {
       nav_title: 'Finished transactions entry',
@@ -159,7 +165,7 @@
       sep: ', ', and: ' and ', hijri_mark: 'AH', folder_root: '(no folder)', trial: 'Trial',
       batches_title: 'Batches', batch_new: 'New batch', batch_create: 'Create the batch', batch_open: 'Open',
       batch_new_intro: 'A batch is a set of files uploaded and read together; you can pause it and come back later.',
-      batches_empty_title: 'No batches yet', batches_empty_text: 'Start with a trial batch of dummy files, then create a batch for the real transactions.',
+      batches_empty_title: 'No batches yet', batches_empty_text: 'Create a batch for your transactions to start.',
       batch_open_state: 'Open', batch_closed: 'Closed', batch_paused: 'Paused: {why}',
       batch_missing_title: 'Batch not found', batch_missing_text: 'It may be closed or outside your branches.',
       batch_sub: 'Drag the folders into the box below. Reading runs while this page is open, and can be paused and resumed.',
@@ -243,7 +249,7 @@
       set_operation: 'Operation', set_operation_import: 'Import', set_operation_export: 'Export',
       set_mode: 'Mode', set_mode_sea: 'Sea', set_mode_air: 'Air', set_mode_land: 'Land',
       set_cargo_unit_type: 'Cargo', set_cargo_unit_type_container: 'Containers', set_cargo_unit_type_roro: 'Ro-Ro (no containers)',
-      bl_type: 'B/L number (typed)', bl_type_ph: 'e.g. TST7654321', bl_type_save: 'Save the number',
+      bl_type: 'B/L number (typed)', bl_type_ph: 'e.g. MSKU7654321', bl_type_save: 'Save the number',
       op_searching: 'Its invoice is being searched in the accounting program now.', op_queued: 'An invoice draft was opened in the accounting program.',
       op_exists: 'It already has a recorded invoice.', op_blocked: 'The invoice search stopped; it shows in the billing review.',
       op_skipped: 'The invoice was not searched.', op_disabled: 'The invoice search is off in the accounting link settings.',
@@ -283,7 +289,12 @@
       err_MRS_ARCHIVE_READING: 'Some of its files are still being read.', err_MRS_ARCHIVE_TRIAL_CLIENT: 'In a trial batch choose a client whose name starts with «تجريبي — ».',
       err_MRS_ARCHIVE_GROUP_FROZEN: 'This transaction was already approved or skipped.', err_MRS_ARCHIVE_PAUSED: 'Reading is paused.',
       err_MRS_ARCHIVE_CLOSED: 'The batch is closed.', err_MRS_ARCHIVE_NOT_STORED: 'The file has not reached the storage yet.', err_MRS_ARCHIVE_LEASE: 'Another tab is reading the file.',
-      err_MRS_CONFIRM_REQUIRED: 'A confirmation is needed before the approval.', err_MRS_DATETIME_REQUIRED: 'Enter the date and the time together.'
+      err_MRS_CONFIRM_REQUIRED: 'A confirmation is needed before the approval.', err_MRS_DATETIME_REQUIRED: 'Enter the date and the time together.',
+      trial_prod: 'No accounting search', trial_note_prod: 'Invoices are not searched in the accounting program for this batch.',
+      trial_client_prod: 'This batch only accepts the clients set aside for it.', inv_trial_prod: 'Not searched',
+      approve_text_trial_prod: 'The accounting program is not searched for this batch.',
+      op_trial_prod: 'The accounting program was not searched for this batch.',
+      err_MRS_ARCHIVE_TRIAL_CLIENT_prod: 'This batch only accepts the clients set aside for it.'
     }
   });
 })();

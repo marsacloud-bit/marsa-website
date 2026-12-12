@@ -12,9 +12,9 @@ For platform admins only. The "Platform console" (`platform.html`) manages tenan
 4. "Create organization". The invitation link is shown **once only**: copy it and send it to the organization admin safely.
 5. If the link is lost: "Re-issue admin invitation" in the organization's row (the previous link stops working).
 
-Example: organization «مؤسسة تجريبية ب» with slug `org-g7b` and prefix `TSB`; its references start with `TSB-` and are fully independent of other organizations.
+Example: organization «مؤسسة ب» (Org B) with slug `org-g7b` and prefix `TSB`; its references start with `TSB-` and are fully independent of other organizations.
 
-> Every new organization automatically gets the "pilot" plan (`pilot`, no limits) with status "active".
+> Every new organization automatically gets the "Default (unlimited)" plan (`pilot`, no limits) with status "active".
 
 ## How do I manage plans?
 
@@ -22,7 +22,7 @@ The "Plans" card: a table with code, name, the six limits, price, number of orga
 
 1. "New plan" or "Edit" opens a form: plan code, Arabic and English names, sort order, active, the six "Plan limits", monthly price (SAR, optional) and notes.
 2. An empty field means "Unlimited". "Storage (GB)" is entered in GB and stored in MB.
-3. A plan code cannot change after creation. The `pilot` plan cannot be deactivated.
+3. A plan code cannot change after creation. The "Default (unlimited)" plan (`pilot`) cannot be deactivated.
 
 | Limit | What it measures |
 |---|---|
@@ -39,7 +39,7 @@ The "Plans" card: a table with code, name, the six limits, price, number of orga
 
 The "Subscriptions & usage" card: per organization the plan, status, period and "used / limit" cells, highlighted when over the limit.
 
-1. "Change plan": plan, status ("trial" with an end date, or "active"), period start and end, per-organization limit overrides if needed, and a **required reason**.
+1. "Change plan": plan, status ("Fixed-term" with an end date, or "active"), period start and end, per-organization limit overrides if needed, and a **required reason**.
 2. Downgrading below current usage is allowed: nothing is deleted or deactivated, only new records of the exceeded kind are refused, and the exceeded limits are shown.
 3. "Usage": the current month, the previous months and the latest subscription events.
 4. "Recount": recomputes the counters from the real rows (safe to repeat).
@@ -54,7 +54,7 @@ The "Subscriptions & usage" card: per organization the plan, status, period and 
 
 | Subscription status | Meaning |
 |---|---|
-| Trial | Works until the period end; afterwards view and edit only, no new records until extended or switched to "active" |
+| Fixed-term | Works until the period end; afterwards view and edit only, no new records until extended or switched to "active" |
 | Active | Works within the plan limits |
 | Suspended | No access (full block), data kept |
 | Cancelled | Same as suspended |

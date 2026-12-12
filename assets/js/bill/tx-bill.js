@@ -97,7 +97,7 @@
         lbl_bill_review_kind_late_charge: 'مبلغ لاحق بعد الإصدار', lbl_bill_review_kind_issued_mismatch: 'الفاتورة الصادرة تختلف', lbl_bill_review_kind_issued_cancelled: 'أُلغيت الفاتورة في دفترة',
         lbl_bill_review_status_open: 'مفتوح', lbl_bill_review_status_resolved: 'تمت المعالجة', lbl_bill_review_status_dismissed: 'مستبعد',
         lbl_daftra_payment_status_unknown: 'غير معروف', lbl_daftra_payment_status_unpaid: 'غير مسددة', lbl_daftra_payment_status_partial: 'مسددة جزئيًا', lbl_daftra_payment_status_paid: 'مسددة',
-        lbl_daftra_mode_mock: 'محاكاة تجريبية', lbl_daftra_mode_live_pending: 'حساب حقيقي — غير مُعدّ', lbl_daftra_mode_live: 'الحساب الحقيقي — مسودات فقط',
+        lbl_daftra_mode_mock: 'غير مربوط', lbl_daftra_mode_live_pending: 'حساب حقيقي — غير مُعدّ', lbl_daftra_mode_live: 'الحساب الحقيقي — مسودات فقط',
         lbl_daftra_conn_status_not_connected: 'غير متصل', lbl_daftra_conn_status_connected: 'متصل', lbl_daftra_conn_status_error: 'خطأ', lbl_daftra_conn_status_disabled: 'موقوف',
         lbl_fin_charge_kind_service: 'خدمة', lbl_fin_charge_kind_internal_service: 'خدمة داخلية', lbl_fin_charge_kind_reimbursable: 'مبلغ مسترد (تمرير)'
       },
@@ -139,7 +139,7 @@
         lbl_bill_review_kind_late_charge: 'Late charge after issue', lbl_bill_review_kind_issued_mismatch: 'Issued invoice differs', lbl_bill_review_kind_issued_cancelled: 'Cancelled in Daftra',
         lbl_bill_review_status_open: 'Open', lbl_bill_review_status_resolved: 'Resolved', lbl_bill_review_status_dismissed: 'Dismissed',
         lbl_daftra_payment_status_unknown: 'Unknown', lbl_daftra_payment_status_unpaid: 'Unpaid', lbl_daftra_payment_status_partial: 'Partly paid', lbl_daftra_payment_status_paid: 'Paid',
-        lbl_daftra_mode_mock: 'Mock (test)', lbl_daftra_mode_live_pending: 'Real account — not configured', lbl_daftra_mode_live: 'Real account (drafts only)',
+        lbl_daftra_mode_mock: 'Not linked', lbl_daftra_mode_live_pending: 'Real account — not configured', lbl_daftra_mode_live: 'Real account (drafts only)',
         lbl_daftra_conn_status_not_connected: 'Not connected', lbl_daftra_conn_status_connected: 'Connected', lbl_daftra_conn_status_error: 'Error', lbl_daftra_conn_status_disabled: 'Disabled',
         lbl_fin_charge_kind_service: 'Service', lbl_fin_charge_kind_internal_service: 'Internal service', lbl_fin_charge_kind_reimbursable: 'Reimbursable (pass-through)'
       }
@@ -165,6 +165,8 @@
     financial_status: { not_started: 'info', estimate_only: 'info', draft_pending: 'warning', invoiced: 'brand', settled: 'success' }
   };
   var FLIGHT = ['in_flight', 'unknown'];
+  // production (Marsa.isProduction): no mock / simulation wording is ever shown
+  function isProd() { try { return !!(window.Marsa && typeof window.Marsa.isProduction === 'function' && window.Marsa.isProduction()); } catch (e) { return false; } }
   // legacy step 7: the read-only refresh on open is asked at most once per transaction and quarter hour in this page
   var REFRESHED = {};
   var REFRESH_MS = 15 * 60 * 1000;
@@ -298,9 +300,9 @@
     // ---- connection / status strip -----------------------------------
     function connectionNodes(conn, finStatus) {
       conn = conn || {};
-      var status = conn.status || 'not_connected', mode = conn.mode || 'mock';
+      var status = conn.status || 'not_connected', mode = conn.mode || '', prod = isProd();
       var out = [];
-      if (mode === 'mock') out.push(el('div', { class: 'alert alert-warning bill-mock-banner', role: 'note', 'data-bill': 'mock-banner' }, el('div', { text: k.t('mock_banner') })));
+      if (mode === 'mock' && !prod) out.push(el('div', { class: 'alert alert-warning bill-mock-banner', role: 'note', 'data-bill': 'mock-banner' }, el('div', { text: k.t('mock_banner') })));
       var settings = el('a', { class: 'btn btn-sm btn-ghost', href: '#daftra', text: k.t('open_settings') });
       if (status !== 'connected') out.push(k.alert('info', k.t('not_connected', { s: k.L('daftra_conn_status', status) }), [settings]));
       else if (conn.sync_enabled === false) out.push(k.alert('info', k.t('sync_disabled'), [settings]));
@@ -311,7 +313,7 @@
       }
       if (D && conn.allow_draft_update !== true) out.push(el('p', { class: 'text-xs text-muted dft-hf5-line', 'data-bill': 'hf5-line', text: D.t('tx_policy_line') }));
       out.push(el('div', { class: 'bill-tx-strip adm-meta' }, [
-        el('span', { class: 'text-sm', text: k.t('conn') + ': ' }), k.badge('daftra_mode', mode), ' ', k.badge('daftra_conn_status', status),
+        el('span', { class: 'text-sm', text: k.t('conn') + ': ' }), mode && !(mode === 'mock' && prod) ? k.badge('daftra_mode', mode) : null, mode && !(mode === 'mock' && prod) ? ' ' : null, k.badge('daftra_conn_status', status),
         el('span', { class: 'text-sm', text: ' · ' + k.t('fin_status') + ': ' }), k.badge('financial_status', finStatus || tx.financial_status || 'not_started')
       ]));
       return out;

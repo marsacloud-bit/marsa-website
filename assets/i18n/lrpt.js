@@ -171,6 +171,7 @@
     code_billing_intent_status_open: 'قيد الإعداد', code_billing_intent_status_draft: 'مسودة في دفترة', code_billing_intent_status_issued: 'صادرة', code_billing_intent_status_cancelled: 'ملغاة',
     code_billing_purpose_final: 'فاتورة نهائية', code_billing_purpose_interim: 'فاتورة مرحلية', code_billing_purpose_supplementary: 'فاتورة إضافية',
     code_billing_origin_marsa: 'من {brand}', code_billing_origin_opening: 'افتتاحية', code_billing_origin_linked: 'مربوطة يدويًا',
+    code_daftra_mode_mock: 'غير مربوط', code_msg_channel_mode_mock: 'غير مربوط', code_subscription_status_trial: 'محدد المدة',
     code_billing_sync_state_idle: 'لم تُرسل', code_billing_sync_state_pending: 'بانتظار الإرسال', code_billing_sync_state_in_flight: 'قيد الإرسال', code_billing_sync_state_synced: 'متزامنة', code_billing_sync_state_unknown: 'غير معروفة', code_billing_sync_state_conflict: 'تعارض', code_billing_sync_state_error: 'خطأ',
   };
   var en = {
@@ -320,6 +321,7 @@
     code_billing_intent_status_open: 'Being prepared', code_billing_intent_status_draft: 'Draft in Daftra', code_billing_intent_status_issued: 'Issued', code_billing_intent_status_cancelled: 'Cancelled',
     code_billing_purpose_final: 'Final invoice', code_billing_purpose_interim: 'Interim invoice', code_billing_purpose_supplementary: 'Supplementary invoice',
     code_billing_origin_marsa: 'From {brand}', code_billing_origin_opening: 'Opening', code_billing_origin_linked: 'Linked by hand',
+    code_daftra_mode_mock: 'Not linked', code_msg_channel_mode_mock: 'Not linked', code_subscription_status_trial: 'Fixed-term',
     code_billing_sync_state_idle: 'Not pushed', code_billing_sync_state_pending: 'Waiting to push', code_billing_sync_state_in_flight: 'Pushing', code_billing_sync_state_synced: 'In sync', code_billing_sync_state_unknown: 'Unknown', code_billing_sync_state_conflict: 'Conflict', code_billing_sync_state_error: 'Error',
   };
   // label.<domain>.<code> of the step-8 status_labels domains (the server's 20261124000100 rows; admin.js loads only some domains)

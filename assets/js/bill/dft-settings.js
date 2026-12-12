@@ -41,7 +41,8 @@
     // --- KSA account guard
     var check = c.account_check || null, view = D.accountView(check);
     var acctKids = [];
-    if (view.ok) acctKids.push(U.alertBox('success', c.mode === 'mock' || !view.enforced ? D.t('acct_ok_mock') : D.t('acct_ok')));
+    var prod = !!(window.Marsa && typeof window.Marsa.isProduction === 'function' && window.Marsa.isProduction());
+    if (view.ok) acctKids.push(U.alertBox('success', c.mode === 'mock' && !prod ? D.t('acct_ok_mock') : !view.enforced ? D.t('acct_ok_soft') : D.t('acct_ok')));
     else {
       acctKids.push(el('div', { class: 'alert alert-danger dft-ksa-block', role: 'alert', 'data-dft': 'ksa-block' }, [U.icon('alert'),
         el('div', { text: D.t('acct_block', { reason: D.t('acct_reason_' + view.reason) }) })]));

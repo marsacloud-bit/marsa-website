@@ -102,7 +102,7 @@
         acts.push(U.btn(t('edit_settings'), 'btn-secondary', function () { settingsDialog(c).then(B.done(api, sc, t('settings_saved'), load)); }));
       }
       var info = F.dl([
-        [t('f_mode'), B.pill('daftra_mode', c.mode || 'mock', api)],
+        [t('f_mode'), c.mode && !(c.mode === 'mock' && B.isProd()) ? B.pill('daftra_mode', c.mode, api) : el('span', { class: 'ops-muted', text: U.NONE })],
         [t('f_status'), B.pill('daftra_conn_status', c.status || 'not_connected', api)],
         [t('f_subdomain'), c.subdomain ? el('span', null, [B.ref(c.subdomain), el('span', { class: 'cell-sub', text: ' ' + t('subdomain_placeholder') })]) : el('span', { class: 'ops-muted', text: U.NONE })],
         [t('f_sync_enabled'), U.pill(c.sync_enabled ? 'success' : 'neutral', c.sync_enabled ? t('yes') : t('no'))],
@@ -128,7 +128,7 @@
     }
     function capabilitiesCard(c) {
       var caps = c.capabilities && typeof c.capabilities === 'object' ? c.capabilities : {};
-      var checked = !!c.capabilities_checked_at;
+      var checked = !!c.capabilities_checked_at, prod = B.isProd();
       var rows = B.CAPABILITY_KEYS.map(function (k) {
         var x = caps[k];
         var st = !x ? U.pill('neutral', t('cap_unchecked')) : x.supported ? U.pill('success', t('cap_supported')) : U.pill('danger', t('cap_unsupported'));
@@ -136,14 +136,15 @@
         return el('tr', { 'data-cap': k, class: x && !x.supported && B.PUSH_CAPABILITIES.indexOf(k) !== -1 ? 'bill-cap-missing' : null }, [
           U.td([el('span', { class: 'cell-main', text: B.lab('daftra_capability', k) }), el('span', { class: 'cell-sub' }, B.ref(k))]),
           U.td(st), U.td(el('span', { class: 'text-xs', text: use })),
-          U.td(x && x.evidence ? el('span', { class: 'text-xs', text: x.evidence === 'mock' ? t('evidence_mock') : x.evidence }) : null),
+          U.td(x && x.evidence ? el('span', { class: 'text-xs', text: x.evidence === 'mock' ? (prod ? t('evidence_pre') : t('evidence_mock')) : x.evidence }) : null),
           U.td(x && x.checked_at ? B.when(x.checked_at) : null, 'is-nowrap')
         ]);
       });
       var src = c.capabilities_source;
-      var sub = !checked ? t('cap_not_probed') : src === 'live' ? t('cap_source_live') : t('cap_source_mock');
+      var sub = !checked ? t('cap_not_probed') : src === 'live' ? t('cap_source_live') : prod ? t('cap_source_pre') : t('cap_source_mock');
+      // the warning only while the capabilities are not proven on the live account; production never names the mock
       return U.card(t('capabilities'), [
-        el('div', { class: 'alert alert-warning bill-cap-note', role: 'note' }, [U.icon('alert'), el('div', { text: t('cap_mock_only') })]),
+        src === 'live' ? null : el('div', { class: 'alert alert-warning bill-cap-note', role: 'note' }, [U.icon('alert'), el('div', { text: prod ? t('cap_verify_note') : t('cap_mock_only') })]),
         U.table([t('col_capability'), t('col_supported'), t('col_use'), t('col_evidence'), t('col_checked_at')], rows, { caption: t('capabilities') })
       ], null, { flush: true, sub: sub + (checked ? ' · ' + B.when(c.capabilities_checked_at) : ''), cls: 'bill-caps' });
     }
@@ -166,10 +167,16 @@
     }
     function settingsDialog(c) {
       var rates = Array.isArray(c.allowed_vat_rates) ? c.allowed_vat_rates : [0, 15];
+      // production: 'mock' is not offered for a connection that is not already mock and never the default; an existing
+      // connection keeps its current mode (mock included, labelled neutrally) so saving other settings never switches it
+      var prod = B.isProd();
+      var modeOpts = prod ? ['live_pending'] : ['mock', 'live_pending'];
+      if (c.mode && modeOpts.indexOf(c.mode) === -1) modeOpts.push(c.mode);
+      var modeValue = c.mode && modeOpts.indexOf(c.mode) !== -1 ? c.mode : prod ? 'live_pending' : 'mock';
       return U.formModal({
         title: t('edit_settings'), intro: t('settings_intro'), warn: null, submitText: t('save'),
         fields: [
-          { name: 'mode', label: t('f_mode'), type: 'select', required: true, value: c.mode || 'mock', options: ['mock', 'live_pending'].map(function (m) { return [m, B.lab('daftra_mode', m)]; }), hint: t('mode_hint') },
+          { name: 'mode', label: t('f_mode'), type: 'select', required: true, value: modeValue, options: modeOpts.map(function (m) { return [m, B.lab('daftra_mode', m)]; }), hint: t('mode_hint') },
           { name: 'subdomain', label: t('f_subdomain'), value: c.subdomain || '', ltr: true, max: 63, pattern: SUB_RE, patternMsg: t('subdomain_invalid'), placeholder: 'your-company', hint: t('subdomain_hint') },
           { name: 'sync_enabled', label: t('f_sync_enabled'), type: 'checkbox', value: !!c.sync_enabled, hint: t('sync_enabled_hint') },
           { name: 'default_service_vat_rate', label: t('f_default_vat') + ' %', required: true, ltr: true, inputmode: 'decimal', value: c.default_service_vat_rate != null ? String(+c.default_service_vat_rate) : '15', pattern: RATE_RE, patternMsg: t('rate_invalid') },

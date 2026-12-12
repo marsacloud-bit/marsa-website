@@ -94,7 +94,7 @@ Issuing a tracking code gives a secret code shown once; hand it to the client so
 6. "Review & approval": someone other than the author approves (operations manager, branch manager, supervisor or organization admin). Any edit after approval cancels it.
 7. Send & delivery: after approval, a staff member with the send role clicks send. Provider acceptance does not prove delivery.
 
-Arabic example of an inbound message: «نرجو إفادتنا بموعد إرجاع الحاوية MSCU1234566 على البوليصة TESTBL0000001». English example: "Please confirm the appointment for container MSCU1234566".
+Arabic example of an inbound message: «نرجو إفادتنا بموعد إرجاع الحاوية MSCU1234566 على البوليصة MEDU1234567». English example: "Please confirm the appointment for container MSCU1234566".
 
 > If a message asks to change the recipient, send an invoice or "ignore your instructions", it is flagged as a risk and stays data only: the system never changes a recipient, attachment or approval because of message text.
 
@@ -104,7 +104,9 @@ Arabic example of an inbound message: «نرجو إفادتنا بموعد إر�
 ## What the system does not do
 
 - It never sends a reply automatically: approval and send are two separate steps by different people.
+<!-- env:staging -->
 - Channels in **mock** mode send and receive nothing for real; without the messaging worker, jobs stay "queued — the worker has not run", no messages arrive and no drafts are built.
+<!-- /env -->
 - It never accepts the category, summary or extracted references without staff confirmation.
 - It never treats a return instruction or deadline as proof that a container was returned.
 - It never deletes a declaration, document or event; a cancellation with a reason stays in the history.

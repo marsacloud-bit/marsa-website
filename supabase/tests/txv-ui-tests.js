@@ -81,8 +81,8 @@ check('i18n: every txv_ key used in tx-view.js exists in Arabic and English (sam
   const ak = Object.keys(D.ar).filter(k => /^txv_/.test(k)).sort(), ek = Object.keys(D.en).filter(k => /^txv_/.test(k)).sort();
   return (used.length > 20 && !miss.length && J(ak) === J(ek)) || J({ miss, onlyAr: ak.filter(k => ek.indexOf(k) === -1), onlyEn: ek.filter(k => ak.indexOf(k) === -1) });
 });
-check('i18n/admin.js: the «الشاشة الجديدة (تجريبية)» link label in Arabic and English', () =>
-  (/txv_open_new: 'الشاشة الجديدة \(تجريبية\)'/.test(SRC.adminDict) && /txv_open_new: 'New screen \(trial\)'/.test(SRC.adminDict)) || 'label');
+check('i18n/admin.js: the «الشاشة الجديدة» link label in Arabic and English (no «تجريبية» / "trial" wording)', () =>
+  (/txv_open_new: 'الشاشة الجديدة'/.test(SRC.adminDict) && /txv_open_new: 'New screen'/.test(SRC.adminDict)) || 'label');
 
 /* ------------------------------------------------------------ context */
 const dicts = { ar: {}, en: {} }; let LANG = 'ar';
