@@ -4383,7 +4383,7 @@
 
   /* port appointments (G3.11) — a reschedule is a NEW row; the old one becomes 'rescheduled' */
   var APPT_COLS = 'id,org_id,transaction_id,container_id,terminal_party_id,appointment_at,window_minutes,appointment_no,driver_id,truck_id,' +
-    'status,status_reason,rescheduled_from_id,created_by,created_at,updated_at,transactions(id,ref,branch_id),containers(container_no)';
+    'status,status_reason,rescheduled_from_id,created_by,created_at,updated_at,transactions!port_appointments_tx_fk(id,ref,branch_id),containers(container_no)';
   var APPT_CLIENT_COLS = 'id,transaction_id,container_id,appointment_at,window_minutes,status';
   // f = { txId, containerId, status (code or array), terminalId, driverId, from, to (ISO / date), orgId, limit, offset, minimal }
   function listAppointments(f) {
@@ -4418,7 +4418,7 @@
   /* transport trips (G3.12) — cost / sell come only from tripFinance() (column grants) */
   // notes are API-selectable (staff only read trips); only cost / sell / currencies / cost_basis are outside the grant
   var TRIP_COLS = 'id,org_id,transaction_id,container_id,leg_no,carrier_id,driver_id,truck_id,origin,destination,planned_at,loaded_at,' +
-    'unloaded_at,status,status_reason,notes,created_by,created_at,updated_at,transactions(id,ref,branch_id),containers(container_no)';
+    'unloaded_at,status,status_reason,notes,created_by,created_at,updated_at,transactions!port_appointments_tx_fk(id,ref,branch_id),containers(container_no)';
   // f = { txId, containerId, status, carrierId, driverId, from, to (planned_at), anyAt, orgId, limit, offset }
   // anyAt (with from + to): the window matches planned_at, else loaded_at, else unloaded_at (a leg created
   // without a planned time still shows on a board once it is loaded / delivered)
