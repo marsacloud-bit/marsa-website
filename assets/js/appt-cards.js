@@ -84,7 +84,7 @@
     return out;
   }
   function pageLink(txId) { return 'ocr.html#appt-tx=' + encodeURIComponent(String(txId || '')); }
-  function txLink(txId) { return 'admin.html#tx/' + encodeURIComponent(String(txId || '')); }
+  function txLink(txId) { return 'admin.html#txv/' + encodeURIComponent(String(txId || '')); }
   // an ISO time (any offset) → 'YYYY-MM-DDTHH:mm' in Riyadh (UTC+3, no daylight saving); a local value stays as it is
   function riyadhLocal(v) {
     var s = western(v).trim();

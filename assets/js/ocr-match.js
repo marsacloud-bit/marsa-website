@@ -46,7 +46,6 @@
   var PURE = (function () {
     var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     function isUuid(s) { return UUID.test(String(s || '')); }
-    var KIND_SLOT = { commercial_invoice: 'invoice', bill_of_lading: 'bl', packing_list: 'packing', customs_declaration: 'declaration' };
     var BATCH_SLOT = { bl: 'bill_of_lading', invoice: 'commercial_invoice', packing: 'packing_list' };
     // ocr.html#match-tx=<tx>[&decl=<extraction>] → { tx, decl | null } | null
     function parseMatchTx(h) {
@@ -61,97 +60,14 @@
       return m && isUuid(m[1]) ? m[1].toLowerCase() : null;
     }
     function matchLink(id) { return isUuid(id) ? '#match=' + String(id).toLowerCase() : ''; }
-    // the reviewer's note of a saved match without the check-level line savedNote() appended ([…] on the last line)
-    function noteOfSaved(note) {
-      var lines = String(note || '').split('\n');
-      if (lines.length && /^\[[^\]\n]{1,80}\]$/.test(lines[lines.length - 1].trim())) lines.pop();
-      return lines.join('\n').trim().slice(0, 1000);
-    }
-    // the readings of a saved match: [slot, extraction id] for each one it was saved with
-    function savedMatchIds(m) {
-      m = m || {};
-      var out = [];
-      [['invoice', m.invoice_extraction_id], ['bl', m.bl_extraction_id], ['declaration', m.declaration_extraction_id], ['packing', m.packing_extraction_id]]
-        .forEach(function (x) { if (isUuid(x[1])) out.push(x); });
-      return out;
-    }
-    // the saved result vs the one computed again now: null when equal, else { saved, now } (overall + counts as text)
-    function savedDiff(m, R) {
-      if (!m || !R) return null;
-      var c = m.counts || {}, rc = R.counts || {};
-      var keys = ['match', 'partial', 'missing', 'mismatch'];
-      var same = m.overall === R.overall && keys.every(function (k) { return Number(c[k] || 0) === Number(rc[k] || 0); });
-      if (same) return null;
-      var txt = function (o, cc) { return o + ' ' + keys.map(function (k) { return Number(cc[k] || 0); }).join('/'); };
-      return { saved: txt(m.overall, c), now: txt(R.overall, rc) };
-    }
-    // the short summary of a saved match (the list item opened): its files (slot order) and only the differences found
-    // (mismatch, then partial, then missing; «match» / «info» rows are left out). names = [{ id, doc_type, source_name }]
-    var SUM_ORDER = { mismatch: 0, partial: 1, missing: 2 };
-    function sumVal(v, sep) {
-      if (v == null || v === '') return '';
-      var s = typeof v === 'object' ? (Array.isArray(v) ? v.map(function (x) { return x && typeof x === 'object' ? JSON.stringify(x) : String(x); }).join(sep || '، ') : JSON.stringify(v)) : String(v);
-      s = s.replace(/\s+/g, ' ').trim();
-      return s.length > 160 ? s.slice(0, 159) + '…' : s;
-    }
-    function savedSummary(m, names, sep) {
-      if (!m) return { files: [], diffs: [] };
-      var byId = {};
-      (Array.isArray(names) ? names : []).forEach(function (n) { if (n && n.id) byId[String(n.id).toLowerCase()] = n; });
-      var files = savedMatchIds(m).map(function (x) {
-        var n = byId[String(x[1]).toLowerCase()];
-        return { doc: x[0], name: n && n.source_name ? String(n.source_name) : '', pages: n && n.source_pages ? Number(n.source_pages) || null : null };
-      });
-      var diffs = [];
-      (Array.isArray(m.rows) ? m.rows : []).forEach(function (r, i) {
-        if (!r || !Object.prototype.hasOwnProperty.call(SUM_ORDER, r.status)) return;
-        var vals = {};
-        files.forEach(function (f) { vals[f.doc] = sumVal(r.values ? r.values[f.doc] : null, sep); });
-        diffs.push({ key: String(r.key || ''), status: r.status, critical: !!r.critical, label_ar: r.label_ar || r.key || '', label_en: r.label_en || r.key || '',
-          detail_ar: r.detail_ar || '', detail_en: r.detail_en || '', values: vals, i: i });
-      });
-      diffs.sort(function (a, b) { return SUM_ORDER[a.status] - SUM_ORDER[b.status] || (b.critical - a.critical) || a.i - b.i; });
-      diffs.forEach(function (d) { delete d.i; });
-      return { files: files, diffs: diffs };
-    }
+    // the saved-match helpers live in match-core.js (shared with the transaction screen's draft card, owner decision
+    // 2026-12-12 (5)); re-exported below unchanged
+    var CORE = window.MarsaMatchCore;
+    var noteOfSaved = CORE.noteOfSaved, savedMatchIds = CORE.savedMatchIds, savedDiff = CORE.savedDiff, savedSummary = CORE.savedSummary;
     function matchTxLink(tx, decl) {
       return 'ocr.html#match-tx=' + encodeURIComponent(String(tx || '')) + (isUuid(decl) ? '&decl=' + encodeURIComponent(String(decl)) : '');
     }
-    // the readings of a transaction (newest first, as listExtractions returns them) → { invoice, bl, packing } (the latest live one
-    // of each kind; the declaration comes from the declaration approval, never from this list)
-    function pickReadings(list) {
-      var out = {};
-      (Array.isArray(list) ? list : []).forEach(function (r) {
-        if (!r || r.voided_at || !isUuid(r.id)) return;
-        var k = KIND_SLOT[r.doc_type];
-        if (!k || k === 'declaration' || out[k]) return;
-        out[k] = r;
-      });
-      return out;
-    }
-    // a saved extraction row → a compareReadings entry (its values = the reading + the reviewer's corrections; the row is
-    // reused when the match is saved, never saved twice)
-    function readingOf(row, slot) {
-      row = row || {};
-      var vals = {}, fields = {}, list = [];
-      [row.extracted_fields, row.reviewed_fields].forEach(function (o) {
-        if (!o || typeof o !== 'object') return;
-        Object.keys(o).forEach(function (k) {
-          var v = o[k];
-          if (typeof v === 'number' && isFinite(v)) v = String(v);
-          if (typeof v === 'string' && v.trim() && /^[a-z_]{2,40}$/.test(k)) vals[k] = v.slice(0, 2000);
-        });
-      });
-      Object.keys(vals).forEach(function (k) { fields[k] = { value: vals[k], score: null }; list.push({ name: k, value: vals[k] }); });
-      var name = String(row.source_name || '').slice(0, 300);
-      return {
-        slot: slot, label: name, fileName: name, fields: fields,
-        items: Array.isArray(row.line_items) ? row.line_items.slice(0, 500) : [],
-        res: { fields: list, line_items: [], containers: [], doc_type: row.doc_type, detected_type: row.doc_type, kind: row.doc_type,
-          extraction_id: row.id, reused: true, transaction_id: row.transaction_id || null, mean_confidence: row.mean_confidence == null ? null : Number(row.mean_confidence) },
-        saved: { id: row.id, doc_type: row.doc_type, transaction_id: row.transaction_id || null, document_id: row.document_id || null }
-      };
-    }
+    var pickReadings = CORE.pickReadings, readingOf = CORE.readingOf;
     // the next step of the «إنشاء مسودة معاملة» / «ربط بمعاملة + نقل البيانات» chain. Every finished step is kept in the
     // state, so a retry after a failure continues where it stopped: readings → batch → attach (each slot) → draft (merge +
     // save) → create (new draft transaction) | approve (existing transaction) → match → done
@@ -291,6 +207,7 @@
       readingOf: readingOf, draftNext: draftNext, draftPayload: draftPayload, draftKey: draftKey, importerName: importerName };
   })();
   window.MarsaOcrMatchPure = PURE;
+  var PURE_CORE = window.MarsaMatchCore;
 
   ready(function () {
     var section = document.getElementById('ocr-match-section');
@@ -1736,10 +1653,7 @@
     // the saved note: the reviewer's note + one line with the check level (save_document_match has no field for it;
     // its rows / keys are fixed, the note is free text ≤ 1000)
     function savedNote() {
-      var tag = S.result && S.result.check_mode ? '[' + T('mx_check_meta') + ': ' + checkText(S.result.check_mode) + ']' : '';
-      var n = noteText();
-      if (!tag) return n;
-      return (n ? n.slice(0, 1000 - tag.length - 1) + '\n' : '') + tag;
+      return PURE_CORE.tagNote(noteText(), S.result && S.result.check_mode ? T('mx_check_meta') + ': ' + checkText(S.result.check_mode) : '');
     }
 
     /* ---------------------------------------------------------------
@@ -1876,23 +1790,9 @@
       var s = S.slots[k];
       return Object.keys(s.fields || {}).some(function (f) { return s.fields[f] && s.fields[f].corrected; });
     }
-    function payloadRows() {
-      return S.result.rows.map(function (r) {
-        var o = { key: r.key, label_ar: r.label_ar, label_en: r.label_en, values: {}, status: r.status, detail_ar: r.detail_ar, detail_en: r.detail_en,
-          critical: !!r.critical, conf: {}, pairs: {} };
-        // only the documents / pairs of this mode (the database refuses a declaration key in a two-way match)
-        Object.keys(PAIR_DOCS).forEach(function (p) {
-          var d = PAIR_DOCS[p];
-          if (S.result.documents.indexOf(d[0]) !== -1 && S.result.documents.indexOf(d[1]) !== -1) o.pairs[p] = r.pairs ? (r.pairs[p] || null) : null;
-        });
-        S.result.documents.forEach(function (k) {
-          o.values[k] = r.values[k] === undefined ? null : r.values[k];
-          o.conf[k] = r.conf ? (r.conf[k] == null ? null : r.conf[k]) : null;
-        });
-        if (correctedKeys(r)) o.corrected = true;
-        return o;
-      });
-    }
+    // the rows to save (match-core.js payloadRows: only the documents / pairs of this mode — the database refuses a declaration
+    // key in a two-way match; a row with a corrected value is marked)
+    function payloadRows() { return PURE_CORE.payloadRows(S.result, PAIR_DOCS, correctedKeys); }
     // one key per result to save: a retry after a lost answer does not store the match twice
     function idemKey() {
       if (!S.idem) S.idem = API && API.util && API.util.uuid ? API.util.uuid() : 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -2135,7 +2035,7 @@
           .map(function (k) { return docName(k) + ': ' + String(S.saved.extractions[k].id).slice(0, 8); }).join('، ');
         setSaveMsg(notes.length ? 'warning' : 'success', T('m_saved', { id: String(S.saved.match.id || '').slice(0, 8), docs: ids }) + (notes.length ? ' ' + notes.join(' ') : ''));
         // #match-tx: the three-way match is the last step before «اعتماد المعاملة» on the transaction page
-        if (S.matchTx && S.result.mode === 'three_way') setSaveLink('admin.html#tx/' + encodeURIComponent(S.matchTx.id), T('mx_mt_approve_link'), 'btn btn-primary btn-sm');
+        if (S.matchTx && S.result.mode === 'three_way') setSaveLink('admin.html#txv/' + encodeURIComponent(S.matchTx.id), T('mx_mt_approve_link'), 'btn btn-primary btn-sm');
         toast(T('m_saved_toast'), 'success');
         renderReview();
         loadRecent();
@@ -2195,7 +2095,7 @@
       if (D && D.txId) {
         var p = el('p', 'ocr-mx-draft-done');
         p.appendChild(document.createTextNode(T(D.target === 'existing' ? 'mx_draft_linked' : 'mx_draft_done', { ref: D.ref || '' }) + ' '));
-        var a = el('a', null, T('mx_draft_open')); a.href = 'admin.html#tx/' + encodeURIComponent(D.txId);
+        var a = el('a', null, T('mx_draft_open')); a.href = 'admin.html#txv/' + encodeURIComponent(D.txId);
         p.appendChild(a);
         box.appendChild(p);
         if (D.target !== 'existing') box.appendChild(el('p', 'text-sm text-muted', T('mx_draft_next')));
@@ -2465,7 +2365,7 @@
       orgP.then(function () { return ensureClient(D); }).then(step).then(function () { return attachOriginals(D, notes); }).then(function () {
         D.open = false;
         setSaveMsg(notes.length ? 'warning' : 'success', T(target === 'existing' ? 'mx_draft_linked' : 'mx_draft_done', { ref: D.ref || '' }) + (notes.length ? ' ' + notes.join(' ') : ''));
-        setSaveLink('admin.html#tx/' + encodeURIComponent(D.txId), T('mx_draft_open'));
+        setSaveLink('admin.html#txv/' + encodeURIComponent(D.txId), T('mx_draft_open'));
         toast(T(target === 'existing' ? 'mx_draft_linked_toast' : 'mx_draft_done_toast', { ref: D.ref || '' }), 'success');
         renderFasah();
         renderReview();
@@ -2524,12 +2424,15 @@
       mtHide(qsa('#ocr-match-save > p')[0]);
       mtHide($('ocr-match-json'));
       mtHide($('ocr-match-recent-block'));
+      // owner decision 2026-12-12 (5): the transaction is approved on its own screen (one «اعتماد المعاملة», the match
+      // checked inline); «اعتماد المراجعة» here looked required and is not — hidden in this fallback mode, never removed
+      mtHide($('ocr-match-approve'));
       var h1 = $('page-title');
       if (h1) {
         MT.h1 = h1.textContent;
         mtTitle('');
         MT.back = el('a', 'btn btn-secondary btn-sm ocr-mt-back', T('mx_mt_back'));
-        MT.back.href = 'admin.html#tx/' + encodeURIComponent(txId);
+        MT.back.href = 'admin.html#txv/' + encodeURIComponent(txId);
         if (h1.parentNode) h1.parentNode.insertBefore(MT.back, h1.nextSibling);
       }
       section.classList.add('is-match-tx');

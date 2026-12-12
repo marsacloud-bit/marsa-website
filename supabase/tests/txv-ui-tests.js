@@ -75,15 +75,18 @@ check('i18n: every txv_ key used in tx-view.js exists in Arabic and English (sam
   const dyn = ['txv_cause_declaration', 'txv_cause_declaration_released', 'txv_cause_appointment', 'txv_cause_trip', 'txv_cause_container_return', 'txv_cause_invoiced', 'txv_cause_movement',
     'txv_read_bl', 'txv_read_invoice', 'txv_read_packing', 'txv_read_declaration', 'txv_go_decl', 'txv_go_appt', 'txv_go_return', 'txv_go_bill', 'txv_kind_other',
     'txv_act_done', 'txv_act_open', 'txv_act_late', 'txv_act_todo', 'txv_act_archive',
-    'txv_approve_open', 'txv_appr_read', 'txv_appr_match', 'txv_appr_why_decl', 'txv_appr_why_match', 'txv_appr_ready', 'txv_appr_diff', 'txv_appr_role', 'txv_leaves_page'];
+    'txv_approve_open', 'txv_appr_read', 'txv_appr_match', 'txv_appr_why_decl', 'txv_appr_why_match', 'txv_appr_ready', 'txv_appr_diff', 'txv_appr_role', 'txv_leaves_page', 'txv_appr_inline'];
   const need = used.concat(dyn);
   const vars = s => (String(s).match(/\{[a-z]+\}/g) || []).sort().join();
   const miss = need.filter(k => !D.ar[k] || !D.en[k] || vars(D.ar[k]) !== vars(D.en[k]));
   const ak = Object.keys(D.ar).filter(k => /^txv_/.test(k)).sort(), ek = Object.keys(D.en).filter(k => /^txv_/.test(k)).sort();
   return (used.length > 20 && !miss.length && J(ak) === J(ek)) || J({ miss, onlyAr: ak.filter(k => ek.indexOf(k) === -1), onlyEn: ek.filter(k => ak.indexOf(k) === -1) });
 });
-check('i18n/admin.js: the «الشاشة الجديدة» link label in Arabic and English (no «تجريبية» / "trial" wording)', () =>
-  (/txv_open_new: 'الشاشة الجديدة'/.test(SRC.adminDict) && /txv_open_new: 'New screen'/.test(SRC.adminDict)) || 'label');
+// owner decision 2026-12-12 (4): #txv is THE screen; the old page's link back to it reads «شاشة المعاملة» (no «الشاشة
+// القديمة / الجديدة» wording anywhere in the dictionaries)
+check('i18n/admin.js: the old page\'s link «شاشة المعاملة» in Arabic and English; no «الشاشة القديمة / الجديدة» wording left', () =>
+  (/txv_open_screen: 'شاشة المعاملة'/.test(SRC.adminDict) && /txv_open_screen: 'Transaction screen'/.test(SRC.adminDict) && /esc\(tl\('txv_open_screen'\)\)/.test(SRC.admin)
+    && ![SRC.adminDict, SRC.opsDict].some(d => /الشاشة القديمة|الشاشة الجديدة|old screen|new screen/i.test(d))) || 'label');
 
 /* ------------------------------------------------------------ context */
 const dicts = { ar: {}, en: {} }; let LANG = 'ar';
@@ -142,7 +145,7 @@ function mkA(rc, st) {
     getTransactionShipment: id => ok(st.shipment || null),
     getTransactionDeclaration: id => ok(st.decl || null),
     setTransactionStatus: (id, s, note, key) => { rc.push(['setTransactionStatus', id, s, note, key]); return st.moveErr ? err(st.moveErr) : ok({ transaction_id: id, to: s }); },
-    uploadDocument: o => { rc.push(['uploadDocument', { kind: o.kind, transactionId: o.transactionId, source: o.source, sourceRef: o.sourceRef, name: o.file && o.file.name }]); return ok({ id: 'd-new', kind: o.kind, original_name: o.file.name }); },
+    uploadDocument: o => { rc.push(['uploadDocument', { kind: o.kind, transactionId: o.transactionId, source: o.source, sourceRef: o.sourceRef, name: o.file && o.file.name, visibility: o.visibility }]); return ok({ id: 'd-new', kind: o.kind, original_name: o.file.name }); },
     classifyDocument: (id, k, s) => { rc.push(['classifyDocument', id, k, s]); return ok({ id }); },
     aiExtract: o => { rc.push(['aiExtract', o.docType]); return ok({ kind: 'bill_of_lading' }); },
     documentUrl: (d, s) => { rc.push(['documentUrl', d.id, s]); return ok('https://x.supabase.co/signed'); },
@@ -153,7 +156,7 @@ function mkA(rc, st) {
     } : {})
   };
 }
-async function show(st, roles, over) {
+async function show(st, roles, over, pre) {
   const ctx = context(), rc = [];
   const A = mkA(rc, st);
   const mounted = [];
@@ -163,6 +166,7 @@ async function show(st, roles, over) {
   ctx.w.MarsaOps.txHost = { mount(host, ids, tx, h) { hooks = h; mounted.push(ids.slice()); ids.forEach(id => { const b = ctx.document.createElement('div'); b.setAttribute('data-section', id); b.className = 'ops-tx-section'; host.appendChild(b); }); } };
   const { api, log } = mkApi(ctx, A, roles || ['clearance_staff'], over);
   const root = ctx.document.createElement('div'); ctx.document.body.appendChild(root);
+  if (typeof pre === 'function') pre(ctx);
   await ctx.w.MarsaOps.views.txv.render(root, api, TX); await settle(10);
   return { ctx, root, rc, log, mounted, api, st, get hooks() { return hooks; } };
 }
@@ -202,10 +206,11 @@ const P = context().w.MarsaOps.views.txv._pure;
   let v = await show({ tx: txRow(), lc: lifecycle('o_active', { next: { code: 'appointment', manual: false } }), docs: [{ id: 'd1', kind: 'bill_of_lading', mime_type: 'application/pdf', original_name: 'BL.pdf' }],
     shipment: { shipment_data: { bl_number: 'TESTBL1' }, invoice_items: [{}], packing_items: [] }, decl: null });
   check('loads the transaction and its lifecycle, then the files', () => (v.rc[0][0] === 'getTransaction' && v.rc[1][0] === 'txLifecycle' && v.rc.some(c => c[0] === 'listDocuments' && c[1].transactionId === TX)) || J(v.rc));
-  check('header: «معاملة CC-2026-000123» (ref left-to-right), the current stage pill, client · branch, a link back to the old page', () => {
-    const h = v.root.querySelector('.txv-head'), old = v.root.querySelector('[data-act="txv-old"]');
+  check('header: «معاملة CC-2026-000123» (ref left-to-right), the current stage pill, client · branch, a small «عرض كامل» link to the old page, a back link', () => {
+    const h = v.root.querySelector('.txv-head'), full = v.root.querySelector('[data-act="txv-full"]'), back = v.root.querySelector('[data-act="txv-back"]');
     return (/CC-2026-000123/.test(txt(h)) && !!h.querySelector('bdi') && /نشطة/.test(txt(h.querySelector('.txv-pills'))) && /تجريبي — شركة الاختبار · جدة/.test(txt(h))
-      && !!old && old.getAttribute('href') === '#tx/' + TX) || txt(h);
+      && !!full && full.getAttribute('href') === '#tx/' + TX && txt(full) === 'عرض كامل' && !full.classList.contains('btn-primary')
+      && !v.root.querySelector('[data-act="txv-old"]') && !!back && back.getAttribute('href') === '#transactions') || txt(h);
   });
   check('three panes: stages, the stage, the files', () => !!(v.root.querySelector('.txv-pane-steps') && v.root.querySelector('.txv-pane-main') && v.root.querySelector('.txv-pane-docs')) || 'panes');
   check('right: 7 stage buttons, «نشطة» current (aria-current) and shown, «جديدة» done ✓, no «مسودة»', () => {
@@ -262,9 +267,20 @@ const P = context().w.MarsaOps.views.txv._pure;
       && v.rc.some(c => c[0] === 'getTransactionApproval' && c[1] === TX)) || txt(v.root.querySelector('.txv-next'));
   });
   v = await draftShow({ is_draft: true, declaration_approval: { extraction_id: EXT1 } });
-  check('declaration approved, no match: «طابق البيان مع الفاتورة والبوليصة» → ocr.html#match-tx=<tx>&decl=<extraction>, with the reason', () => {
+  // owner decision 2026-12-12 (5): the match is prepared in the draft card from the saved readings — the main button stays
+  // on the page («اعتمد المعاملة», focuses the card: an unticked confirmation box first, else its approve), never a link out
+  await acheck('declaration reading confirmed, no saved match: «اعتمد المعاملة» (primary, no link out) focuses the card\'s unticked box first, never approves', async () => {
     const b = v.root.querySelector('[data-act="txv-approve"]');
-    return (!!b && /طابق البيان/.test(txt(b)) && b.getAttribute('href') === 'ocr.html#match-tx=' + TX + '&decl=' + EXT1 && /لم تُحفظ مطابقة/.test(hintOf(v.root))) || txt(v.root.querySelector('.txv-next'));
+    const sec = v.root.querySelector('[data-section="draft_approval"]');
+    if (!b || !/اعتمد المعاملة/.test(txt(b)) || b.getAttribute('href') || !b.classList.contains('btn-primary') || !/بطاقة المسودة من القراءات المحفوظة/.test(hintOf(v.root))) return txt(v.root.querySelector('.txv-next'));
+    let pressed = 0, focused = '';
+    const cb = v.ctx.document.createElement('input'); cb.setAttribute('type', 'checkbox'); cb.focus = () => { focused = 'box'; }; sec.appendChild(cb);
+    const go = v.ctx.document.createElement('button'); go.setAttribute('data-act', 'txd-approve'); go.addEventListener('click', () => { pressed++; }); go.focus = () => { focused = 'approve'; }; sec.appendChild(go);
+    b.click(); await settle();
+    const first = focused;
+    cb.checked = true; focused = '';
+    b.click(); await settle();
+    return (pressed === 0 && first === 'box' && focused === 'approve') || J({ pressed, first, focused });
   });
   const READY = (overall, counts) => ({ is_draft: true, declaration_approval: { extraction_id: EXT1 }, last_three_way_match: { id: M1, declaration_extraction_id: EXT1, overall, counts } });
   v = await draftShow(READY('match', { match: 5 }));
@@ -295,12 +311,37 @@ const P = context().w.MarsaOps.views.txv._pure;
   v = await draftShow({ is_draft: true }, ['accountant']);
   check('without the role and before the declaration: a disabled button with both reasons, no link out', () => {
     const b = v.root.querySelector('[data-act="txv-approve"]');
-    return (!!b && b.disabled === true && !b.getAttribute('href') && /البيان التحضيري لم يُقرأ/.test(hintOf(v.root)) && /صلاحية العمليات/.test(hintOf(v.root))) || txt(v.root.querySelector('.txv-next'));
+    return (!!b && b.disabled === true && !b.getAttribute('href') && /لم تُؤكَّد قراءة البيان التحضيري/.test(hintOf(v.root)) && /صلاحية العمليات/.test(hintOf(v.root))) || txt(v.root.querySelector('.txv-next'));
   });
+  // review fix: the header follows the draft card (tx-draft.js listen / stateOf)
+  {
+    let fn = null;
+    const vv = await show({ tx: txRow({ is_draft: true, operational_status: 'new' }), lc: lifecycle('o_new', { next: { code: 'customs_declaration' } }),
+      appr: { is_draft: true, declaration_approval: { extraction_id: EXT1 } } }, null, null, ctx => { ctx.w.MarsaOps.txDraft.listen = (id, f) => { if (id === TX) fn = f; }; });
+    await acheck('the card cannot match (no invoice + B/L reading): the header shows «فتح المطابقة التفصيلية» (link) with the reason, the «اعتمد» button hidden', async () => {
+      if (typeof fn !== 'function') return 'no listener';
+      fn({ state: 'need_docs', approvable: false, text: 'لا توجد قراءة' }); await settle();
+      const l = vv.root.querySelector('[data-act="txv-approve-detail"]'), b = vv.root.querySelector('[data-act="txv-approve"]');
+      return (!!l && !l.hidden && l.getAttribute('href') === 'ocr.html#match-tx=' + TX + '&decl=' + EXT1 && /فتح المطابقة التفصيلية/.test(txt(l)) && b.hidden === true
+        && /تعذّرت المطابقة داخل البطاقة: لا توجد قراءة/.test(hintOf(vv.root))) || txt(vv.root.querySelector('.txv-next'));
+    });
+    await acheck('the card is ready with differences: «اعتمد المعاملة» back, the hint from the card\'s own result', async () => {
+      fn({ state: 'ready', approvable: true, clean: false }); await settle();
+      const l = vv.root.querySelector('[data-act="txv-approve-detail"]'), b = vv.root.querySelector('[data-act="txv-approve"]');
+      return (l.hidden === true && b.hidden === false && /اختلافات/.test(hintOf(vv.root))) || txt(vv.root.querySelector('.txv-next'));
+    });
+    await acheck('the card is ready and clean: «بلا اختلافات» in the hint', async () => {
+      fn({ state: 'ready', approvable: true, clean: true }); await settle();
+      return /بلا اختلافات/.test(hintOf(vv.root)) || hintOf(vv.root);
+    });
+  }
   eq('approveStep (pure): await_decl / await_match / ready / ready+diff / no API state',
     [P.approveStep({ is_draft: true }, true, TX).kind, P.approveStep({ is_draft: true, declaration_approval: { extraction_id: EXT1 } }, true, TX).key,
       P.approveStep(READY('match', {}), true, TX).kind, P.approveStep(READY('mismatch', { mismatch: 1 }), true, TX).confirm, P.approveStep(null, true, TX).kind],
-    ['link', 'txv_appr_match', 'approve', true, 'open']);
+    ['link', 'txv_approve', 'approve', true, 'open']);
+  eq('approveStep (pure): await_match is an in-page approve (kind approve, the inline reason, the detailed page kept as a link value only)',
+    (function () { const s2 = P.approveStep({ is_draft: true, declaration_approval: { extraction_id: EXT1 } }, true, TX); return [s2.kind, s2.why, s2.detail, s2.href || null]; })(),
+    ['approve', ['txv_appr_inline'], 'ocr.html#match-tx=' + TX + '&decl=' + EXT1, null]);
   v = await show({ tx: txRow({ operational_status: 'empty_return' }), lc: lifecycle('o_empty', { next: { code: 'operationally_complete', manual: true, docs_missing: [] } }) });
   await acheck('a manual next stage: «انقل المعاملة إلى «تحت الفوترة»» → confirm → setTransactionStatus(tx, next, \'\', idem) → reload', async () => {
     const b = v.root.querySelector('[data-act="txv-move"]');
@@ -429,8 +470,19 @@ const P = context().w.MarsaOps.views.txv._pure;
     { can(set, br) { return br !== 'other-branch' && ['opsWriter', 'staff'].indexOf(set) !== -1; } });
   check('an ops writer of ANOTHER branch: the move button and the drop box are disabled (the old page\'s branch rule)', () => {
     const b = v.root.querySelector('[data-act="txv-move"]'), inp = v.root.querySelector('.txv-file');
-    return (!!b && b.disabled === true && inp.disabled === true && /صلاحية العمليات في فرع المعاملة/.test(txt(v.root.querySelector('.txv-drop')))) || 'branch';
+    return (!!b && b.disabled === true && inp.disabled === true && /لموظفي فرع المعاملة/.test(txt(v.root.querySelector('.txv-drop')))) || 'branch';
   });
+  // review fix: uploading follows the old page's «إضافة مستند آخر» rule (the branch staff, R.staff), not the ops writers
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), docs: [] }, ['accountant'], { can(set) { return set === 'staff'; } });
+  await acheck('a staff member without the ops-writer role (accountant…) may upload: the drop box is enabled and the file is saved; no «تعديل البيانات»', async () => {
+    const inp = v.root.querySelector('.txv-file');
+    if (inp.disabled) return 'drop disabled';
+    inp.files = [{ name: 'BL 1.pdf', size: 10 }]; inp.dispatch('change'); await settle();
+    v.root.querySelector('[data-act="txv-save"]').click(); await settle(8);
+    return (v.rc.some(c => c[0] === 'uploadDocument') && !v.root.querySelector('[data-act="txv-edit"]') && !!v.root.querySelector('.txv-upopts')) || J(v.rc.map(c => c[0]));
+  });
+  v = await show({ tx: txRow({ cancelled_at: '2026-12-01' }), lc: lifecycle('o_active', { cancelled: true }), docs: [] }, ['clearance_staff']);
+  check('a cancelled transaction: no upload (the drop box disabled, no options)', () => (v.root.querySelector('.txv-file').disabled === true && !v.root.querySelector('.txv-upopts')) || 'cancelled upload');
   v = await show({ tx: txRow({ operational_status: 'customs_declaration' }), lc: null, lcErr: true });
   check('the lifecycle cannot be read: a warning with «أعد المحاولة», and the parts of the transaction\'s own stage are still shown', () => {
     const m = v.root.querySelector('.txv-pane-main');
@@ -710,6 +762,244 @@ const P = context().w.MarsaOps.views.txv._pure;
     return (n === 2 && /t\('ev_archive'\)/.test(adm) && d.ar && d.ar.ev_archive === 'أرشيف' && d.en && d.en.ev_archive === 'Archive') || J({ n, ar: d.ar && d.ar.ev_archive });
   });
   check('tx-view.js: answers go only through answerTxAction (no direct table write)', () => (/'answerTxAction'/.test(SRC.view) && !/tx_action_answers/.test(SRC.view)) || 'write');
+
+
+  /* ---------------------------------------------------------- one screen (owner decision 2026-12-12 (4)) */
+  section('one transaction screen: the old page\'s actions through OPS.txTools');
+  const ADM = SRC.admin, VIEW = SRC.view;
+  // a stand-in for admin.js OPS.txTools: records every call; done() is kept to be run by the test
+  function tools(log, o) {
+    o = o || {};
+    const rec = name => function () { const a = Array.prototype.slice.call(arguments); log.push([name].concat(a.filter(x => typeof x !== 'function' && !(x && typeof x === 'object' && x.id && x.ref)).concat(a.filter(x => x && x.ref).map(x => x.id)))); const f = a.filter(x => typeof x === 'function')[0]; if (f) log.done = f; };
+    return { prime: (tx, docs) => log.push(['prime', tx && tx.id, Array.isArray(docs) ? docs.length : null]), edit: rec('edit'), token: rec('token'), docClassify: rec('docClassify'),
+      docVisibility: rec('docVisibility'), docVoid: rec('docVoid'), docVersion: rec('docVersion'), correctStage: rec('correctStage'), docsOverride: rec('docsOverride'),
+      statusChoices: () => o.choices || [], docsMissingText: () => 'بوليصة الشحن', mayOverride: () => !!o.override,
+      canDocs: tx => !!tx && !tx.cancelled_at && o.canDocs !== false, backHref: () => '#register' };
+  }
+  const withTools = (log, o) => ctx => { ctx.w.MarsaOps.txTools = tools(log, o); };
+  let tl0 = [];
+  v = await show({ tx: txRow(), lc: lifecycle('o_active', { next: { code: 'appointment', manual: false } }), docs: [] }, ['clearance_staff'], null, withTools(tl0));
+  check('head: «تعديل البيانات», «⋯ المزيد» → «إصدار رمز تتبع», «عرض كامل» (#tx/<id>), a back link to the register', () => {
+    const h = v.root.querySelector('.txv-head');
+    return (!!h.querySelector('[data-act="txv-edit"]') && !!h.querySelector('.txv-menu [data-act="txv-token"]') && h.querySelector('[data-act="txv-full"]').getAttribute('href') === '#tx/' + TX
+      && h.querySelector('[data-act="txv-back"]').getAttribute('href') === '#register' && h.querySelectorAll('.btn-primary').length === 0) || txt(h);
+  });
+  await acheck('«تعديل البيانات» primes the cache and opens the old dialog; its done() reloads this screen only (no route)', async () => {
+    const n = v.rc.filter(c => c[0] === 'getTransaction').length;
+    v.root.querySelector('[data-act="txv-edit"]').click(); await settle();
+    const iP = tl0.map(x => x[0]).lastIndexOf('prime'), iE = tl0.map(x => x[0]).lastIndexOf('edit');
+    if (!(iP !== -1 && iE > iP && tl0[iE][1] === TX && typeof tl0.done === 'function')) return J(tl0);
+    tl0.done(); await settle(8);
+    return (v.rc.filter(c => c[0] === 'getTransaction').length === n + 1 && !!v.root.querySelector('.txv-pane-docs')) || J(v.rc.map(c => c[0]));
+  });
+  await acheck('«إصدار رمز تتبع» from the «⋯» menu', async () => {
+    v.root.querySelector('[data-act="txv-token"]').click(); await settle();
+    return tl0.some(x => x[0] === 'token' && x[1] === TX) || J(tl0);
+  });
+  tl0 = [];
+  v = await show({ tx: txRow({ cancelled_at: '2026-12-01' }), lc: lifecycle('o_active', { cancelled: true }), docs: [{ id: 'd1', kind: 'other', classification_status: 'unreviewed', original_name: 'a.pdf' }] }, ['clearance_staff'], null, withTools(tl0, { choices: [{ code: 'transport', back: false }] }));
+  check('cancelled: no edit, no tracking code, no stage correction, no document actions (read only); «عرض كامل» stays', () =>
+    (!v.root.querySelector('[data-act="txv-edit"]') && !v.root.querySelector('[data-act="txv-token"]') && !v.root.querySelector('[data-act="txv-correct"]')
+      && !v.root.querySelector('.txv-doc-acts') && !!v.root.querySelector('[data-act="txv-full"]')) || txt(v.root.querySelector('.txv-head')));
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), docs: [] }, ['accountant'], null, withTools([]));
+  check('a role that may not edit operations: no «تعديل البيانات», no tracking code', () => (!v.root.querySelector('[data-act="txv-edit"]') && !v.root.querySelector('[data-act="txv-token"]')) || txt(v.root.querySelector('.txv-head')));
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), docs: [] }, ['clearance_staff']);
+  check('without OPS.txTools (another host page) the screen still renders, read only, with «عرض كامل»', () =>
+    (!v.root.querySelector('[data-act="txv-edit"]') && !!v.root.querySelector('[data-act="txv-full"]') && !!v.root.querySelector('.txv-pane-main')) || txt(v.root));
+
+  section('documents: classify, «⋯», voided, upload options');
+  tl0 = [];
+  const DOCS = [{ id: 'd1', kind: 'bill_of_lading', classification_status: 'unreviewed', original_name: 'BL.pdf', visibility: 'internal' },
+    { id: 'd2', kind: 'commercial_invoice', classification: 'commercial_invoice', classification_status: 'confirmed', original_name: 'INV.pdf', visibility: 'client' },
+    { id: 'd3', kind: 'other', classification_status: 'confirmed', original_name: 'old.pdf', voided_at: '2026-12-02' }];
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), docs: DOCS }, ['clearance_staff'], null, withTools(tl0));
+  check('an unreviewed document has «تصنيف»; a classified one only «⋯» (change classification · hide from the client · new version · void); voided ones hidden', () => {
+    const li = v.root.querySelector('.txv-docs').children;
+    const a = li[0], b = li[1];
+    return (li.length === 2 && !!a.querySelector('[data-act="txv-doc-classify"][data-doc-id="d1"]') && /لم يُصنَّف/.test(txt(a)) && !b.querySelector('[data-doc-id]')
+      && /إخفاء عن العميل/.test(txt(b.querySelector('.txv-menu-list'))) && /إظهار للعميل/.test(txt(a.querySelector('.txv-menu-list'))) && /نسخة جديدة/.test(txt(b)) && /إبطال المستند/.test(txt(b))) || li.map(txt);
+  });
+  check('the row says what the menu does not: «ظاهر للعميل» on a client document only', () => {
+    const li = v.root.querySelector('.txv-docs').children;
+    return (/ظاهر للعميل/.test(txt(li[1])) && !/ظاهر للعميل/.test(txt(li[0]))) || li.map(txt);
+  });
+  await acheck('«تصنيف» / «إظهار للعميل» / «إبطال المستند» call the old dialogs with this transaction and document', async () => {
+    const li = v.root.querySelector('.txv-docs').children;
+    li[0].querySelector('[data-act="txv-doc-classify"]').click();
+    li[0].querySelector('[data-act="txv-doc-visibility"]').click();
+    li[1].querySelector('[data-act="txv-doc-void"]').click(); await settle();
+    return (tl0.some(x => x[0] === 'docClassify' && x[1] === TX && x[2] === 'd1') && tl0.some(x => x[0] === 'docVisibility' && x[2] === 'd1' && x[3] === 'client')
+      && tl0.some(x => x[0] === 'docVoid' && x[2] === 'd2')) || J(tl0);
+  });
+  await acheck('a document action\'s done() reloads the files only (no transaction reload)', async () => {
+    const n = v.rc.filter(c => c[0] === 'getTransaction').length, d = v.rc.filter(c => c[0] === 'listDocuments').length;
+    tl0.done(); await settle(8);
+    return (v.rc.filter(c => c[0] === 'getTransaction').length === n && v.rc.filter(c => c[0] === 'listDocuments').length === d + 1) || J(v.rc.map(c => c[0]));
+  });
+  await acheck('«إظهار المستندات الملغاة» reloads with includeVoided and lists the voided one struck, «ملغى», without actions', async () => {
+    const cb = v.root.querySelector('[data-act="txv-show-voided"]'); cb.checked = true; cb.dispatch('change'); await settle(8);
+    const last = v.rc.filter(c => c[0] === 'listDocuments').pop();
+    const li = v.root.querySelector('.txv-docs').children, vd = li.filter(x => x.classList.contains('is-voided'))[0];
+    return (last[1].includeVoided === true && li.length === 3 && !!vd && /ملغى/.test(txt(vd)) && !vd.querySelector('.txv-doc-acts')) || J({ last, n: li.length });
+  });
+  {
+    const tlx = [];
+    const D2 = [{ id: 'd5', kind: 'commercial_invoice', classification_status: 'confirmed', original_name: 'INV v2.pdf', visibility: 'internal', version: 2, uploaded_by: 'u9', uploaded_at: '2026-12-03' },
+      { id: 'd6', kind: 'other', classification_status: 'confirmed', original_name: 'x.pdf', voided_at: '2026-12-02', void_reason: 'نسخة خاطئة' }];
+    const vx = await show({ tx: txRow(), lc: lifecycle('o_active'), docs: D2 }, ['clearance_staff'], null, ctx => {
+      ctx.w.MarsaOps.txTools = Object.assign(tools(tlx), { names: ids => Promise.resolve(ids.reduce((o, i) => { o[i] = 'سالم'; return o; }, {})), docOpen: id => tlx.push(['docOpen', id]) });
+    });
+    const cb = vx.root.querySelector('[data-act="txv-show-voided"]'); cb.checked = true; cb.dispatch('change'); await settle(10);
+    const li = vx.root.querySelector('.txv-docs').children;
+    check('documents row: «نسخة 2», the void reason on a voided one, the uploader and date in the tooltip (the old documents table)', () =>
+      (/نسخة 2/.test(txt(li[0])) && /سبب الإبطال: نسخة خاطئة/.test(txt(li[1])) && /رفعه سالم /.test(li[0].querySelector('.txv-doc').getAttribute('title') || '')) || J(li.map(txt)));
+    await acheck('opening a document uses the old page\'s docOpen (the tab opened at once, popup blockers) — no late window.open', async () => {
+      li[0].querySelector('.txv-doc').click(); await settle();
+      return (tlx.some(x => x[0] === 'docOpen' && x[1] === 'd5') && !vx.rc.some(c => c[0] === 'documentUrl') && vx.ctx.opened.length === 0) || J({ tlx, rc: vx.rc.map(c => c[0]) });
+    });
+  }
+  await acheck('the checklist «تصنيف» opens the classification dialog here (no «من الشاشة القديمة» toast)', async () => {
+    const n = v.log.toasts.length;
+    v.hooks.classifyShortcut('d1'); await settle();
+    return (tl0.filter(x => x[0] === 'docClassify' && x[2] === 'd1').length === 2 && v.log.toasts.length === n) || J({ tl0, t: v.log.toasts });
+  });
+  await acheck('upload options: «يظهر للعميل», source «e-mail» and a reference go with the next file; the defaults stay internal · upload', async () => {
+    const pane = v.root.querySelector('.txv-pane-docs');
+    pane.querySelector('[data-up="visibility"]').value = 'client'; pane.querySelector('[data-up="source"]').value = 'email'; pane.querySelector('[data-up="source_ref"]').value = ' أحمد ';
+    const inp = pane.querySelector('input[type="file"]'); inp.files = [{ name: 'BL 9.pdf', size: 10 }]; inp.dispatch('change'); await settle();
+    pane.querySelector('[data-act="txv-save"]').click(); await settle(8);
+    const up = v.rc.filter(c => c[0] === 'uploadDocument').pop();
+    return (up && up[1].visibility === 'client' && up[1].source === 'email' && up[1].sourceRef === 'أحمد' && up[1].kind === 'bill_of_lading'
+      && !!v.root.querySelector('.txv-dl[data-vis="client"]') && /سيظهر للعميل/.test(txt(v.root.querySelector('.txv-dl')))) || J(up);
+  });
+  await acheck('«يظهر للعميل» goes with that drop only: the option is back to «داخلي», the next drop is internal (no visibility sent)', async () => {
+    const pane = v.root.querySelector('.txv-pane-docs');
+    if (pane.querySelector('[data-up="visibility"]').value !== 'internal') return 'not reset';
+    const inp = pane.querySelector('input[type="file"]'); inp.files = [{ name: 'INV 2.pdf', size: 10 }]; inp.dispatch('change'); await settle();
+    const row = pane.querySelectorAll('.txv-dl').filter(x => !x.getAttribute('data-vis') && /INV 2/.test(txt(x)))[0];
+    if (!row) return 'no row';
+    row.querySelector('[data-act="txv-save"]').click(); await settle(8);
+    const up = v.rc.filter(c => c[0] === 'uploadDocument').pop();
+    return (up && up[1].name === 'INV 2.pdf' && up[1].visibility === undefined) || J(up);
+  });
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), docs: [] }, ['clearance_staff'], null, withTools([]));
+  await acheck('upload options untouched: internal (no visibility sent), source «upload», no reference', async () => {
+    const pane = v.root.querySelector('.txv-pane-docs');
+    const inp = pane.querySelector('input[type="file"]'); inp.files = [{ name: 'BL 9.pdf', size: 10 }]; inp.dispatch('change'); await settle();
+    pane.querySelector('[data-act="txv-save"]').click(); await settle(8);
+    const up = v.rc.filter(c => c[0] === 'uploadDocument').pop();
+    return (up && up[1].visibility === undefined && up[1].source === 'upload' && up[1].sourceRef === undefined) || J(up);
+  });
+
+  section('stages: correction, documents override, lifecycle notes, never automatic');
+  const MV = () => lifecycle('o_empty', { next: { code: 'operationally_complete', manual: true, docs_missing: [] } });
+  tl0 = [];
+  v = await show({ tx: txRow({ operational_status: 'empty_return' }), lc: MV(), docs: [], moveErr: 'MRS_DOCS_MISSING' }, ['operations_manager', 'clearance_staff'], null, withTools(tl0, { override: true, choices: [{ code: 'transport', back: true }] }));
+  check('«تصحيح المرحلة…»: a small link next to the ONE main button (not primary)', () => {
+    const c = v.root.querySelector('[data-act="txv-correct"]');
+    return (!!c && !c.classList.contains('btn-primary') && v.root.querySelectorAll('.txv-next .btn-primary').length === 1) || txt(v.root.querySelector('.txv-next'));
+  });
+  await acheck('it opens the old stage form (correctStage) for this transaction', async () => {
+    v.root.querySelector('[data-act="txv-correct"]').click(); await settle();
+    return tl0.some(x => x[0] === 'correctStage' && x[1] === TX) || J(tl0);
+  });
+  await acheck('a move refused for missing documents → the «تجاوز المستندات» dialog for a senior role (no error toast)', async () => {
+    const n = v.log.toasts.length;
+    v.root.querySelector('[data-act="txv-move"]').click(); await settle(8);
+    const o = tl0.filter(x => x[0] === 'docsOverride').pop();
+    return (!!o && o[1] === TX && o[2] === 'operationally_complete' && o[3] === 'بوليصة الشحن' && !v.log.toasts.slice(n).some(x => x[1] === 'danger')) || J({ tl0, t: v.log.toasts });
+  });
+  tl0 = [];
+  v = await show({ tx: txRow({ operational_status: 'empty_return' }), lc: MV(), docs: [], moveErr: 'MRS_DOCS_MISSING' }, ['clearance_staff'], null, withTools(tl0, { override: false }));
+  await acheck('…and for a clerk: the plain message (complete them, or ask a manager), no override dialog; no «تصحيح المرحلة» without choices', async () => {
+    v.root.querySelector('[data-act="txv-move"]').click(); await settle(8);
+    return (!tl0.some(x => x[0] === 'docsOverride') && v.log.toasts.some(x => x[1] === 'danger' && /اطلب من المدير/.test(x[0])) && !v.root.querySelector('[data-act="txv-correct"]')) || J({ tl0, t: v.log.toasts });
+  });
+  v = await show({ tx: txRow({ is_draft: true, operational_status: 'new' }), lc: lifecycle('o_new', { next: { code: 'customs_declaration' } }), docs: [] }, ['clearance_staff'], null, withTools([], { choices: [{ code: 'customs_declaration', back: false }] }));
+  check('a draft: no «تصحيح المرحلة» (its one action is the approval)', () => !v.root.querySelector('[data-act="txv-correct"]') || 'shown');
+  const LCN = lifecycle('o_opdone', { next: { code: 'empty_return', manual: false, containers_not_returned: 2, docs_missing: ['appointment'] } });
+  LCN.pending_containers = ['TSTU 1234568', 'TSTU 7654320']; LCN.follow_up_required = true;
+  v = await show({ tx: txRow({ operational_status: 'transport' }), lc: LCN, docs: [] }, ['clearance_staff'], null, withTools([]));
+  check('lifecycle notes under the main button: containers not returned (n), documents missing, the pending containers (LTR), the follow-up warning', () => {
+    const n = v.root.querySelector('.txv-lc-notes');
+    return (!!n && /2/.test(txt(n)) && /بطاقة الموعد/.test(txt(n)) && n.querySelector('bdi[dir="ltr"]') && /TSTU 1234568, TSTU 7654320/.test(txt(n.querySelector('bdi'))) && !!n.querySelector('.is-warn')) || txt(v.root.querySelector('.txv-next'));
+  });
+  check('never automatic: tx-view.js calls setTransactionStatus in ONE place (move, after the confirm); the correction dialog only on its submit', () => {
+    const calls = (VIEW.match(/'setTransactionStatus'/g) || []).length;
+    const mv = VIEW.slice(VIEW.indexOf('function move(a, b)'), VIEW.indexOf('/* ---- left: the files'));
+    const cs = ADM.slice(ADM.indexOf('function correctStage(tx, done)'), ADM.indexOf('OPS.txTools = {'));
+    return (calls === 1 && /U\.confirm\([\s\S]*U\.call\(api, 'setTransactionStatus'/.test(mv) && /onSubmit: function \(form\) \{[\s\S]*api\.setTransactionStatus\(tx\.id, st, note, key\)/.test(cs)
+      && (cs.match(/setTransactionStatus/g) || []).length === 1 && !/under_billing|'closed'/.test(cs)) || J({ calls });
+  });
+
+  section('alerts / Today: MarsaOps.pendingFocus opens the step that holds the section');
+  eq('stepForSection: the shown step first, else the first step that holds it, null for a folded / unknown one',
+    [P.stepForSection(steps, 'appointment_cards', 'o_active', [{ id: 'appointment_cards' }]), P.stepForSection(steps, 'empty_return', 'o_opdone', [{ id: 'empty_return' }]),
+      P.stepForSection(steps, 'msg-thread', 'o_active', [{ id: 'msg-thread' }]), P.stepForSection(steps, 'x', 'o_active', [])], ['o_opdone', 'o_opdone', null, null]);
+  let ctxRef = null;
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), docs: [] }, ['clearance_staff'], null, ctx => { ctxRef = ctx; ctx.w.MarsaOps.pendingFocus = { tx: TX, section: 'appointment_cards' }; });
+  check('an alert for the appointment cards: that step is shown (not the current one) and the note is used up', () =>
+    (/منتهية تشغيليًا/.test(txt(v.root.querySelector('.txv-stage-title'))) && ctxRef.w.MarsaOps.pendingFocus === null && v.mounted[0].indexOf('appointment_cards') !== -1) || txt(v.root.querySelector('.txv-stage-title')));
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), docs: [] }, ['clearance_staff'], null, ctx => { ctxRef = ctx; ctx.w.MarsaOps.pendingFocus = { tx: TX, section: 'empty_return', open: 'rx' }; });
+  check('the empty-return note stays for tx-return.js (it opens its own proofs form)', () => (ctxRef.w.MarsaOps.pendingFocus && ctxRef.w.MarsaOps.pendingFocus.section === 'empty_return') || 'cleared');
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), docs: [] }, ['clearance_staff'], null, ctx => { ctxRef = ctx; ctx.w.MarsaOps.pendingFocus = { tx: TX, section: 'msg-thread' }; });
+  check('a folded section (messages): the current step stays, «المزيد» is opened and mounted', () => {
+    const det = v.root.querySelector('.txv-more');
+    return (/نشطة/.test(txt(v.root.querySelector('.txv-stage-title'))) && det && det.open === true && v.mounted.some(m => m.indexOf('msg-thread') !== -1) && ctxRef.w.MarsaOps.pendingFocus === null) || J(v.mounted);
+  });
+  v = await show({ tx: txRow(), lc: lifecycle('o_active'), docs: [] }, ['clearance_staff'], null, ctx => { ctxRef = ctx; ctx.w.MarsaOps.pendingFocus = { tx: '00000000-0000-4000-8000-000000000999', section: 'appointment_cards' }; });
+  check('a note for another transaction is left alone', () => (/نشطة/.test(txt(v.root.querySelector('.txv-stage-title'))) && !!ctxRef.w.MarsaOps.pendingFocus) || 'used');
+
+  section('routing, wording, parity (static)');
+  check('review fixes (admin.js): «إضافة ملاحظة» in «سجل الأحداث» also on a cancelled transaction (the old page\'s rule); the «سبب مطلوب» error by language (no Arabic dictionary in English)', () =>
+    (/\/\/ a note may be added on a cancelled transaction too[^\n]*\n\s*if \(canAt\(tx\.branch_id, R\.staff\)\) \{/.test(ADM) && !/api\.i18n\.ar\.errors\.MRS_NOTE_REQUIRED/.test(ADM)
+      && /function noteRequiredText\(\)/.test(ADM)) || 'admin review fixes');
+  check('review fixes (txv.css): on a phone the document «⋯» list stays anchored to the row end and never wider than the screen', () => {
+    const css = rd('assets/css/pages/txv.css');
+    return (/\.txv-head-actions \.txv-menu-list \{ inset-inline-end: auto; inset-inline-start: 0; \}/.test(css) && /\.txv-doc-menu \.txv-menu-list \{ inset-inline-start: auto; inset-inline-end: 0; \}/.test(css)
+      && /max-width: calc\(100vw - 24px\)/.test(css)) || 'css';
+  });
+  check('admin.js: DETAIL and app-shell ADMIN_ALIAS know txv (nav highlight, org switch back to the overview)', () =>
+    (/var DETAIL = \{[^}]*txv: 'transactions'/.test(ADM) && /var ADMIN_ALIAS = \{[^}]*txv: 'transactions'/.test(rd('assets/js/app-shell.js'))) || 'detail');
+  check('every in-app transaction link opens #txv/<id> (only «عرض كامل» in tx-view.js and the client portal keep #tx/)', () => {
+    const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : /\.js$/.test(e.name) ? [path.join(d, e.name)] : []);
+    const bad = [];
+    walk(path.join(ROOT, 'assets', 'js')).forEach(f => {
+      const rel = path.relative(ROOT, f).split(path.sep).join('/');
+      if (rel === 'assets/js/portal.js' || rel === 'assets/js/config.js') return;
+      fs.readFileSync(f, 'utf8').split('\n').forEach((ln, i) => {
+        if (/^\s*(\/\/|\*)/.test(ln)) return;
+        if (/'(admin\.html)?#tx\/'\s*\+|href="#tx\/' \+/.test(ln) && !(rel === 'assets/js/ops/tx-view.js' && /'data-act': 'txv-full'/.test(ln))) bad.push(rel + ':' + (i + 1));
+      });
+    });
+    return !bad.length || J(bad);
+  });
+  check('rpt/register.js: a row click accepts #txv/ (and #tx/)', () => /\^#txv\?\\\//.test(rd('assets/js/rpt/register.js')) || 'regex');
+  check('every registered transaction section is reachable in #txv (a stage or «المزيد»)', () => {
+    const files = ['assets/js/ops/fee-reader.js', 'assets/js/bill/tx-bill.js', 'assets/js/rpt/audit-diff.js', 'assets/js/msg/tx-msg.js', 'assets/js/ops/tx-appt.js', 'assets/js/ops/tx-decl.js',
+      'assets/js/fin/tx-fin.js', 'assets/js/admin.js', 'assets/js/ops/tx-docs.js', 'assets/js/ops/tx-legacy.js', 'assets/js/ops/tx-draft.js', 'assets/js/ops/tx-return.js', 'assets/js/ops/drivers.js',
+      'assets/js/ops/tx-sections.js', 'assets/js/ops/tx-storage.js'];
+    const ids = new Set();
+    files.forEach(f => { const src = rd(f); let m; const re = /id: '([a-z_-]+)',\s*order:/g; while ((m = re.exec(src))) ids.add(m[1]); });
+    const reach = new Set(Object.keys(P.SECTIONS_OF).flatMap(k => P.SECTIONS_OF[k]).concat(P.MORE_SECTIONS));
+    const miss = Array.from(ids).filter(x => !reach.has(x));
+    return (ids.size >= 28 && !miss.length) || J({ n: ids.size, miss });
+  });
+  check('admin.js: the screen-only sections are txvOnly and the old page skips them; OPS.txTools wraps the old dialogs with a done()', () =>
+    (/id: 'tx_data', order: 1, txvOnly: true/.test(ADM) && /id: 'tx_log', order: 3, txvOnly: true/.test(ADM) && /!s\.txvOnly && \(s\.placement === 'top'\) === !!top/.test(ADM)
+      && /function txEdit\(id, done\)/.test(ADM) && /function docClassify\(txId, id, done\)/.test(ADM) && /function containerDialog\(txId, ctrId, done\)/.test(ADM)
+      && /var after = typeof done === 'function' \? done : rerender;/.test(ADM) && /OPS\.txTools = \{/.test(ADM)) || 'tools');
+  check('i18n: the ported dialogs\' txa_* keys exist in Arabic and English with the same {vars}', () => {
+    const ctx = { window: { MarsaI18n: { register(ns, d) { ctx.got = d; } } } }; vm.runInNewContext(SRC.adminDict, ctx);
+    const d = ctx.got, used = Array.from(new Set((ADM.match(/tl\('(txa_[a-z_]+)'/g) || []).map(x => x.slice(4, -1))));
+    const vars = s => (String(s).match(/\{[a-z]+\}/g) || []).sort().join();
+    const miss = used.filter(k => !d.ar[k] || !d.en[k] || vars(d.ar[k]) !== vars(d.en[k]));
+    return (used.length > 50 && !miss.length) || J(miss);
+  });
+  check('ops.js: «تجاوز المستندات» wording without «الشاشة القديمة»; the full view «عرض كامل» / "Full view"', () => {
+    const ctx = { window: {} }; vm.runInNewContext(SRC.opsDict, ctx); const D = ctx.window.MarsaOpsDict;
+    return (D.ar.txv_full_view === 'عرض كامل' && D.en.txv_full_view === 'Full view' && !/القديمة/.test(D.ar.txv_move_docs) && !/old/.test(D.en.txv_move_docs)) || J([D.ar.txv_move_docs]);
+  });
 
   console.log('\n' + '-'.repeat(70));
   if (fails.length) { console.log('FAILURES:'); fails.forEach(f => console.log('  - ' + f)); }

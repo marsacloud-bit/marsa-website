@@ -156,22 +156,33 @@
     document.querySelectorAll('[data-site-platform-only]').forEach(function (el) { el.hidden = true; });   // texts about the platform name
   }
   // [data-site-swap]: the platform name inside a fixed text (and its aria-label) → the office name
-  // the platform display name (one source: MarsaI18n.brand) + the provisional names it replaced
-  var BRAND = I18N && typeof I18N.brand === 'function' ? I18N.brand() : 'Blue Sea';
-  var BRAND_RE = BRAND.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  var PLATFORM_WORD = new RegExp(BRAND_RE + '|مرسى( MARSA)?|MARSA', 'g');
+  // the platform display name (one source: MarsaI18n.brand) + the provisional names it replaced.
+  // Read at use time (the name depends on the language): every form of the platform name — the bilingual
+  // full forms first (they contain the short ones), then the short Arabic / English names.
+  function esc(v) { return String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function brandForms() {
+    var out = [];
+    var add = function (v) { if (v && out.indexOf(v) < 0) out.push(v); };
+    if (I18N && typeof I18N.brandFull === 'function') { add(I18N.brandFull('ar')); add(I18N.brandFull('en')); }
+    if (I18N && typeof I18N.brand === 'function') { add(I18N.brand('ar')); add(I18N.brand('en')); }
+    add('البحر الأزرق — Blue Sea'); add('Blue Sea (البحر الأزرق)'); add('البحر الأزرق'); add('Blue Sea');
+    return out.sort(function (a, b) { return b.length - a.length; });
+  }
+  function brandRe() { return brandForms().map(esc).join('|'); }
+  function fullRe() { return new RegExp(brandForms().filter(function (v) { return / — |\(/.test(v); }).map(esc).join('|'), 'g'); }
+  function platformWord() { return new RegExp(brandRe() + '|مرسى( MARSA)?|MARSA', 'g'); }
   function swapText(el, name) {
     // [data-brand] inside a swapped text now shows the office: i18n.js must not refill it
     if (el.querySelectorAll) el.querySelectorAll('[data-brand]').forEach(function (b) { b.removeAttribute('data-brand'); b.removeAttribute('dir'); });
     var walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false), n;
     while ((n = walk.nextNode())) {
       if (n._siteOrig === undefined) n._siteOrig = n.nodeValue;
-      n.nodeValue = n._siteOrig.replace(PLATFORM_WORD, name);
+      n.nodeValue = n._siteOrig.replace(platformWord(), name);
     }
     var aria = el.getAttribute('aria-label');
     if (aria !== null) {
       if (!el.hasAttribute('data-site-orig-aria')) el.setAttribute('data-site-orig-aria', aria);
-      el.setAttribute('aria-label', el.getAttribute('data-site-orig-aria').replace(PLATFORM_WORD, name));
+      el.setAttribute('aria-label', el.getAttribute('data-site-orig-aria').replace(platformWord(), name));
     }
   }
   function setSwaps(name) {
@@ -185,7 +196,9 @@
   }
   // «مرسى | MARSA — وصف» → «المكتب — وصف»; «من نحن | مرسى MARSA» → «من نحن | المكتب»; «المدونة» → «المدونة | المكتب»
   function titled(t, name) {
-    var PLATFORM = new RegExp(BRAND_RE + '|مرسى|MARSA|Marsa');
+    // the bilingual name holds its own ' — ': collapse it first so it is not read as the title's separator
+    t = String(t).replace(fullRe(), I18N && typeof I18N.brand === 'function' ? I18N.brand() : 'البحر الأزرق');
+    var PLATFORM = new RegExp(brandRe() + '|مرسى|MARSA|Marsa');
     var bar = t.indexOf(' | '), dash = t.indexOf(' — ');
     if (bar > 0) {
       var head = t.slice(0, bar);

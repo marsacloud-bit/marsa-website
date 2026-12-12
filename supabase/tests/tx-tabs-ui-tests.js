@@ -49,6 +49,12 @@ files.forEach(f => {
 ['draft_approval', 'readiness'].forEach(x => ids.delete(x));
 ids.delete('custody');   // a client-page section (clientSections), not a transaction one
 if (/id: 'audit-trail'/.test(rd('assets/js/rpt/audit-diff.js'))) ids.add('audit-trail');
+// owner decision 2026-12-12 (4): the #txv screen's own sections (txvOnly: its data / containers / log) are never rendered on
+// this page — it has its own cards for them
+const txvOnly = (admin.match(/id: '([a-z_-]+)', order: \d+, txvOnly: true/g) || []).map(m => m.match(/id: '([a-z_-]+)'/)[1]);
+txvOnly.forEach(x => ids.delete(x));
+check('the #txv-only sections (tx_data / tx_containers / tx_log) are skipped by the old page (renderTxSections)', () =>
+  (JSON.stringify(txvOnly) === JSON.stringify(['tx_data', 'tx_containers', 'tx_log']) && /!s\.txvOnly && \(s\.placement === 'top'\) === !!top/.test(admin)) || JSON.stringify(txvOnly));
 check('every transaction section is mapped to a tab (' + ids.size + ')', () => {
   const missing = [...ids].filter(id => !MAP[id]);
   return (ids.size >= 18 && !missing.length) || 'missing: ' + missing.join(', ');

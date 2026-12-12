@@ -357,8 +357,8 @@ function billingJobsStatic() {
     (/function errText\(e\)/.test(SRC.billing) && /K\.errorText\(e\)/.test(SRC.billing) && /errText\(\{ code: j\.last_error_code/.test(SRC.billing) && /errText\(a\.error\)/.test(SRC.billing)) || 'errText');
   check('the kind filter lists the step-7 job kinds', () =>
     ['product_match', 'client_import', 'invoice_lookup', 'legacy_scan', 'supplier_search', 'purchase_push'].every(k => SRC.billing.indexOf("'" + k + "'") !== -1) || 'kinds');
-  check('the job target: a transaction (invoice_lookup / purchase_push) links #tx/<id>, a run says «تشغيلة دفترة», not «المنشأة»', () =>
-    (/if \(j\.transaction_id\) return el\('a', \{ class: 'ops-ref', href: '#tx\/' \+ j\.transaction_id/.test(SRC.billing) && /if \(j\.run_id\)/.test(SRC.billing)) || 'target');
+  check('the job target: a transaction (invoice_lookup / purchase_push) links #txv/<id>, a run says «تشغيلة دفترة», not «المنشأة»', () =>
+    (/if \(j\.transaction_id\) return el\('a', \{ class: 'ops-ref', href: '#txv\/' \+ j\.transaction_id/.test(SRC.billing) && /if \(j\.run_id\)/.test(SRC.billing)) || 'target');
 }
 
 async function connectionFlow() {

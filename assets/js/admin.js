@@ -938,7 +938,8 @@
   // transaction detail sections, sorted by order; each fails on its own
   // top: only the sections with placement 'top' (rendered above admin.js' own cards: the readiness banner); else the rest
   function renderTxSections(host, tx, top) {
-    var list = (Array.isArray(OPS.txSections) ? OPS.txSections : []).filter(function (s) { return s && typeof s.render === 'function' && (s.placement === 'top') === !!top; })
+    // txvOnly: the #txv screen's own sections (its data / containers / log): this page has its own cards for them
+    var list = (Array.isArray(OPS.txSections) ? OPS.txSections : []).filter(function (s) { return s && typeof s.render === 'function' && !s.txvOnly && (s.placement === 'top') === !!top; })
       .slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
     var seen = {};
     list.forEach(function (s) {
@@ -1338,7 +1339,7 @@
      A ?query (from dashboard tiles) sets the view's server filters once,
      then the hash is normalised to #view.
      ------------------------------------------------------------------ */
-  var DETAIL = { request: 'requests', tx: 'transactions', client: 'clients', import: 'imports' };
+  var DETAIL = { request: 'requests', tx: 'transactions', txv: 'transactions', client: 'clients', import: 'imports' };
   var ROUTE_FILTERS = { requests: ['status'], transactions: ['status', 'branchId'], messages: ['status'], imports: ['status'] };
   function parseHash() {
     var h = (location.hash || '').replace(/^#/, ''), q = '';
@@ -1892,7 +1893,7 @@
         // («أكمل المستندات», «راجع الموعد»…) and lands on that section of the transaction (MarsaOps.alertTarget)
         var go = typeof OPS.alertTarget === 'function' ? OPS.alertTarget(x) : null;
         var goText = go ? opsT('ops.' + go.label, null, t('tdy_open')) : t('tdy_open');
-        var goA = el('a', { class: 'tdy-go', href: x.transaction_id ? '#tx/' + x.transaction_id : '#alerts', text: goText, 'aria-label': goText + ' — ' + title });
+        var goA = el('a', { class: 'tdy-go', href: x.transaction_id ? '#txv/' + x.transaction_id : '#alerts', text: goText, 'aria-label': goText + ' — ' + title });
         if (go) goA.addEventListener('click', function () { OPS.pendingFocus = go.section ? { tx: go.tx, section: go.section } : null; });
         return el('li', null, [
           todayChip(tone, opsT('ops.severity_' + x.severity, null, t('tdy_sev_' + tone))),
@@ -1907,7 +1908,7 @@
         var ctr = x.containers && x.containers.container_no, ref = x.transactions && x.transactions.ref;
         var st4 = ['requested', 'confirmed', 'completed', 'missed'].indexOf(x.status) >= 0 ? x.status : 'requested';
         var goText = opsT('ops.al_go_appt', null, t('tdy_open'));
-        var goA = x.transaction_id ? el('a', { class: 'tdy-go', href: '#tx/' + x.transaction_id, text: goText, 'aria-label': goText + (ref ? ' — ' + ref : '') }) : null;
+        var goA = x.transaction_id ? el('a', { class: 'tdy-go', href: '#txv/' + x.transaction_id, text: goText, 'aria-label': goText + (ref ? ' — ' + ref : '') }) : null;
         if (goA) goA.addEventListener('click', function () { OPS.pendingFocus = { tx: x.transaction_id, section: 'appointments' }; });
         return el('li', null, [
           el('span', { class: 'tdy-time num', dir: 'ltr', text: todayTime(x.appointment_at) }),
@@ -1941,7 +1942,7 @@
           el('thead', null, el('tr', null, [t('col_ref'), t('tdy_col_client'), t('tdy_col_bl'), t('col_port'), t('tdy_col_stage')].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
           el('tbody', null, txRows.map(function (x) {
             return el('tr', null, [
-              el('td', { class: 'tdy-nowrap' }, [el('a', { href: '#tx/' + x.id }, el('bdi', { dir: 'ltr', class: 'num', text: x.ref || '' })),
+              el('td', { class: 'tdy-nowrap' }, [el('a', { href: '#txv/' + x.id }, el('bdi', { dir: 'ltr', class: 'num', text: x.ref || '' })),
                 x.is_draft && !x.cancelled_at ? [' ', pillNode('warning', draftText())] : null]),   // a draft is marked as on the register
               el('td', { text: (x.clients && x.clients.name_ar) || '—' }),
               el('td', { class: 'tdy-nowrap' }, x.bl_number ? el('bdi', { dir: 'ltr', class: 'num', text: x.bl_number }) : '—'),
@@ -2033,12 +2034,12 @@
         }
         cols3.push(dCard(t('nearest_deadlines'), cc.error ? dAlert('danger', errText(cc.error)) : miniList((cc.data || []).map(function (c) {
           var n = daysFrom(c.return_deadline);
-          return { href: '#tx/' + c.transaction_id, title: [el('bdi', { dir: 'ltr', class: 'num', text: c.container_no || '' }), c.transactions && c.transactions.ref ? [' · ', el('bdi', { dir: 'ltr', class: 'num adm-muted', text: c.transactions.ref })] : null],
+          return { href: '#txv/' + c.transaction_id, title: [el('bdi', { dir: 'ltr', class: 'num', text: c.container_no || '' }), c.transactions && c.transactions.ref ? [' · ', el('bdi', { dir: 'ltr', class: 'num adm-muted', text: c.transactions.ref })] : null],
             sub: fmtWhen(c.return_deadline) + ' · ' + lbl('container_return_status', c.return_status),
             side: pillNode(n == null ? 'muted' : n < 0 ? 'danger' : n <= 3 ? 'warning' : 'muted', dueText(c.return_deadline)) };
         }), t('empty_deadlines')), [el('a', { class: 'btn btn-sm btn-ghost', href: '#transactions?status=', text: t('see_all') })]));
         cols3.push(dCard(t('recent_activity'), ee.error ? dAlert('danger', errText(ee.error)) : miniList((ee.data || []).map(function (e) {
-          return { href: '#tx/' + e.transaction_id, title: eventText(e), sub: who(e.actor) + ' · ' + fmtWhen(e.created_at, true),
+          return { href: '#txv/' + e.transaction_id, title: eventText(e), sub: who(e.actor) + ' · ' + fmtWhen(e.created_at, true),
             side: e.transactions && e.transactions.ref ? el('bdi', { dir: 'ltr', class: 'num adm-muted', text: e.transactions.ref }) : null };
         }), t('empty_activity'))));
         out.appendChild(el('div', { class: 'adm-cols' + (cols3.length > 2 ? ' adm-cols-3' : '') }, cols3));
@@ -2090,7 +2091,7 @@
           actions += '<button class="btn btn-sm btn-primary" type="button" data-act="req-convert" data-id="' + esc(q.id) + '">تحويل إلى معاملة</button>';
           actions += '<button class="btn btn-sm btn-secondary adm-btn-danger" type="button" data-act="req-reject" data-id="' + esc(q.id) + '">رفض الطلب</button>';
         }
-        if (tx) actions += '<a class="btn btn-sm btn-primary" href="#tx/' + esc(tx.id) + '">فتح المعاملة ' + ltr(tx.ref) + '</a>';
+        if (tx) actions += '<a class="btn btn-sm btn-primary" href="#txv/' + esc(tx.id) + '">فتح المعاملة ' + ltr(tx.ref) + '</a>';
         var html = head('طلب ' + ltr(q.ref), badge('request_status', q.status) + ' · ' + esc(lbl('source', q.source)) + ' · ' + fmtDateTime(q.created_at), actions, '#requests');
         if (q.status_note) html += alertBox(q.status === 'rejected' ? 'danger' : 'warning', 'ملاحظة الحالة: ' + esc(q.status_note) + (q.reviewed_by ? ' — ' + esc(who(q.reviewed_by)) + '، ' + fmtDateTime(q.reviewed_at) : ''), true);
         var applicant = kv([
@@ -2193,7 +2194,7 @@
             if (cr.error) return errText(cr.error);
             var d = cr.data || {};
             toast('تم إنشاء المعاملة ' + (d.ref || '') + (d.client_created ? ' وملف عميل جديد.' : '.'), 'success');
-            go('#tx/' + d.transaction_id); return true;
+            go('#txv/' + d.transaction_id); return true;
           });
         }
       });
@@ -2668,7 +2669,7 @@
                 var msg = apiErr(dupHit);
                 if (cx && cx.error) {
                   toast(LX ? LX.t('dup_race_not_cancelled', { ref: tx.ref || '', e: msg }) : msg, 'error');
-                  go('#tx/' + tx.id);
+                  go('#txv/' + tx.id);
                   return true;
                 }
                 return { stop: (LX ? LX.t('dup_race_cancelled', { ref: tx.ref || '', e: msg }) : msg) };
@@ -2696,7 +2697,7 @@
               if (r === true) return true;
               if (r && r.stop) return r.stop;
               toast(t('txnew_done', { ref: tx.ref || '' }) + (warn.length ? ' ' + t('txnew_with_warnings', { list: warn.join(' · ') }) : ''), warn.length ? 'warning' : 'success');
-              go('#tx/' + tx.id);
+              go('#txv/' + tx.id);
               return true;
             });
           });
@@ -2781,7 +2782,7 @@
       }
       var cols = [
         { id: 'ref', label: t('col_ref'), value: function (x) { return x.ref; }, cell: function (x) {
-          return [refCell(x.ref, '#tx/' + x.id),
+          return [refCell(x.ref, '#txv/' + x.id),
             x.transaction_type === 're_export' ? [' ', pillNode('warning', opsLabel('transaction_type', 're_export'))] : null,
             x.cargo_unit_type === 'roro' ? [' ', pillNode('info', 'Ro-Ro')] : null,
             // 20261127000100: a draft transaction (made from the B/L + invoice readings, not approved yet)
@@ -2801,7 +2802,7 @@
       out.appendChild(listView({
         key: 'transactions', rows: r.data || [], total: r.count, error: r.error, serverSearch: true,
         placeholder: t('ph_transactions'), empty: t('empty_transactions'), tools: tools, columns: cols,
-        href: function (x) { return '#tx/' + x.id; },
+        href: function (x) { return '#txv/' + x.id; },
         text: function (x) { return [x.ref, x.bl_number, x.house_bl_number, x.declaration_no, x.chassis_no, x.clients && x.clients.name_ar, x.branches && x.branches.name_ar, x.port_of_discharge, ownerStage(x.operational_status, SM[x.id]), lbl('operational_status', x.operational_status), x.cancelled_at ? cancelledText() : '', x.is_draft ? draftText() : ''].join(' '); }
       }));
       return out;
@@ -2831,11 +2832,12 @@
         var LX = legacyTx(), cancelled = !!t.cancelled_at, roro = t.cargo_unit_type === 'roro';
         // a cancelled transaction is read-only (every write RPC answers MRS_BAD_TRANSITION cancelled)
         var canOps = canAt(t.branch_id, R.opsWriter) && !cancelled, canTr = canAt(t.branch_id, R.transportWriter) && !cancelled;
-        // the new three-pane screen of this transaction (ops/tx-view.js), next to this page while it settles
-        var actions = OPS.views && OPS.views.txv ? '<a class="btn btn-sm btn-secondary" href="#txv/' + esc(t.id) + '" data-act="tx-new-view">' + esc(tl('txv_open_new')) + '</a>' : '';
+        // owner decision 2026-12-12 (4): the three-pane screen (ops/tx-view.js, #txv/<id>) is THE transaction screen; this
+        // page stays reachable as its «عرض كامل», and this link is the way back to it
+        var actions = OPS.views && OPS.views.txv ? '<a class="btn btn-sm btn-primary" href="#txv/' + esc(t.id) + '" data-act="tx-new-view">' + esc(tl('txv_open_screen')) + '</a>' : '';
         if (canOps) {
-          actions += '<button class="btn btn-sm btn-ghost" type="button" data-act="tx-edit" data-id="' + esc(t.id) + '">تعديل البيانات</button>';
-          actions += '<button class="btn btn-sm btn-ghost" type="button" data-act="tx-token" data-id="' + esc(t.id) + '">إصدار رمز تتبع</button>';
+          actions += '<button class="btn btn-sm btn-ghost" type="button" data-act="tx-edit" data-id="' + esc(t.id) + '">' + esc(tl('txa_edit_btn')) + '</button>';
+          actions += '<button class="btn btn-sm btn-ghost" type="button" data-act="tx-token" data-id="' + esc(t.id) + '">' + esc(tl('txa_token_title')) + '</button>';
         }
         var html = head('معاملة ' + ltr(t.ref) + (cancelled ? ' ' + pillHtml('danger', cancelledText()) : '') + (t.is_draft && !cancelled ? ' ' + pillHtml('warning', draftText()) : '') +
             (t.transaction_type === 're_export' ? ' ' + pillHtml('warning', opsLabel('transaction_type', 're_export')) : ''),
@@ -2850,34 +2852,34 @@
         html += LX ? '<div class="lx-stepper-host" data-lx-stepper></div>' : stagesHtml;
 
         var info = kv([
-          ['العميل', t.clients ? '<a href="#client/' + esc(t.clients.id) + '">' + esc(t.clients.name_ar) + '</a>' : T.common.none, true],
-          ['الطلب الأصلي', req ? '<a href="#request/' + esc(req.id) + '">' + ltr(req.ref) + '</a>' : T.common.none, true],
-          ['نوع العملية', lbl('direction', t.operation) + ' · ' + lbl('mode', t.mode)], ['الخدمة', lbl('service', t.service)],
-          ['ميناء الشحن', t.port_of_loading], ['ميناء الوصول', t.port_of_discharge], ['البلد', t.country],
-          ['وصف البضاعة', t.goods_description], ['رمز HS', ltr(t.hs_code), true], ['الخط الملاحي', t.shipping_line],
+          [tl('txa_client'), t.clients ? '<a href="#client/' + esc(t.clients.id) + '">' + esc(t.clients.name_ar) + '</a>' : T.common.none, true],
+          [tl('txa_request'), req ? '<a href="#request/' + esc(req.id) + '">' + ltr(req.ref) + '</a>' : T.common.none, true],
+          [tl('txa_operation'), lbl('direction', t.operation) + ' · ' + lbl('mode', t.mode)], [tl('txa_service'), lbl('service', t.service)],
+          [tl('txa_pol'), t.port_of_loading], [tl('txa_pod'), t.port_of_discharge], [tl('txa_country'), t.country],
+          [tl('txa_goods'), t.goods_description], [tl('txa_hs'), ltr(t.hs_code), true], [tl('txa_line'), t.shipping_line],
           // the two B/L numbers named as on the form, by mode (B/L · MAWB / HAWB · consignment note)
           [blLabels(t.mode).master, ltr(t.bl_number), true]].concat('house_bl_number' in t ? [[blLabels(t.mode).house, ltr(t.house_bl_number), true]] : []).concat([
-          ['رقم البيان الجمركي', ltr(t.declaration_no), true],
-          ['تاريخ البيان', fmtDate(t.declaration_date), true], ['نوع البيان', t.declaration_type],
-          ['عدد الحاويات', num(t.container_count), true], ['عدد الطرود', t.package_count != null ? num(t.package_count) : T.common.none, true],
-          ['تاريخ الوصول المتوقع', fmtDate(t.eta), true], [tl('tx_responsible'), t.responsible_user_id ? esc(who(t.responsible_user_id)) : T.common.none, true],
-          ['ملاحظات', t.notes]
+          [tl('txa_decl_no'), ltr(t.declaration_no), true],
+          [tl('txa_decl_date'), fmtDate(t.declaration_date), true], [tl('txa_decl_type'), t.declaration_type],
+          [tl('txa_ctr_count'), num(t.container_count), true], [tl('txa_pkg_count'), t.package_count != null ? num(t.package_count) : T.common.none, true],
+          [tl('txa_eta'), fmtDate(t.eta), true], [tl('tx_responsible'), t.responsible_user_id ? esc(who(t.responsible_user_id)) : T.common.none, true],
+          [tl('txa_notes'), t.notes]
         ]));
-        var status = '<div class="adm-status-now"><div><span class="text-xs text-muted">الحالة التشغيلية</span>' + (cancelled ? pillHtml('danger', cancelledText()) : stageHtml(t.operational_status, TS)) +
-          '</div><div><span class="text-xs text-muted">الحالة المالية (مرجعية فقط حتى إطلاق الفوترة)</span>' + badge('financial_status', t.financial_status) + '</div></div>' +
-          '<p class="text-xs text-muted">آخر تغيير: ' + fmtDateTime(t.status_changed_at) + '</p>';
+        var status = '<div class="adm-status-now"><div><span class="text-xs text-muted">' + esc(tl('txa_op_status')) + '</span>' + (cancelled ? pillHtml('danger', cancelledText()) : stageHtml(t.operational_status, TS)) +
+          '</div><div><span class="text-xs text-muted">' + esc(tl('txa_fin_status')) + '</span>' + badge('financial_status', t.financial_status) + '</div></div>' +
+          '<p class="text-xs text-muted">' + esc(tl('txa_last_change', { d: fmtDateTime(t.status_changed_at) })) + '</p>';
         var choices = cancelled ? [] : statusChoices(t);
         if (cancelled) {
           status += '<p class="text-sm text-muted">' + esc(LX ? LX.t('cancelled_frozen') : T.common.notAllowed) + '</p>';
         } else if (choices.length) {
           status += '<form class="adm-status-form" data-form="tx-status" data-id="' + esc(t.id) + '">' +
-            field({ name: 'status', label: 'الحالة الجديدة', type: 'select', req: true, options: '<option value="">اختر الحالة</option>' + choices.map(function (c) {
-              return '<option value="' + esc(c.code) + '" data-back="' + (c.back ? '1' : '') + '">' + esc(ownerStageDetail(c.code, TS)) + (c.back ? ' — تصحيح للخلف (يلزم سبب)' : '') + '</option>';
+            field({ name: 'status', label: tl('txa_cs_to'), type: 'select', req: true, options: '<option value="">' + esc(tl('txa_cs_pick')) + '</option>' + choices.map(function (c) {
+              return '<option value="' + esc(c.code) + '" data-back="' + (c.back ? '1' : '') + '">' + esc(ownerStageDetail(c.code, TS)) + (c.back ? ' — ' + esc(tl('txa_cs_back')) : '') + '</option>';
             }).join('') }) +
-            field({ name: 'note', label: 'ملاحظة / سبب', type: 'textarea', rows: 2, attrs: ' maxlength="2000"', hint: 'الملاحظة داخلية ولا تظهر للعميل. السبب إلزامي عند الرجوع لمرحلة سابقة.' }) +
-            '<button class="btn btn-primary btn-sm" type="submit">تغيير الحالة</button></form>';
+            field({ name: 'note', label: tl('txa_cs_note'), type: 'textarea', rows: 2, attrs: ' maxlength="2000"', hint: tl('txa_cs_note_hint') }) +
+            '<button class="btn btn-primary btn-sm" type="submit">' + esc(tl('txa_cs_submit')) + '</button></form>';
           if (cur < order.indexOf('operationally_complete')) {
-            status += '<p class="form-hint">لا يمكن الوصول إلى «' + esc(ownerStageDetail('operationally_complete', TS)) + '» قبل توثيق إرجاع كل حاوية بإيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع) مؤكّد أو استثناء موثّق.</p>';
+            status += '<p class="form-hint">' + esc(tl('txa_cs_return_hint', { s: ownerStageDetail('operationally_complete', TS) })) + '</p>';
           }
         } else {
           status += '<p class="text-sm text-muted">' + T.common.notAllowed + '</p>';
@@ -2926,10 +2928,10 @@
         var evHtml = res[2].error ? alertBox('danger', errText(res[2].error)) : timeline(events, docs);
         if (canAt(t.branch_id, R.staff)) {
           evHtml += '<form class="adm-note-form" data-form="tx-note" data-id="' + esc(t.id) + '">' +
-            field({ name: 'note', label: 'إضافة ملاحظة', type: 'textarea', rows: 2, req: true, attrs: ' maxlength="2000"', full: true }) +
-            '<button class="btn btn-sm btn-primary" type="submit">إضافة إلى السجل</button></form>';
+            field({ name: 'note', label: tl('txa_note_add'), type: 'textarea', rows: 2, req: true, attrs: ' maxlength="2000"', full: true }) +
+            '<button class="btn btn-sm btn-primary" type="submit">' + esc(tl('txa_note_submit')) + '</button></form>';
         }
-        html += card('سجل الأحداث', '<p class="form-hint">السجل للإضافة فقط: لا يُعدّل ولا يُحذف. للتصحيح أضف ملاحظة جديدة توضّح السبب.</p>' + evHtml, '', 'adm-txc-log');
+        html += card(esc(tl('txa_sec_log')), '<p class="form-hint">' + esc(tl('txa_log_hint')) + '</p>' + evHtml, '', 'adm-txc-log');
         // G3 sections (MarsaOps.txSections) are DOM nodes: the escaped markup above becomes a fragment first
         var tpl = document.createElement('template');
         tpl.innerHTML = html;
@@ -3026,12 +3028,14 @@
     }).join('') + '</ol>';
   }
 
-  function txEdit(id) {
+  // done (optional): what runs after a save instead of rerender() — the #txv screen refreshes itself only (OPS.txTools)
+  function txEdit(id, done) {
     var c = TX_CACHE[id]; if (!c) return;
+    var after = typeof done === 'function' ? done : rerender;
     var t = c.tx, LX = legacyTx(), lxf = null;
     if (t.cancelled_at) return toast(LX ? LX.t('cancelled_frozen') : T.common.notAllowed, 'warning');
     openDialog({
-      title: 'تعديل بيانات المعاملة ' + t.ref, wide: true,
+      title: tl('txa_edit_title', { ref: t.ref || '' }), wide: true,
       // legacy step 2: port / terminal / cargo unit / transport mode / declaration notes (assets/js/ops/tx-legacy.js)
       onOpen: function (b) {
         // the follow-up employee: org-wide members + the transaction branch's members (list_assignable_staff)
@@ -3050,24 +3054,24 @@
         if (cc && cc.closest('.form-group')) cc.closest('.form-group').setAttribute('data-lx-hide-roro', '');
         if (g) { append(g, lxf.nodes); lxf.bind(b); }
       },
-      body: alertBox('info', 'المرجع والحالات لا تُعدّل من هنا. كل تعديل يُحفظ في سجل التدقيق.') +
-        alertBox('info', 'البيان الجمركي (إضافة / تصحيح / إلغاء واستبدال) يُدار من قسم «البيانات الجمركية»، والبوالص الإضافية من قسم «بوالص الشحن» في صفحة المعاملة. لا يُرسَل هنا إلا ما غيّرته.') + grid(
-        field({ name: 'service', label: 'الخدمة', type: 'select', options: opts('service', t.service, 'غير محدد') }) +
-        field({ name: 'country', label: 'البلد', value: t.country, attrs: ' maxlength="80"' }) +
-        field({ name: 'port_of_loading', label: 'ميناء الشحن', value: t.port_of_loading, attrs: ' maxlength="80"' }) +
-        field({ name: 'port_of_discharge', label: 'ميناء الوصول', value: t.port_of_discharge, attrs: ' maxlength="80"' }) +
-        field({ name: 'goods_description', label: 'وصف البضاعة', type: 'textarea', rows: 2, value: t.goods_description, attrs: ' maxlength="1000"', full: true }) +
-        field({ name: 'hs_code', label: 'رمز HS', value: t.hs_code, ltr: true, attrs: ' inputmode="numeric" maxlength="12"', hint: '4 إلى 12 رقمًا' }) +
-        field({ name: 'shipping_line', label: 'الخط الملاحي', value: t.shipping_line, attrs: ' maxlength="80"' }) +
-        field({ name: 'bl_number', label: blLabels(t.mode).master, value: t.bl_number, ltr: true, attrs: ' maxlength="40"', hint: 'تغييره يجعل البوليصة الجديدة رئيسية وتبقى السابقة مرتبطة.' }) +
+      body: alertBox('info', tl('txa_edit_info')) +
+        alertBox('info', tl('txa_edit_info2')) + grid(
+        field({ name: 'service', label: tl('txa_service'), type: 'select', options: opts('service', t.service, tl('txa_unset')) }) +
+        field({ name: 'country', label: tl('txa_country'), value: t.country, attrs: ' maxlength="80"' }) +
+        field({ name: 'port_of_loading', label: tl('txa_pol'), value: t.port_of_loading, attrs: ' maxlength="80"' }) +
+        field({ name: 'port_of_discharge', label: tl('txa_pod'), value: t.port_of_discharge, attrs: ' maxlength="80"' }) +
+        field({ name: 'goods_description', label: tl('txa_goods'), type: 'textarea', rows: 2, value: t.goods_description, attrs: ' maxlength="1000"', full: true }) +
+        field({ name: 'hs_code', label: tl('txa_hs'), value: t.hs_code, ltr: true, attrs: ' inputmode="numeric" maxlength="12"', hint: tl('txa_hs_hint') }) +
+        field({ name: 'shipping_line', label: tl('txa_line'), value: t.shipping_line, attrs: ' maxlength="80"' }) +
+        field({ name: 'bl_number', label: blLabels(t.mode).master, value: t.bl_number, ltr: true, attrs: ' maxlength="40"', hint: tl('txa_bl_hint') }) +
         field({ name: 'house_bl_number', label: blLabels(t.mode).house, value: t.house_bl_number, ltr: true, attrs: ' maxlength="40" autocomplete="off"', hint: tl('txnew_bl_house_hint') }) +
-        field({ name: 'container_count', label: 'عدد الحاويات', type: 'number', value: t.container_count, attrs: ' min="0" step="1"' }) +
-        field({ name: 'package_count', label: 'عدد الطرود', type: 'number', value: t.package_count, attrs: ' min="0" step="1"' }) +
-        field({ name: 'eta', label: 'تاريخ الوصول المتوقع', type: 'date', value: t.eta }) +
+        field({ name: 'container_count', label: tl('txa_ctr_count'), type: 'number', value: t.container_count, attrs: ' min="0" step="1"' }) +
+        field({ name: 'package_count', label: tl('txa_pkg_count'), type: 'number', value: t.package_count, attrs: ' min="0" step="1"' }) +
+        field({ name: 'eta', label: tl('txa_eta'), type: 'date', value: t.eta }) +
         field({ name: 'responsible_user_id', label: tl('tx_responsible'), type: 'select', hint: tl('tx_responsible_hint'),
           options: '<option value="">' + esc(tl('txnew_responsible_none')) + '</option>' +
             (t.responsible_user_id ? '<option value="' + esc(t.responsible_user_id) + '" selected>' + esc(who(t.responsible_user_id)) + '</option>' : '') }) +
-        field({ name: 'notes', label: 'ملاحظات', type: 'textarea', rows: 2, value: t.notes, attrs: ' maxlength="2000"', full: true })
+        field({ name: 'notes', label: tl('txa_notes'), type: 'textarea', rows: 2, value: t.notes, attrs: ' maxlength="2000"', full: true })
       ),
       onSubmit: function (form) {
         var patch = {};
@@ -3075,7 +3079,7 @@
         // (correct / cancel + replace with a reason). The server refuses a renumber or a clear through the record.
         ['service', 'country', 'port_of_loading', 'port_of_discharge', 'goods_description', 'hs_code', 'shipping_line', 'bl_number',
           'eta', 'notes', 'responsible_user_id'].forEach(function (k) { patch[k] = nn(fval(form, k)); });
-        if (patch.hs_code && !/^[0-9]{4,12}$/.test(patch.hs_code)) return 'رمز HS يجب أن يكون من 4 إلى 12 رقمًا.';
+        if (patch.hs_code && !/^[0-9]{4,12}$/.test(patch.hs_code)) return tl('txa_hs_bad');
         if (patch.bl_number) patch.bl_number = patch.bl_number.toUpperCase();
         var hbIn = form.querySelector('[name=house_bl_number]'), hbGrp = form.querySelector('[data-house-bl]');
         if (hbIn && !(hbGrp && hbGrp.hidden)) {
@@ -3085,7 +3089,7 @@
         var cc = nn(fval(form, 'container_count')), pc = nn(fval(form, 'package_count'));
         patch.container_count = cc == null ? 0 : parseInt(cc, 10);
         patch.package_count = pc == null ? null : parseInt(pc, 10);
-        if (isNaN(patch.container_count) || patch.container_count < 0 || (patch.package_count != null && (isNaN(patch.package_count) || patch.package_count < 0))) return 'الأعداد يجب أن تكون أرقامًا صحيحة موجبة.';
+        if (isNaN(patch.container_count) || patch.container_count < 0 || (patch.package_count != null && (isNaN(patch.package_count) || patch.package_count < 0))) return tl('txa_counts_bad');
         if (lxf) {
           var lx = lxf.collect(form);
           if (lx.error) return lx.error;
@@ -3112,23 +3116,24 @@
             if (r.error) return errText(r.error);
             if ((r.droppedColumns || []).indexOf('house_bl_number') !== -1) toast(tl('txnew_warn_house_bl'), 'warning');
             else toast(T.common.saved, 'success');
-            rerender(); return true;
+            after(); return true;
           });
         });
       }
     });
   }
-  function txToken(id) {
+  function txToken(id, done) {
     var c = TX_CACHE[id]; if (!c) return;
     openDialog({
-      title: 'إصدار رمز تتبع', submit: 'إصدار الرمز',
-      body: alertBox('warning', 'يظهر الرمز مرة واحدة فقط؛ إصدار رمز جديد يُلغي القديم فورًا. سلّمه للعميل مع رقم المعاملة.'),
-      onSubmit: function () { return txTokenIssue(id); }
+      title: tl('txa_token_title'), submit: tl('txa_token_submit'),
+      body: alertBox('warning', tl('txa_token_warn')),
+      onSubmit: function () { return txTokenIssue(id, undefined, done); }
     });
   }
   // key: undefined on the first try (supa.js keeps one key across its own retries);
   // a fresh key for "issue a new one" so the stored replay is never returned again
-  function txTokenIssue(id, key) {
+  function txTokenIssue(id, key, done) {
+    var after = typeof done === 'function' ? done : rerender;
     return api.issueTrackingToken(id, key).then(function (r) {
       if (r.error) return errText(r.error);
       var d = r.data || {};
@@ -3136,49 +3141,50 @@
         // idempotent replay (the first response was lost): the server never stores the token,
         // and the one issued then already replaced the previous token
         openDialog({
-          title: 'رمز التتبع للمعاملة ' + (d.ref || ''), submit: 'إصدار رمز جديد',
-          body: alertBox('warning', 'صدر رمز تتبع لهذه المعاملة في ردّ سابق لم يصل، ولا يمكن عرضه مرة أخرى. أصدر رمزًا جديدًا لتسلّمه للعميل؛ الرمز الجديد يُبطل السابق فورًا.'),
-          onSubmit: function () { return txTokenIssue(id, api.newIdemKey()); }
+          title: tl('txa_token_for', { ref: d.ref || '' }), submit: tl('txa_token_new'),
+          body: alertBox('warning', tl('txa_token_lost')),
+          onSubmit: function () { return txTokenIssue(id, api.newIdemKey(), done); }
         });
-        rerender();
+        after();
         return false;
       }
       openDialog({
-        title: 'رمز التتبع للمعاملة ' + (d.ref || ''), noSubmit: true,
-        body: '<p class="text-sm">انسخ الرمز الآن؛ لن يظهر مرة أخرى.</p><div class="adm-token" dir="ltr"><span class="num">' + esc(d.ref) + '</span><code>' + esc(d.tracking_token) + '</code></div>'
+        title: tl('txa_token_for', { ref: d.ref || '' }), noSubmit: true,
+        body: '<p class="text-sm">' + esc(tl('txa_token_copy')) + '</p><div class="adm-token" dir="ltr"><span class="num">' + esc(d.ref) + '</span><code>' + esc(d.tracking_token) + '</code></div>'
       });
-      rerender();
+      after();
       return false;
     });
   }
 
   /* containers */
   function evidenceOptions(docs, selected) {
-    return '<option value="">بدون مستند</option>' + docs.filter(function (d) { return !d.voided_at; }).map(function (d) {
+    return '<option value="">' + esc(tl('txa_ev_none')) + '</option>' + docs.filter(function (d) { return !d.voided_at; }).map(function (d) {
       var valid = d.classification === 'empty_return_receipt' && (d.classification_status === 'confirmed' || d.classification_status === 'reclassified');
       return '<option value="' + esc(d.id) + '"' + (d.id === selected ? ' selected' : '') + '>' + (valid ? '✓ ' : '') + esc(d.original_name) + ' — ' +
-        esc(d.classification ? lbl('document_kind', d.classification) : 'لم يُصنّف (' + lbl('document_kind', d.kind) + ')') + '</option>';
+        esc(d.classification ? lbl('document_kind', d.classification) : tl('txa_ev_unclassified', { kind: lbl('document_kind', d.kind) })) + '</option>';
     }).join('');
   }
-  function containerDialog(txId, ctrId) {
+  function containerDialog(txId, ctrId, done) {
     var c = TX_CACHE[txId]; if (!c) return;
+    var after = typeof done === 'function' ? done : rerender;
     var ctr = ctrId ? (c.tx.containers || []).filter(function (x) { return x.id === ctrId; })[0] : null;
     if (ctrId && !ctr) return;
     ctr = ctr || { return_status: 'pending' };
     openDialog({
-      title: ctrId ? 'تعديل الحاوية ' + ctr.container_no : 'إضافة حاوية', wide: true,
+      title: ctrId ? tl('txa_ctr_edit_title', { no: ctr.container_no || '' }) : tl('txa_ctr_add'), wide: true,
       body: grid(
-        field({ name: 'container_no', label: 'رقم الحاوية', value: ctr.container_no, req: !ctrId, ltr: true, attrs: (ctrId ? ' readonly' : '') + ' maxlength="13" autocomplete="off"', hint: '4 أحرف ثم 7 أرقام، مثل MSCU1234567' }) +
-        field({ name: 'container_type', label: 'نوع الحاوية', type: 'select', options: opts('container_type', ctr.container_type, 'غير محدد') }) +
-        field({ name: 'gate_out_at', label: 'خروج الحاوية من الميناء', type: 'datetime-local', value: toLocalInput(ctr.gate_out_at) }) +
-        field({ name: 'delivered_at', label: 'تاريخ التسليم للعميل', type: 'datetime-local', value: toLocalInput(ctr.delivered_at) }) +
-        field({ name: 'return_deadline', label: 'آخر موعد لإرجاع الفارغ', type: 'date', value: ctr.return_deadline, hint: 'مثل «EMPTY RETURN BY» في EIR الخروج من الميناء — موعد وليس إثباتًا.' }) +
-        field({ name: 'return_location', label: 'مكان الإرجاع (الساحة / المشغل)', value: ctr.return_location, attrs: ' maxlength="120"' }) +
-        field({ name: 'return_status', label: 'حالة الإرجاع', type: 'select', options: opts('container_return_status', ctr.return_status) }) +
-        field({ name: 'evidence_document_id', label: 'مستند الإثبات', type: 'select', options: evidenceOptions(c.docs, ctr.evidence_document_id), hint: '✓ = إيصال استلام الحاوية الفارغة في الساحة (EIR الإرجاع) مؤكّد، وهو الوحيد المقبول لحالة «أُرجعت».' }) +
-        field({ name: 'returned_at', label: 'تاريخ الإرجاع الفعلي', type: 'datetime-local', value: toLocalInput(ctr.returned_at) }) +
-        field({ name: 'waiver_reason', label: 'سبب الاستثناء (عند «لا يلزم إرجاع»)', value: ctr.waiver_reason, attrs: ' maxlength="500"' }) +
-        field({ name: 'notes', label: 'ملاحظات', type: 'textarea', rows: 2, value: ctr.notes, attrs: ' maxlength="1000"', full: true })
+        field({ name: 'container_no', label: tl('txa_ctr_no'), value: ctr.container_no, req: !ctrId, ltr: true, attrs: (ctrId ? ' readonly' : '') + ' maxlength="13" autocomplete="off"', hint: tl('txa_ctr_no_hint') }) +
+        field({ name: 'container_type', label: tl('txa_ctr_type'), type: 'select', options: opts('container_type', ctr.container_type, tl('txa_unset')) }) +
+        field({ name: 'gate_out_at', label: tl('txa_ctr_gate_out'), type: 'datetime-local', value: toLocalInput(ctr.gate_out_at) }) +
+        field({ name: 'delivered_at', label: tl('txa_ctr_delivered'), type: 'datetime-local', value: toLocalInput(ctr.delivered_at) }) +
+        field({ name: 'return_deadline', label: tl('txa_ctr_deadline'), type: 'date', value: ctr.return_deadline, hint: tl('txa_ctr_deadline_hint') }) +
+        field({ name: 'return_location', label: tl('txa_ctr_location'), value: ctr.return_location, attrs: ' maxlength="120"' }) +
+        field({ name: 'return_status', label: tl('txa_ctr_status'), type: 'select', options: opts('container_return_status', ctr.return_status) }) +
+        field({ name: 'evidence_document_id', label: tl('txa_ctr_evidence'), type: 'select', options: evidenceOptions(c.docs, ctr.evidence_document_id), hint: tl('txa_ctr_evidence_hint') }) +
+        field({ name: 'returned_at', label: tl('txa_ctr_returned_at'), type: 'datetime-local', value: toLocalInput(ctr.returned_at) }) +
+        field({ name: 'waiver_reason', label: tl('txa_ctr_waiver'), value: ctr.waiver_reason, attrs: ' maxlength="500"' }) +
+        field({ name: 'notes', label: tl('txa_notes'), type: 'textarea', rows: 2, value: ctr.notes, attrs: ' maxlength="1000"', full: true })
       ),
       onSubmit: function (form) {
         var row = {
@@ -3196,22 +3202,22 @@
         var ev = row.evidence_document_id ? c.docs.filter(function (d) { return d.id === row.evidence_document_id; })[0] : null;
         if (row.return_status === 'returned_verified') {
           if (!ev || ev.classification !== 'empty_return_receipt' || ['confirmed', 'reclassified'].indexOf(ev.classification_status) === -1) {
-            return 'لحالة «أُرجعت» اختر مستندًا مصنّفًا ومؤكّدًا كـ«' + lbl('document_kind', 'empty_return_receipt') + '». صنّف المستند أولًا من جدول المستندات.';
+            return tl('txa_ctr_need_receipt', { kind: lbl('document_kind', 'empty_return_receipt') });
           }
         }
-        if ((row.return_status === 'evidence_submitted' || row.return_status === 'disputed') && !row.evidence_document_id) return 'هذه الحالة تتطلب اختيار مستند الإثبات.';
-        if (row.return_status === 'waived' && !row.waiver_reason) return 'اكتب سبب الاستثناء.';
+        if ((row.return_status === 'evidence_submitted' || row.return_status === 'disputed') && !row.evidence_document_id) return tl('txa_ctr_need_ev');
+        if (row.return_status === 'waived' && !row.waiver_reason) return tl('txa_ctr_need_waiver');
         var p;
         if (ctrId) p = api.updateContainer(ctrId, row);
         else {
           var no = String(fval(form, 'container_no') || '').toUpperCase().replace(/[\s-]/g, '');
-          if (!/^[A-Z]{4}[0-9]{7}$/.test(no)) return 'رقم الحاوية يجب أن يكون 4 أحرف إنجليزية ثم 7 أرقام.';
+          if (!/^[A-Z]{4}[0-9]{7}$/.test(no)) return tl('txa_ctr_no_bad');
           row.container_no = no;
           p = api.addContainer(txId, row);
         }
         return p.then(function (r) {
           if (r.error) return errText(r.error);
-          toast(T.common.saved, 'success'); rerender(); return true;
+          toast(T.common.saved, 'success'); after(); return true;
         });
       }
     });
@@ -3225,28 +3231,29 @@
     var p = doc ? Promise.resolve({ data: doc }) : local(function (c) { return c.from('documents').select('id,storage_path').eq('id', id).maybeSingle(); });
     // open the tab synchronously (popup blockers), then point it at the signed URL
     var w = window.open('', '_blank');
-    if (w) { try { w.opener = null; w.document.title = 'جارٍ فتح المستند…'; } catch (e) { /* ignore */ } }
+    if (w) { try { w.opener = null; w.document.title = tl('txa_doc_opening'); } catch (e) { /* ignore */ } }
     p.then(function (r) {
-      if (r.error || !r.data) { if (w) w.close(); return toast(r.error ? errText(r.error) : 'المستند غير موجود.', 'error'); }
+      if (r.error || !r.data) { if (w) w.close(); return toast(r.error ? errText(r.error) : tl('txa_doc_missing'), 'error'); }
       return api.documentUrl(r.data, 120).then(function (u) {
-        if (u.error || !u.data) { if (w) w.close(); return toast(u.error ? errText(u.error) : 'تعذّر فتح المستند.', 'error'); }
+        if (u.error || !u.data) { if (w) w.close(); return toast(u.error ? errText(u.error) : tl('txa_doc_open_fail'), 'error'); }
         if (w) { w.location.href = u.data; return; }
-        openDialog({ title: 'فتح المستند', noSubmit: true,
-          body: '<p class="text-sm">منع المتصفح فتح نافذة جديدة. استخدم الرابط التالي (صالح لدقيقتين):</p><p><a class="btn btn-primary" href="' + esc(u.data) + '" target="_blank" rel="noopener noreferrer">فتح المستند</a></p>' });
+        openDialog({ title: tl('txa_doc_open'), noSubmit: true,
+          body: '<p class="text-sm">' + esc(tl('txa_doc_blocked')) + '</p><p><a class="btn btn-primary" href="' + esc(u.data) + '" target="_blank" rel="noopener noreferrer">' + esc(tl('txa_doc_open')) + '</a></p>' });
       });
     });
   }
-  function docClassify(txId, id) {
+  function docClassify(txId, id, done) {
     var d = findDoc(txId, id); if (!d) return;
+    var after = typeof done === 'function' ? done : rerender;
     var cur = d.classification || d.kind;
     openDialog({
-      title: 'تصنيف المستند', submit: 'حفظ التصنيف',
-      body: '<p class="text-sm"><strong>' + esc(d.original_name) + '</strong><br><span class="text-muted">النوع الذي أعلنه الرافع: ' + esc(lbl('document_kind', d.kind)) + '</span></p>' +
-        alertBox('info', 'التصنيف قرار الموظف بعد فتح المستند. «' + esc(lbl('document_kind', 'empty_return_receipt')) + '» فقط يثبت إرجاع الحاوية؛ EIR الخروج من الميناء وتعليمات الإرجاع أو ملاحظة «Kindly accept» ليست إثباتًا للإرجاع.', true) +
+      title: tl('txa_cls_title'), submit: tl('txa_cls_submit'),
+      body: '<p class="text-sm"><strong>' + esc(d.original_name) + '</strong><br><span class="text-muted">' + esc(tl('txa_cls_declared', { kind: lbl('document_kind', d.kind) })) + '</span></p>' +
+        alertBox('info', tl('txa_cls_info', { kind: lbl('document_kind', 'empty_return_receipt') })) +
         grid(
-          field({ name: 'classification', label: 'التصنيف', type: 'select', options: opts('document_kind', cur), req: true }) +
-          field({ name: 'status', label: 'حالة التصنيف', type: 'select', options: opts('classification_status', d.classification_status === 'unreviewed' ? 'confirmed' : d.classification_status, false, ['confirmed', 'reclassified', 'ambiguous']) }) +
-          field({ name: 'note', label: 'ملاحظة', type: 'textarea', rows: 2, value: d.classification_note, attrs: ' maxlength="1000"', full: true })
+          field({ name: 'classification', label: tl('txa_cls_field'), type: 'select', options: opts('document_kind', cur), req: true }) +
+          field({ name: 'status', label: tl('txa_cls_status'), type: 'select', options: opts('classification_status', d.classification_status === 'unreviewed' ? 'confirmed' : d.classification_status, false, ['confirmed', 'reclassified', 'ambiguous']) }) +
+          field({ name: 'note', label: tl('txa_note'), type: 'textarea', rows: 2, value: d.classification_note, attrs: ' maxlength="1000"', full: true })
         ),
       onSubmit: function (form) {
         var cls = fval(form, 'classification'), st = fval(form, 'status');
@@ -3254,54 +3261,270 @@
         if (st === 'confirmed' && cls !== d.kind) st = 'reclassified';
         return api.classifyDocument(id, cls, st, nn(fval(form, 'note'))).then(function (r) {
           if (r.error) return errText(r.error);
-          toast('تم حفظ التصنيف.', 'success'); rerender(); return true;
+          toast(tl('txa_cls_saved'), 'success'); after(); return true;
         });
       }
     });
   }
-  function docVisibility(txId, id, to) {
+  function docVisibility(txId, id, to, done) {
     var d = findDoc(txId, id); if (!d) return;
+    var after = typeof done === 'function' ? done : rerender;
     var ask = to === 'client' ? askConfirm({ title: t('confirm_show_client_title'), text: t('confirm_show_client', { name: d.original_name }), okText: t('confirm_show_client_ok') }) : Promise.resolve(true);
     ask.then(function (yes) {
       if (!yes) return;
       api.setDocumentVisibility(id, to).then(function (r) {
         if (r.error) return toast(errText(r.error), 'error');
-        toast(T.common.saved, 'success'); rerender();
+        toast(T.common.saved, 'success'); after();
       });
     });
   }
-  function docVoid(txId, id) {
+  function docVoid(txId, id, done) {
     var d = findDoc(txId, id); if (!d) return;
+    var after = typeof done === 'function' ? done : rerender;
     openDialog({
-      title: 'إبطال المستند', submit: 'إبطال المستند', danger: true,
-      body: '<p class="text-sm"><strong>' + esc(d.original_name) + '</strong></p>' + alertBox('warning', 'لا يُحذف الملف الأصلي؛ يُعلَّم كمُبطَل مع السبب ويبقى في السجل.') +
-        field({ name: 'reason', label: 'سبب الإبطال', type: 'textarea', rows: 2, req: true, attrs: ' maxlength="500"', full: true }),
+      title: tl('txa_void_title'), submit: tl('txa_void_title'), danger: true,
+      body: '<p class="text-sm"><strong>' + esc(d.original_name) + '</strong></p>' + alertBox('warning', tl('txa_void_info')) +
+        field({ name: 'reason', label: tl('txa_void_reason'), type: 'textarea', rows: 2, req: true, attrs: ' maxlength="500"', full: true }),
       onSubmit: function (form) {
         var reason = nn(fval(form, 'reason'));
         if (!reason) return T.common.required;
         return api.voidDocument(id, reason).then(function (r) {
           if (r.error) return errText(r.error);
-          toast('تم إلغاء المستند.', 'success'); rerender(); return true;
+          toast(tl('txa_void_done'), 'success'); after(); return true;
         });
       }
     });
   }
-  function docVersion(txId, id) {
+  function docVersion(txId, id, done) {
     var d = findDoc(txId, id); if (!d) return;
+    var after = typeof done === 'function' ? done : rerender;
     openDialog({
-      title: 'رفع نسخة جديدة', submit: 'رفع النسخة',
-      body: '<p class="text-sm">نسخة جديدة من <strong>' + esc(d.original_name) + '</strong> (النسخة الحالية ' + num(d.version) + '). تبقى النسخة السابقة محفوظة.</p>' +
-        field({ name: 'file', label: 'الملف', type: 'file', req: true, attrs: ' accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.xlsx,.csv"' }),
+      title: tl('txa_ver_title'), submit: tl('txa_ver_submit'),
+      body: '<p class="text-sm">' + esc(tl('txa_ver_lead', { name: d.original_name || '', n: num(d.version) })) + '</p>' +
+        field({ name: 'file', label: tl('txa_file'), type: 'file', req: true, attrs: ' accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.xlsx,.csv"' }),
       onSubmit: function (form) {
         var f = form.elements.file && form.elements.file.files[0];
         if (!f) return T.common.required;
         return api.uploadDocument({ file: f, transactionId: txId, kind: d.kind, visibility: d.visibility, source: 'staff_scan', supersedesId: d.id }).then(function (r) {
           if (r.error) return errText(r.error);
-          toast('تم رفع النسخة الجديدة.', 'success'); rerender(); return true;
+          toast(tl('txa_ver_done'), 'success'); after(); return true;
         });
       }
     });
   }
+
+  /* ------------------------------------------------------------------
+     The one transaction screen (owner decision 2026-12-12 (4)): #txv/<id> (ops/tx-view.js) is THE screen; this page
+     (#tx/<id>) stays as its «عرض كامل». The screen reuses this page's dialogs through OPS.txTools — wrapped, not
+     copied. Each call takes an optional done(): it runs after a save instead of rerender(), so the screen reloads
+     itself only (its chosen stage, drop log and files pane stay). The dialogs read TX_CACHE: prime() fills it first.
+     Three sections exist for the screen only (txvOnly: the old page has its own cards for them): «بيانات المعاملة»,
+     «الحاويات وإرجاع الفارغ» and «سجل الأحداث».
+     ------------------------------------------------------------------ */
+  function txPrime(tx, docs) {
+    if (!tx || !tx.id || !UUID_RE.test(tx.id)) return;
+    var c = TX_CACHE[tx.id] || {};
+    c.tx = tx;
+    if (Array.isArray(docs)) c.docs = docs; else if (!Array.isArray(c.docs)) c.docs = [];
+    TX_CACHE[tx.id] = c;
+  }
+  // MRS_NOTE_REQUIRED in the current language (was the Arabic dictionary in both languages)
+  function noteRequiredText() {
+    if (api && typeof api.errorMessage === 'function') { try { var m = api.errorMessage({ message: 'MRS_NOTE_REQUIRED' }); if (m) return m; } catch (e) { /* below */ } }
+    var d = api && api.i18n && api.i18n[isEn() ? 'en' : 'ar'];
+    return (d && d.errors && d.errors.MRS_NOTE_REQUIRED) || T.common.required;
+  }
+  // the missing document kinds of an MRS_DOCS_MISSING answer, in words
+  function docsMissingText(e) {
+    var kinds = String(errField(e) || '').split(/[,\s{}"]+/).filter(Boolean).map(function (k) { return lbl('document_kind', k); });
+    return kinds.join(isEn() ? ', ' : '، ') || T.common.none;
+  }
+  // «تصحيح المرحلة…»: the old page's free status form as a dialog — any stage this user may set (forward, or back with a
+  // required reason). A manual move only: «تحت الفوترة» / «مغلقة» are never reached without this click (owner, 20 Nov 2026).
+  function correctStage(tx, done) {
+    var after = typeof done === 'function' ? done : rerender;
+    if (!tx || !tx.id || tx.cancelled_at) return;
+    var choices = statusChoices(tx);
+    if (!choices.length) { toast(T.common.notAllowed, 'warning'); return; }
+    var TS = (TX_CACHE[tx.id] || {}).steps || null;
+    var order = ORDER.operational_status, cur = order.indexOf(tx.operational_status);
+    var key = newKey();   // one key per dialog: a retried submit never moves twice
+    openDialog({
+      title: tl('txa_cs_title'), submit: tl('txa_cs_submit'),
+      body: alertBox('info', tl('txa_cs_lead', { s: ownerStageDetail(tx.operational_status, TS) })) + grid(
+        field({ name: 'status', label: tl('txa_cs_to'), type: 'select', req: true, full: true, options: '<option value="">' + esc(tl('txa_cs_pick')) + '</option>' + choices.map(function (c) {
+          return '<option value="' + esc(c.code) + '" data-back="' + (c.back ? '1' : '') + '">' + esc(ownerStageDetail(c.code, TS)) + (c.back ? ' — ' + esc(tl('txa_cs_back')) : '') + '</option>';
+        }).join('') }) +
+        field({ name: 'note', label: tl('txa_cs_note'), type: 'textarea', rows: 2, full: true, attrs: ' maxlength="2000"', hint: tl('txa_cs_note_hint') })) +
+        (cur < order.indexOf('operationally_complete') ? '<p class="form-hint">' + esc(tl('txa_cs_return_hint', { s: ownerStageDetail('operationally_complete', TS) })) + '</p>' : ''),
+      onOpen: function (b) {
+        var sel = b.querySelector('[name=status]'), note = b.querySelector('[name=note]');
+        if (sel && note) sel.addEventListener('change', function () { var o = sel.selectedOptions && sel.selectedOptions[0]; note.required = !!(o && o.getAttribute('data-back')); });
+      },
+      onSubmit: function (form) {
+        var st = fval(form, 'status'), note = nn(fval(form, 'note'));
+        var opt = form.elements.status && form.elements.status.selectedOptions ? form.elements.status.selectedOptions[0] : null;
+        if (!st) return tl('txa_cs_pick');
+        if (!choices.some(function (c) { return c.code === st; })) return T.common.notAllowed;
+        if (opt && opt.getAttribute('data-back') && !note) return noteRequiredText();
+        return api.setTransactionStatus(tx.id, st, note, key).then(function (r) {
+          if (r.error && errCode(r.error) === 'MRS_DOCS_MISSING') {
+            var kindText = docsMissingText(r.error);
+            // senior roles may override with a mandatory reason (the same rule as the old form); the dialog is replaced
+            if (canAny(R.backward)) { docsOverride(tx.id, st, kindText, note, after); return false; }
+            return t('docs_missing_block', { kinds: kindText });
+          }
+          if (r.error) return errText(r.error);
+          if (r.replayedEarlier) { toast(tl('txa_cs_replayed'), 'warning'); after(); return true; }
+          var ov = r.data && Array.isArray(r.data.docs_override) ? r.data.docs_override : [];
+          if (ov.length) toast(t('docs_override_done', { s: ownerStageDetail(st, TS) }) + ' (' + ov.map(function (k) { return lbl('document_kind', k); }).join(isEn() ? ', ' : '، ') + ')', 'warning');
+          else toast(tl('txa_cs_done', { s: ownerStageDetail(st, TS) }), 'success');
+          after();
+          return true;
+        });
+      }
+    });
+  }
+  OPS.txTools = {
+    prime: txPrime,
+    edit: function (txId, done) { txEdit(txId, done); },
+    token: function (txId, done) { txToken(txId, done); },
+    containerAdd: function (txId, done) { containerDialog(txId, null, done); },
+    containerEdit: function (txId, ctrId, done) { containerDialog(txId, ctrId, done); },
+    docOpen: function (docId) { docOpen(docId); },
+    docClassify: function (txId, docId, done) { docClassify(txId, docId, done); },
+    docVisibility: function (txId, docId, to, done) { docVisibility(txId, docId, to === 'client' ? 'client' : 'internal', done); },
+    docVoid: function (txId, docId, done) { docVoid(txId, docId, done); },
+    docVersion: function (txId, docId, done) { docVersion(txId, docId, done); },
+    addNote: function (txId, text) { return api.addNote(txId, text); },
+    // the stages this user may set by hand at the transaction's branch ([] when cancelled)
+    statusChoices: function (tx) { return tx && !tx.cancelled_at ? statusChoices(tx) : []; },
+    correctStage: correctStage,
+    docsMissingText: docsMissingText,
+    mayOverride: function () { return canAny(R.backward); },
+    docsOverride: function (txId, st, kindText, prefill, done) { docsOverride(txId, st, kindText, prefill, done); },
+    // documents may be classified / shown / voided / versioned by the staff of the transaction's branch
+    canDocs: function (tx) { return !!(tx && !tx.cancelled_at && canAt(tx.branch_id, R.staff)); },
+    backHref: function () { return txBackHref(); },
+    // the names of these users (the documents' uploader), as the old page's documents table shows them: {id: name}
+    names: function (ids) {
+      var list = (ids || []).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; });
+      return L.profiles(list).then(function () { var o = {}; list.forEach(function (x) { o[x] = who(x); }); return o; }, function () { return {}; });
+    }
+  };
+
+  // «بيانات المعاملة» (#txv only): the old page's data + status cards as one folded section
+  function txDataSection(box, tx, a) {
+    txPrime(tx);
+    var cancelled = !!tx.cancelled_at, LX = legacyTx();
+    var reqP = tx.request_id ? L.requestRef(tx.request_id) : Promise.resolve({ data: null });
+    var stepsP = typeof api.txStageSteps === 'function' ? api.txStageSteps([tx]).then(null, function () { return { data: {} }; }) : Promise.resolve({ data: {} });
+    return Promise.all([reqP, L.profiles([tx.responsible_user_id].filter(Boolean)), stepsP]).then(function (res) {
+      var req = res[0] && res[0].data, TS = ((res[2] && res[2].data) || {})[tx.id] || null;
+      if (TX_CACHE[tx.id]) TX_CACHE[tx.id].steps = TS;
+      var bl = blLabels(tx.mode);
+      var rows = [
+        [tl('txa_client'), tx.clients ? el('a', { href: '#client/' + tx.clients.id, text: tx.clients.name_ar }) : null],
+        [tl('txa_request'), req ? el('a', { href: '#request/' + req.id }, dLtr(req.ref)) : null],
+        [tl('txa_operation'), lbl('direction', tx.operation) + ' · ' + lbl('mode', tx.mode)], [tl('txa_service'), lbl('service', tx.service)],
+        [tl('txa_pol'), tx.port_of_loading], [tl('txa_pod'), tx.port_of_discharge], [tl('txa_country'), tx.country],
+        [tl('txa_goods'), tx.goods_description], [tl('txa_hs'), dLtr(tx.hs_code)], [tl('txa_line'), tx.shipping_line],
+        [bl.master, dLtr(tx.bl_number)], 'house_bl_number' in tx ? [bl.house, dLtr(tx.house_bl_number)] : null,
+        [tl('txa_decl_no'), dLtr(tx.declaration_no)], [tl('txa_decl_date'), tx.declaration_date ? fmtDate(tx.declaration_date) : null], [tl('txa_decl_type'), tx.declaration_type],
+        [tl('txa_ctr_count'), fmtCount(tx.container_count)], [tl('txa_pkg_count'), tx.package_count != null ? fmtCount(tx.package_count) : null],
+        [tl('txa_eta'), tx.eta ? fmtDate(tx.eta) : null], [tl('tx_responsible'), tx.responsible_user_id ? who(tx.responsible_user_id) : null],
+        [tl('txa_notes'), tx.notes]
+      ];
+      var status = [
+        [tl('txa_op_status_k'), cancelled ? pillNode('danger', cancelledText()) : stageNode(tx.operational_status, TS)],
+        [tl('txa_fin_status'), badgeNode('financial_status', tx.financial_status)],
+        [tl('txa_last_change_k'), fmtDateTime(tx.status_changed_at)]
+      ];
+      var kids = [el('h4', { class: 'txv-sec-title', text: tl('txa_sec_data') }), dKv(status), dKv(rows)];
+      if (LX && typeof LX.detailRows === 'function') kids.push(dKv(LX.detailRows(tx, opsApi())));
+      if (!cancelled && canAt(tx.branch_id, R.opsWriter)) {
+        kids.push(el('div', { class: 'txv-sec-acts' }, [dBtn(tl('txa_edit_btn'), 'btn-secondary', function () { txPrime(tx); txEdit(tx.id, a && a.refresh); }, { 'data-act': 'txv-data-edit' })]));
+      }
+      box.appendChild(el('section', { class: 'txv-sec txv-sec-data' }, kids));
+    });
+  }
+  // «الحاويات وإرجاع الفارغ» (#txv only): the old page's containers card (a Ro-Ro transaction shows its vehicle)
+  function txContainersSection(box, tx, a) {
+    var LX = legacyTx(), cancelled = !!tx.cancelled_at;
+    if (tx.cargo_unit_type === 'roro' && LX) {
+      box.appendChild(el('section', { class: 'txv-sec txv-sec-ctr' }, [el('h4', { class: 'txv-sec-title', text: LX.t('roro_card') }),
+        dKv([[LX.t('k_chassis'), dLtr(tx.chassis_no)], [LX.t('k_plate'), dLtr(tx.vehicle_plate_no)]]), el('p', { class: 'form-hint', text: LX.t('roro_card_hint') })]));
+      return null;
+    }
+    var c0 = TX_CACHE[tx.id];
+    var docsP = c0 && c0.tx === tx && Array.isArray(c0.docs) && c0.docs.length ? Promise.resolve({ data: c0.docs }) : api.listDocuments({ transactionId: tx.id });
+    return docsP.then(function (dr) {
+      var docs = (dr && dr.data) || [];
+      txPrime(tx, docs);
+      var canTr = !cancelled && canAt(tx.branch_id, R.transportWriter);
+      var done = a && a.refresh;
+      var rows = (tx.containers || []).slice().sort(function (x, y) { return x.container_no < y.container_no ? -1 : 1; }).map(function (c) {
+        var ev = docs.filter(function (d) { return d.id === c.evidence_document_id; })[0];
+        var open = ['pending', 'evidence_submitted', 'disputed'].indexOf(c.return_status) !== -1;
+        var late = open && c.return_deadline && c.return_deadline < todayISO(0);
+        return el('tr', null, [
+          el('td', null, dLtr(c.container_no)), el('td', { text: lbl('container_type', c.container_type) }),
+          el('td', null, [c.return_deadline ? fmtDate(c.return_deadline) : T.common.none, late ? [' ', pillNode('danger', tl('late'))] : null]),
+          el('td', { text: c.return_location || T.common.none }),
+          el('td', null, [badgeNode('container_return_status', c.return_status), c.verified_at ? el('span', { class: 'adm-sub', text: tl('txa_ctr_verified', { who: who(c.verified_by), d: fmtDate(c.verified_at) }) }) : null]),
+          el('td', null, ev ? dBtn(ev.original_name, 'btn-link', function () { docOpen(ev.id); }, { 'data-act': 'txv-ctr-ev' }) : (c.evidence_document_id ? tl('txa_ctr_ev_hidden') : T.common.none)),
+          el('td', null, canTr ? dBtn(T.common.edit, 'btn-ghost', function () { txPrime(tx); containerDialog(tx.id, c.id, done); }, { 'data-act': 'txv-ctr-edit' }) : null)
+        ]);
+      });
+      var acts = canTr ? [dBtn([svgIcon('plus'), tl('txa_ctr_add')], 'btn-secondary', function () { txPrime(tx); containerDialog(tx.id, null, done); }, { 'data-act': 'txv-ctr-add' })] : [];
+      box.appendChild(el('section', { class: 'txv-sec txv-sec-ctr' }, [el('h4', { class: 'txv-sec-title', text: tl('txa_sec_containers') }),
+        dTable([tl('txa_ctr_no'), tl('txa_ctr_type_k'), tl('txa_ctr_deadline'), tl('txa_ctr_location_k'), tl('txa_ctr_status'), tl('txa_ctr_evidence'), ''], rows),
+        el('p', { class: 'form-hint', text: tl('txa_ctr_proof_hint', { kind: lbl('document_kind', 'empty_return_receipt') }) }),
+        acts.length ? el('div', { class: 'txv-sec-acts' }, acts) : null]));
+    });
+  }
+  // «سجل الأحداث» (#txv only): the append-only timeline + «إضافة ملاحظة»; a note reloads this section only
+  function txLogSection(box, tx, a) {
+    return Promise.all([api.listEvents(tx.id), api.listDocuments({ transactionId: tx.id, includeVoided: true })]).then(function (res) {
+      var events = (res[0] && res[0].data) || [], docs = (res[1] && res[1].data) || [];
+      var ids = events.map(function (e) { return e.actor; });
+      return L.profiles(ids).then(function () {
+        var sec = el('section', { class: 'txv-sec txv-sec-log' }, [el('h4', { class: 'txv-sec-title', text: tl('txa_sec_log') }), el('p', { class: 'form-hint', text: tl('txa_log_hint') })]);
+        if (res[0] && res[0].error) sec.appendChild(dAlert('danger', errText(res[0].error)));
+        else {
+          var tpl = document.createElement('template');
+          tpl.innerHTML = timeline(events, docs);   // timeline() escapes every value (the old page's markup)
+          sec.appendChild(tpl.content);
+        }
+        // a note may be added on a cancelled transaction too (the old page's rule; the server's insert policy has no cancel check)
+        if (canAt(tx.branch_id, R.staff)) {
+          var ta = el('textarea', { class: 'form-control', id: 'txv-note-' + tx.id.slice(0, 8), name: 'note', rows: 2, maxlength: 2000, required: true });
+          var btn = el('button', { class: 'btn btn-sm btn-primary', type: 'submit', 'data-act': 'txv-note-add', text: tl('txa_note_submit') });
+          var form = el('form', { class: 'adm-note-form txv-note-form' }, [el('div', { class: 'form-group' }, [el('label', { class: 'form-label', for: ta.id, text: tl('txa_note_add') }), ta]), btn]);
+          form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var n = nn(ta.value);
+            if (!n) { toast(T.common.required, 'warning'); return; }
+            btn.disabled = true;
+            api.addNote(tx.id, n).then(function (r) {
+              btn.disabled = false;
+              if (r.error) { toast(errText(r.error), 'error'); return; }
+              toast(tl('txa_note_done'), 'success');
+              box.textContent = '';
+              txLogSection(box, tx, a);
+            });
+          });
+          sec.appendChild(form);
+        }
+        box.appendChild(sec);
+      });
+    });
+  }
+  if (!Array.isArray(OPS.txSections)) OPS.txSections = [];
+  [{ id: 'tx_data', order: 1, txvOnly: true, render: txDataSection }, { id: 'tx_containers', order: 2, txvOnly: true, render: txContainersSection },
+    { id: 'tx_log', order: 3, txvOnly: true, render: txLogSection }].forEach(function (s) {
+    if (!OPS.txSections.some(function (x) { return x && x.id === s.id; })) OPS.txSections.push(s);
+  });
 
   /* ------------------------------------------------------------------
      Clients
@@ -3374,7 +3597,7 @@
       var tr = res[1];
       html += card('معاملات العميل', tr.error ? alertBox('danger', errText(tr.error)) : table(['المرجع', 'الفرع', 'العملية', 'الحالة التشغيلية', 'التاريخ', ''], (tr.data || []).map(function (t) {
         return '<tr><td>' + ltr(t.ref) + '</td><td>' + esc(t.branches && t.branches.name_ar) + '</td><td>' + esc(lbl('direction', t.operation)) + ' · ' + esc(lbl('mode', t.mode)) + '</td><td>' +
-          (t.cancelled_at ? pillHtml('danger', cancelledText()) : stageHtml(t.operational_status, (tr.stageSteps || {})[t.id])) + '</td><td>' + fmtDate(t.created_at) + '</td><td><a class="btn btn-sm btn-ghost" href="#tx/' + esc(t.id) + '">' + T.common.view + '</a></td></tr>';
+          (t.cancelled_at ? pillHtml('danger', cancelledText()) : stageHtml(t.operational_status, (tr.stageSteps || {})[t.id])) + '</td><td>' + fmtDate(t.created_at) + '</td><td><a class="btn btn-sm btn-ghost" href="#txv/' + esc(t.id) + '">' + T.common.view + '</a></td></tr>';
       })) + '<p class="form-hint">تظهر فقط معاملات الفروع المسموح لك بها.</p>');
       var tpl = document.createElement('template');
       tpl.innerHTML = html;
@@ -5160,7 +5383,8 @@
   });
   // G3.10 manager override of the document gate (reason required; logged as a docs_override event).
   // The override is explicit (p_docs_override) and sent only from here: a typed status note never bypasses the gate.
-  function docsOverride(txId, st, kindText, prefill) {
+  function docsOverride(txId, st, kindText, prefill, done) {
+    var after = typeof done === 'function' ? done : rerender;
     opsModal({
       title: t('docs_override_title'), submitText: t('docs_override_submit'), danger: true,
       body: [
@@ -5176,7 +5400,7 @@
         if (!why) return t('docs_override_reason_req');
         return api.setTransactionStatus(txId, st, why, undefined, { docsOverride: true }).then(function (r) {
           if (r.error) return errText(r.error);
-          toast(t('docs_override_done', { s: ownerStageDetail(st, (TX_CACHE[txId] || {}).steps) }), 'warning'); rerender();
+          toast(t('docs_override_done', { s: ownerStageDetail(st, (TX_CACHE[txId] || {}).steps) }), 'warning'); after();
           return true;
         });
       }
@@ -5195,8 +5419,8 @@
     if (kind === 'tx-status') {
       var st = form.elements.status.value, note = nn(form.elements.note.value);
       var opt = form.elements.status.selectedOptions[0];
-      if (!st) { done(); return toast('اختر الحالة الجديدة.', 'warning'); }
-      if (opt && opt.getAttribute('data-back') && !note) { done(); return toast(api.i18n.ar.errors.MRS_NOTE_REQUIRED, 'warning'); }
+      if (!st) { done(); return toast(tl('txa_cs_pick'), 'warning'); }
+      if (opt && opt.getAttribute('data-back') && !note) { done(); return toast(noteRequiredText(), 'warning'); }
       api.setTransactionStatus(id, st, note).then(function (r) {
         done();
         if (r.error && errCode(r.error) === 'MRS_DOCS_MISSING') {
@@ -5210,11 +5434,11 @@
         }
         if (r.error) return toast(errText(r.error), 'error');
         // the remembered key of an earlier unknown result was replayed: that earlier change is what applied
-        if (r.replayedEarlier) { toast('هذا التغيير طُبّق في محاولة سابقة لم يصل ردّها. حدّثنا العرض — تحقّق من الحالة الحالية.', 'warning'); rerender(); return; }
+        if (r.replayedEarlier) { toast(tl('txa_cs_replayed'), 'warning'); rerender(); return; }
         // defensive: an override the server applied is never reported as a plain success
         var ov = r.data && Array.isArray(r.data.docs_override) ? r.data.docs_override : [];
         if (ov.length) toast(t('docs_override_done', { s: ownerStageDetail(st, (TX_CACHE[id] || {}).steps) }) + ' (' + ov.map(function (k) { return lbl('document_kind', k); }).join(isEn() ? ', ' : '، ') + ')', 'warning');
-        else toast('تم تغيير الحالة إلى «' + ownerStageDetail(st, (TX_CACHE[id] || {}).steps) + '».', 'success');
+        else toast(tl('txa_cs_done', { s: ownerStageDetail(st, (TX_CACHE[id] || {}).steps) }), 'success');
         rerender();
       });
     } else if (kind === 'tx-note') {
@@ -5223,7 +5447,7 @@
       api.addNote(id, n).then(function (r) {
         done();
         if (r.error) return toast(errText(r.error), 'error');
-        toast('أُضيفت الملاحظة إلى السجل.', 'success'); rerender();
+        toast(tl('txa_note_done'), 'success'); rerender();
       });
     } else if (kind === 'doc-upload') {
       var file = form.elements.file.files[0];

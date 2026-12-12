@@ -373,7 +373,7 @@
     ]));
 
     var appts = arr(ap.upcoming).slice(0, 10).map(function (a) {
-      return { href: UUID_RE.test(a.transaction_id || '') ? '#tx/' + a.transaction_id : '#schedule',
+      return { href: UUID_RE.test(a.transaction_id || '') ? '#txv/' + a.transaction_id : '#schedule',
         title: [ltr(api, a.transaction_ref), a.container_no ? [' · ', ltr(api, a.container_no)] : null],
         sub: api.fmtDate(a.appointment_at, true), side: pill(api, a.status === 'confirmed' ? 'success' : 'info', api.label('appt_status', a.status)) };
     });
@@ -384,7 +384,7 @@
     });
     var ctrs = arr(ct.nearest).slice(0, 10).map(function (c) {
       var n = num(c.days_left);
-      return { href: UUID_RE.test(c.transaction_id || '') ? '#tx/' + c.transaction_id : '#reports/containers',
+      return { href: UUID_RE.test(c.transaction_id || '') ? '#txv/' + c.transaction_id : '#reports/containers',
         title: [ltr(api, c.container_no), c.transaction_ref ? [' · ', ltr(api, c.transaction_ref)] : null],
         sub: api.fmtDate(c.return_deadline) + ' · ' + api.label('container_return_status', c.return_status),
         side: pill(api, n == null ? 'muted' : n < 0 ? 'danger' : n <= 3 ? 'warning' : 'muted', daysText(api, n) || t(api, 'none')) };

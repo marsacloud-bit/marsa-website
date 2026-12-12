@@ -414,10 +414,10 @@ const btnIn = (n, cls) => n && n.querySelector('button.' + cls);
   check('a candidate click only CHOOSES (no write); «تأكيد» then enabled', () =>
     (v.writes().length === 0 && rowOf(v, I(3)).querySelector('.inbx-tx').textContent.indexOf('MRS-2026-000033') !== -1 && !btnIn(rowOf(v, I(3)), 'inbx-confirm').disabled) || J(v.writes()));
   // UI/UX quick win: the button says what «تأكيد» does — a declaration is also approved — and the line under it says so before the click
-  check('a customs declaration: «حفظ واعتماد البيان» + the note naming the transaction; another kind: «تأكيد» + «سيُحفظ في المعاملة …»', () => {
+  check('a customs declaration: «حفظ وتأكيد قراءة البيان» (owner decision 2026-12-12 (5): the step name) + the note naming the transaction; another kind: «تأكيد» + «سيُحفظ في المعاملة …»', () => {
     const b3 = btnIn(rowOf(v, I(3)), 'inbx-confirm'), n3 = rowOf(v, I(3)).querySelector('.inbx-confirm-note');
     const b1 = btnIn(rowOf(v, I(1)), 'inbx-confirm'), n1 = rowOf(v, I(1)).querySelector('.inbx-confirm-note');
-    return (b3.textContent === D.ar.confirm_decl && D.ar.confirm_decl === 'حفظ واعتماد البيان' && n3 && n3.textContent === D.ar.confirm_note_decl.replace('{ref}', 'MRS-2026-000033')
+    return (b3.textContent === D.ar.confirm_decl && D.ar.confirm_decl === 'حفظ وتأكيد قراءة البيان' && n3 && n3.textContent === D.ar.confirm_note_decl.replace('{ref}', 'MRS-2026-000033')
       && b1.textContent === D.ar.confirm && n1 && n1.textContent === D.ar.confirm_note.replace('{ref}', 'MRS-2026-000011')
       && !rowOf(v, I(4)).querySelector('.inbx-confirm-note')) || J([b3.textContent, n3 && n3.textContent, b1.textContent, n1 && n1.textContent]);
   });

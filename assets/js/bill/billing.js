@@ -120,7 +120,7 @@
     }
     function txLink(id, txRef) {
       if (!id) return ref(txRef);
-      return el('a', { class: 'ops-ref', href: '#tx/' + id }, el('bdi', { dir: 'ltr', text: txRef || String(id).slice(0, 8) }));
+      return el('a', { class: 'ops-ref', href: '#txv/' + id }, el('bdi', { dir: 'ltr', text: txRef || String(id).slice(0, 8) }));
     }
     function when(v) { return v ? U.fmtDate(v, true) : U.NONE; }
     // a request still queued QUEUED_LATE_MIN minutes after it was due (created, or its next retry time): only then the
@@ -197,7 +197,7 @@
       if (j.client_link_id) return el('a', { class: 'ops-ref', href: '#daftra/clients', text: j.client_name || t('target_client') });
       if (j.item_link_id) return el('a', { class: 'ops-ref', href: '#daftra/items' }, j.item_key ? itemLabel(j.item_key) : t('target_item'));
       // legacy step 7: invoice_lookup / purchase_push target a transaction; runs (import / match / scan / supplier search) a run
-      if (j.transaction_id) return el('a', { class: 'ops-ref', href: '#tx/' + j.transaction_id }, [el('bdi', { dir: 'ltr', text: j.operational_ref || String(j.transaction_id).slice(0, 8) })]);
+      if (j.transaction_id) return el('a', { class: 'ops-ref', href: '#txv/' + j.transaction_id }, [el('bdi', { dir: 'ltr', text: j.operational_ref || String(j.transaction_id).slice(0, 8) })]);
       if (j.run_id) return el('a', { class: 'ops-ref', href: j.kind === 'client_import' ? '#daftra/import' : j.kind === 'product_match' ? '#daftra/products' : '#daftra', text: t('target_run') });
       return el('span', { text: t('target_org') });
     }

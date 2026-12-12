@@ -242,7 +242,7 @@
             U.td(el('span', { text: x.client_name || '' })),
             U.td(kindPill(U, x.kind)),
             U.td(money(U, x.signed_amount != null ? x.signed_amount : signed(x.kind, x.amount)), 'num'),
-            U.td([x.transaction_id ? el('a', { class: 'ops-ref', href: '#tx/' + x.transaction_id }, el('bdi', { dir: 'ltr', text: x.transaction_ref || '' })) : null,
+            U.td([x.transaction_id ? el('a', { class: 'ops-ref', href: '#txv/' + x.transaction_id }, el('bdi', { dir: 'ltr', text: x.transaction_ref || '' })) : null,
               x.disbursement_id ? el('a', { class: 'ops-ref cell-sub', href: '#payments/' + x.disbursement_id }, el('bdi', { dir: 'ltr', text: x.payment_ref || '' })) : null]),
             U.td([x.reference ? U.ltr(x.reference) : null, x.notes ? el('span', { class: 'cell-sub', text: x.notes }) : null]),
             U.td([U.pill(x.status === 'active' ? 'success' : 'neutral', T('st_' + x.status)), x.void_reason ? el('span', { class: 'cell-sub', text: x.void_reason }) : null]),

@@ -110,10 +110,14 @@ function page(cfg) {
   await check('sw.js does not precache 404.html (not a cached page)', () => !/'404\.html'/.test(rd('sw.js')));
 
   section('(c) download file names from the platform-name slug');
-  await check('MarsaI18n.brandSlug(): bluesea from the default name; MARSA_CONFIG.platformSlug / platformName win', () => {
+  await check('MarsaI18n.brand()/brandFull()/brandSlug(): «البحر الأزرق» in ar, "Blue Sea" in en (owner 2026-12-12); bluesea slug; MARSA_CONFIG.platformSlug / platformName / platformNameAr win', () => {
     const a = page().MarsaI18n, b = page({ platformSlug: 'Acme-1' }).MarsaI18n, c = page({ platformName: 'Port Ease' }).MarsaI18n, d = page({ platformName: 'مرفأ' }).MarsaI18n;
-    return (a.brand() === 'Blue Sea' && a.brandSlug() === 'bluesea' && b.brandSlug() === 'acme1' && c.brandSlug() === 'portease' && d.brandSlug() === 'file')
-      || J([a.brandSlug(), b.brandSlug(), c.brandSlug(), d.brandSlug()]);
+    const e = page({ platformName: 'Port Ease', platformNameAr: 'الميناء' }).MarsaI18n;
+    return (a.brand() === 'البحر الأزرق' && a.brand('ar') === 'البحر الأزرق' && a.brand('en') === 'Blue Sea'
+      && a.brandFull('ar') === 'البحر الأزرق — Blue Sea' && a.brandFull('en') === 'Blue Sea (البحر الأزرق)'
+      && a.brandSlug() === 'bluesea' && b.brandSlug() === 'acme1' && c.brandSlug() === 'portease' && c.brand('en') === 'Port Ease' && d.brandSlug() === 'file'
+      && e.brand('ar') === 'الميناء' && e.brandFull('ar') === 'الميناء — Port Ease' && e.brandSlug() === 'portease')
+      || J([a.brand(), a.brandFull('en'), a.brandSlug(), b.brandSlug(), c.brandSlug(), d.brandSlug(), e.brandFull('ar')]);
   });
   await check('rpt/export.js fileName: bluesea-<report>-<stamp>.<ext>', () => {
     const w = page();

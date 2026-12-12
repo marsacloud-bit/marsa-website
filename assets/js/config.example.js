@@ -36,6 +36,13 @@ window.MARSA_CONFIG = {
   // Informational only; the server decides (organizations.environment).
   environment: 'staging',
 
+  // Optional (not set by default). The platform's public name, one source for every page (assets/js/i18n.js):
+  // platformName = the English name (default 'Blue Sea'), platformNameAr = the Arabic name (default 'البحر الأزرق').
+  // Set both together: platformName alone is used in the Arabic UI as well.
+  // The bilingual form («البحر الأزرق — Blue Sea» / "Blue Sea (البحر الأزرق)") is built from the two.
+  // platformName: 'Blue Sea',
+  // platformNameAr: 'البحر الأزرق',
+
   // Optional. Initial UI language when the visitor has not chosen one
   // (localStorage 'marsa_lang' wins): 'ar' (default, RTL) | 'en'.
   defaultLocale: 'ar',

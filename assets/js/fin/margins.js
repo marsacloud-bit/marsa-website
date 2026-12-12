@@ -176,7 +176,7 @@
         { label: t('m_unknown_count'), num: true }, { label: t('m_pass_through'), num: true }, { label: t('m_client_paid_direct'), num: true }, { label: t('m_items'), num: true }],
         rows.map(function (x) {
           var cur = x.currency || 'SAR', label = keyLabel(g, x);
-          var keyNode = g === 'transaction' && x.key && F.UUID_RE.test(x.key) ? el('a', { class: 'ops-ref', href: '#tx/' + x.key }, el('bdi', { dir: 'ltr', text: label }))
+          var keyNode = g === 'transaction' && x.key && F.UUID_RE.test(x.key) ? el('a', { class: 'ops-ref', href: '#txv/' + x.key }, el('bdi', { dir: 'ltr', text: label }))
             : g === 'level' ? F.levelPill(x.key) : el('span', { class: 'cell-main', text: label });
           return el('tr', null, [U.td(keyNode), U.td(U.ltr(cur)), U.td(F.money(x.confirmed, cur, api), 'num fin-strong'), U.td(F.money(x.estimated, cur, api), 'num'),
             U.td(+x.unknown_count ? el('span', { class: 'badge badge-danger', text: String(x.unknown_count) }) : U.ltr('0'), 'num'),

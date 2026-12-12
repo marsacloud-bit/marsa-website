@@ -328,8 +328,8 @@ const SEC = ctx => ctx.w2.MarsaOps.txSections.filter(x => x.id === 'empty_return
         && P.rxAction({ kind: 'empty_return_due', status: 'open', transaction_id: TX, title_en: 'Empty return due X — extension request prepared, not sent yet' }) === 'al_rx_open'
         && P.rxAction({ kind: 'empty_return_no_deadline', status: 'open', transaction_id: TX }) === 'al_rx_deadline'
         && P.rxAction({ kind: 'docs_missing', status: 'open', transaction_id: TX }) === null && P.rxAction({ kind: 'empty_return_due', status: 'resolved', transaction_id: TX }) === null) || String(loaded));
-    check('the action sets MarsaOps.pendingFocus {tx, section empty_return, open rx} and goes to #tx/<id>', () =>
-      /Ops\.pendingFocus = \{ tx: a\.transaction_id, section: 'empty_return', open: 'rx' \};\s*U\.go\(api, '#tx\/' \+ a\.transaction_id\);/.test(ALERTS) || 'focus');
+    check('the action sets MarsaOps.pendingFocus {tx, section empty_return, open rx} and goes to #txv/<id> (the one transaction screen)', () =>
+      /Ops\.pendingFocus = \{ tx: a\.transaction_id, section: 'empty_return', open: 'rx' \};\s*U\.go\(api, '#txv\/' \+ a\.transaction_id\);/.test(ALERTS) || 'focus');
     // UI/UX quick wins: every other alert kind leads to the section that fixes it, with a verb label; #alerts?… deep links
     check('goTarget: each kind → its section + verb label (documents → checklist «أكمل المستندات», appointment → appointments, …); unknown kind → the transaction top; no transaction → none', () => {
       if (!P || typeof P.goTarget !== 'function') return 'no goTarget';

@@ -1079,7 +1079,7 @@
       var dl = el('dl', 'docb-dl');
       function row(k, v) { if (v == null || v === '') return; var d = el('div'); d.appendChild(el('dt', null, k)); var dd = el('dd'); if (typeof v === 'string') dd.appendChild(bdi(v)); else dd.appendChild(v); d.appendChild(dd); dl.appendChild(d); }
       if (b.transaction_id) {
-        var a = el('a', null, b.transaction_ref || String(b.transaction_id).slice(0, 8)); a.href = 'admin.html#tx/' + b.transaction_id; a.dir = 'ltr';
+        var a = el('a', null, b.transaction_ref || String(b.transaction_id).slice(0, 8)); a.href = 'admin.html#txv/' + b.transaction_id; a.dir = 'ltr';
         row(T('m_tx'), a);
       } else row(T('m_tx'), T('m_tx_none'));
       row(T('m_branch'), branchName(b.branch_id));
@@ -1682,7 +1682,7 @@
       if (b && b.transaction_id) {
         var p = el('p');
         p.appendChild(el('span', null, T('target_fixed') + ' '));
-        var a = el('a', null, b.transaction_ref || S.txLabel || String(b.transaction_id).slice(0, 8)); a.href = 'admin.html#tx/' + b.transaction_id; a.dir = 'ltr';
+        var a = el('a', null, b.transaction_ref || S.txLabel || String(b.transaction_id).slice(0, 8)); a.href = 'admin.html#txv/' + b.transaction_id; a.dir = 'ltr';
         p.appendChild(a);
         if (S.txClientName) { p.appendChild(el('span', null, ' · ' + T('target_client') + ' ')); p.appendChild(bdi(S.txClientName)); }
         body.appendChild(p);
@@ -1870,7 +1870,7 @@
       var txLi = el('li');
       txLi.appendChild(el('span', null, (s.created ? T('ap_r_created') : T('ap_r_tx')) + ' '));
       var txId = r.transaction_id || b.transaction_id;
-      if (txId) { var a = el('a', null, s.ref || b.transaction_ref || String(txId).slice(0, 8)); a.href = 'admin.html#tx/' + txId; a.dir = 'ltr'; txLi.appendChild(a); }
+      if (txId) { var a = el('a', null, s.ref || b.transaction_ref || String(txId).slice(0, 8)); a.href = 'admin.html#txv/' + txId; a.dir = 'ltr'; txLi.appendChild(a); }
       ul.appendChild(txLi);
       if (s.replayed) li(T('ap_r_replayed'));
       li(T('ap_r_bl_' + s.bl, { n: r.bl && r.bl.bl_number || '' }));

@@ -967,7 +967,7 @@
           var txId = v.transaction_id, ref = v.transaction_ref || v.ref || (v.transactions && v.transactions.ref) || v.visit_ref;
           var mine = txId === tx.id;
           return el('tr', null, [
-            el('td', null, [txId && UUID_RE.test(txId) && !mine ? el('a', { class: 'adm-ref', href: '#tx/' + txId }, k.ltr(ref || txId.slice(0, 8))) : k.ltr(ref),
+            el('td', null, [txId && UUID_RE.test(txId) && !mine ? el('a', { class: 'adm-ref', href: '#txv/' + txId }, k.ltr(ref || txId.slice(0, 8))) : k.ltr(ref),
               mine ? [' ', k.pill('brand', k.t('hist_this'))] : null, k.sub(v.visit_ref && v.visit_ref !== ref ? v.visit_ref : null)]),
             el('td', null, v.operational_state ? k.badge('container_state', v.operational_state) : k.t('none')),
             el('td', null, v.return_status ? k.badge('container_return_status', v.return_status) : k.t('none')),

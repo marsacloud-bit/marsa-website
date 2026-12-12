@@ -719,7 +719,7 @@ async function domFlow() {
       && o.confirmClient === true && !!o.idemKey && typeof o.version === 'number' && b.status === 'approved') || J({ ap, confirms: P1.confirms.length });
   });
   check('approved: result panel (transaction link, approved alias) and a read-only draft', () => {
-    const link = root.querySelectorAll('a').filter(a => a.href === 'admin.html#tx/' + TX)[0];
+    const link = root.querySelectorAll('a').filter(a => a.href === 'admin.html#txv/' + TX)[0];
     const inputs = root.querySelectorAll('[data-path]');
     return (link && /حُفظ اسم المستلم اسمًا بديلًا معتمدًا/.test(root.textContent) && inputs.length && inputs.every(i => i.disabled) && !D.getElementById('docb-approve-btn')) || 'not frozen';
   });
@@ -809,6 +809,9 @@ const dctx = { window: { MarsaI18n: I18N }, document: { readyState: 'complete', 
 dctx.window.window = dctx.window; dctx.window.document = dctx.document;
 vm.createContext(dctx);
 vm.runInContext(rd('assets/i18n/decl.js'), dctx, { filename: 'decl.js' });
+// match-core.js (owner decision 2026-12-12 (5)): the saved-match helpers ocr-match.js re-exports; doc-match.js = the engine the draft card uses
+vm.runInContext(rd('assets/js/doc-match.js'), dctx, { filename: 'doc-match.js' });
+vm.runInContext(rd('assets/js/match-core.js'), dctx, { filename: 'match-core.js' });
 vm.runInContext(rd('assets/js/ocr-match.js'), dctx, { filename: 'ocr-match.js' });
 vm.runInContext(rd('assets/js/ops/fasah-sheet.js'), dctx, { filename: 'fasah-sheet.js' });
 vm.runInContext(rd('assets/js/ops/tx-draft.js'), dctx, { filename: 'tx-draft.js' });

@@ -165,7 +165,7 @@ section('Hijri → Gregorian (Umm al-Qura) and the review form');
 eq('parseHash', [P.parseHash('#decl-tx=0000000D-0000-4000-8000-00000000000d'), P.parseHash('#decl=0000000a-0000-4000-8000-00000000000a&tx=0000000d-0000-4000-8000-00000000000d'),
   P.parseHash('#decl=x&tx=y'), P.parseHash('#batch=0000000a-0000-4000-8000-00000000000a')],
   [{ tx: '0000000d-0000-4000-8000-00000000000d' }, { extraction: '0000000a-0000-4000-8000-00000000000a', tx: '0000000d-0000-4000-8000-00000000000d' }, {}, {}]);
-eq('links', [P.uploadLink('T'), P.reviewLink('E', 'T'), P.txLink('T'), P.batchLink('B')], ['ocr.html#decl-tx=T', 'ocr.html#decl=E&tx=T', 'admin.html#tx/T', 'ocr.html#batch=B']);
+eq('links', [P.uploadLink('T'), P.reviewLink('E', 'T'), P.txLink('T'), P.batchLink('B')], ['ocr.html#decl-tx=T', 'ocr.html#decl=E&tx=T', 'admin.html#txv/T', 'ocr.html#batch=B']);
 eq('known Umm al-Qura dates (1 Muharram 1447, 1 Ramadan 1446, Arabic digits 1 Shawwal 1446, d/m/yyyy)', [
   P.hijriState('1447/01/01', NORM), P.hijriState('1446/09/01 هـ', NORM).greg, P.hijriState('١٤٤٦/١٠/١', NORM).greg, P.hijriState('15/3/1447', NORM)],
   [{ state: 'ok', hijri: '1447/01/01', greg: '2025-06-26' }, '2025-03-01', '2025-03-30', { state: 'ok', hijri: '1447/03/15', greg: '2025-09-07' }]);
@@ -492,7 +492,7 @@ async function reviewFlow() {
       && ap.a.o.declarationDateHijri === '1447/01/01' && ap.a.o.items[0].hs_code === '08041000' && ap.a.o.containers.length === 2 && !ap.a.o.confirmBlMismatch) || J(ap));
   check('the result: action, B/L, containers added / updated, HS rows, filled / kept fields, Daftra deferred, link back', () =>
     (/اعتُمد البيان/.test(root.textContent) && /أُضيفت 1، حُدّثت 1/.test(root.textContent) && /TGHU7654321/.test(root.textContent) && /مُلئت في المعاملة: الباخرة/.test(root.textContent)
-      && /بقيت كما هي في المعاملة: بلد المنشأ/.test(root.textContent) && /دفترة: حالة المسودة الافتتاحية/.test(root.textContent) && root.querySelectorAll('a').some(a => a.href === 'admin.html#tx/' + TX)) || root.textContent.slice(0, 500));
+      && /بقيت كما هي في المعاملة: بلد المنشأ/.test(root.textContent) && /دفترة: حالة المسودة الافتتاحية/.test(root.textContent) && root.querySelectorAll('a').some(a => a.href === 'admin.html#txv/' + TX)) || root.textContent.slice(0, 500));
 
   // B/L mismatch: blocked until the explicit confirmation
   const M2 = mockApi({ cmp: { bl: { status: 'mismatch', transaction_bls: ['OOLU999'], candidates: ['123456 MEDU'], matched_with: null }, conflicts: [{ code: 'bl_mismatch', blocking: true, confirmable: true }] } });

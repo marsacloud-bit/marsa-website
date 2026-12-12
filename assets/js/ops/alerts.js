@@ -367,7 +367,7 @@
     var id = pick(row, ['transaction_id', 'tx_id']);
     var ref = txRef(row);
     if (!id) return ref ? ltr(ref) : NONE;
-    return el('a', { class: 'ops-ref', href: '#tx/' + id }, el('bdi', { dir: 'ltr', text: ref || String(id).slice(0, 8) }));
+    return el('a', { class: 'ops-ref', href: '#txv/' + id }, el('bdi', { dir: 'ltr', text: ref || String(id).slice(0, 8) }));
   }
   // select with options [[value, label]] or optgroups {group, options}
   function select(name, label, options, value, onChange) {
@@ -675,7 +675,7 @@
     var g = goTarget(a);
     if (!g) return;
     Ops.pendingFocus = g.section ? { tx: g.tx, section: g.section } : null;
-    U.go(api, '#tx/' + g.tx);
+    U.go(api, '#txv/' + g.tx);
   }
   Ops.alertTarget = goTarget;
   var AF = { status: 'active', severity: '', kind: '', q: '' };   // filters survive navigation
@@ -846,7 +846,7 @@
       var rxk = writer ? rxAction(a) : null;
       if (rxk) acts.appendChild(U.btn(U.t(rxk), 'btn-primary', function () {
         Ops.pendingFocus = { tx: a.transaction_id, section: 'empty_return', open: 'rx' };
-        U.go(api, '#tx/' + a.transaction_id);
+        U.go(api, '#txv/' + a.transaction_id);
       }, { 'data-act': 'alert-rx' }));
       // the other kinds: one button that opens the section of the transaction that fixes the alert
       var gt = !rxk && a.status !== 'resolved' ? goTarget(a) : null;

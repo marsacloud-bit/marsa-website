@@ -1176,6 +1176,8 @@
     VERSION: 'lx-ui-1',
     t: T, label: lab, isCancelled: function (tx) { return !!(tx && tx.cancelled_at); },
     txFields: txFields, dupCheck: dupCheck, dupPanel: dupPanel, stepper: stepper, withDraftStep: withDraftStep, cancelDialog: cancelDialog,
+    // the #txv screen (owner decision 2026-12-12 (4)): the same cancel control and cancelled banner
+    cancelControl: cancelControl, cancelledBanner: cancelledBanner,
     ownerStepOf: ownerStepOf, ownerSteps: OWNER_STEPS,
     detailRows: detailRows, hijriInfo: hijriInfo, gregorianToHijri: gregorianToHijri, portName: portName,
     unitCodes: unitCodes,

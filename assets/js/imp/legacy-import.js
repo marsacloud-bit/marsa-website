@@ -787,7 +787,7 @@
                 return el('li', { class: 'limp-msg is-' + (m.level || 'info'), text: msgText(m, labels) });
               })) : '—'),
               U.td(el('span', { class: 'limp-data' }, dataSummary(x))),
-              U.td(x.target_id && x.target_table === 'transactions' ? el('a', { class: 'ops-ref', href: '#tx/' + x.target_id }, bdi(x.target_label || lt('open_tx'), 'ltr'))
+              U.td(x.target_id && x.target_table === 'transactions' ? el('a', { class: 'ops-ref', href: '#txv/' + x.target_id }, bdi(x.target_label || lt('open_tx'), 'ltr'))
                 : x.target_label ? bdi(x.target_label) : '—')
             ].filter(Boolean));
           });
@@ -1150,11 +1150,11 @@
               var c = x.candidate || {}, tx = x.transaction || {};
               var tone = c.state === 'blocked' ? 'danger' : c.state === 'review' || c.state === 'partial' ? 'warning' : 'info';
               return el('tr', { 'data-cand': c.id, 'data-state': c.state }, [
-                U.td(tx.id ? el('a', { class: 'ops-ref', href: '#tx/' + tx.id }, bdi(tx.ref, 'ltr')) : '—'),
+                U.td(tx.id ? el('a', { class: 'ops-ref', href: '#txv/' + tx.id }, bdi(tx.ref, 'ltr')) : '—'),
                 U.td(U.ltr(tx.legacy_ref || '—')), U.td(legacyInvoiceCell(tx, c)), U.td(U.ltr(c.daftra_number || c.external_invoice_id || '—')),
                 U.td(U.pill(tone, lt('cand_' + (c.state || 'open')))), U.td(U.ltr(c.invoice_date ? String(c.invoice_date).slice(0, 10) : '—')),
                 U.td(U.ltr(c.total != null ? String(c.total) + ' ' + (c.currency || 'SAR') : '—'), 'num'),
-                U.td(tx.id ? el('a', { class: 'btn btn-sm btn-secondary', href: '#tx/' + tx.id, 'data-act': 'li-dft-review', text: lt('dft_review') }) : '—')
+                U.td(tx.id ? el('a', { class: 'btn btn-sm btn-secondary', href: '#txv/' + tx.id, 'data-act': 'li-dft-review', text: lt('dft_review') }) : '—')
               ]);
             }), { caption: lt('dft_title') }));
           if ((+res.data.total || 0) > items.length) box.appendChild(el('p', { class: 'text-xs text-muted', text: lt('dft_more', { n: num(items.length), t: num(res.data.total) }) }));

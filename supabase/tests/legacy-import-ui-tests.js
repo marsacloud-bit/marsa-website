@@ -730,9 +730,9 @@ section('pure: the resumable loop (timeout → half the chunk, busy → wait, st
     check('commit: the first call times out → retried with half the chunk, confirm: true until the first success, then no confirm; loops until done', () =>
       (J(commits[0]) === J({ limit: 100, confirm: true }) && J(commits[1]) === J({ limit: 50, confirm: true }) && commits.slice(2).every(c => !c.confirm) && srv.S.run.status === 'committed'
         && tracked.some(t => t[0] === 'limp_commit' && t[2] === true)) || J(commits));
-    check('result: «مُرحّلة», committed count, the stepper done through «الترحيل» (the Daftra step is not marked current), the transaction rows link to #tx/<id>', () =>
+    check('result: «مُرحّلة», committed count, the stepper done through «الترحيل» (the Daftra step is not marked current), the transaction rows link to #txv/<id>', () =>
       (/اكتمل الترحيل \(عدد الصفوف: 5\)/.test(root.textContent) && !root.querySelector('.limp-step.is-current') && !!root.querySelector('.limp-step.is-done[data-step="commit"]')
-        && !root.querySelector('.limp-step.is-done[data-step="link"]') && !!root.querySelector('.limp-rows a[href="#tx/' + TX1 + '"]')) || root.textContent.slice(0, 400));
+        && !root.querySelector('.limp-step.is-done[data-step="link"]') && !!root.querySelector('.limp-rows a[href="#txv/' + TX1 + '"]')) || root.textContent.slice(0, 400));
     check('harness fix: a candidate found by the RHK- reference only shows the reference and «مطابقة بالمرجع» (no «—»); the expected reference is shown on every row', () => {
       const t2 = root.querySelector('.limp-dft [data-cand="cand-2"]'), t1 = root.querySelector('.limp-dft [data-cand="cand-1"]');
       const cell = t2 && t2.querySelectorAll('td')[2];
@@ -741,7 +741,7 @@ section('pure: the resumable loop (timeout → half the chunk, busy → wait, st
     });
     check('RHK- step: the candidates come from legacyImportDaftraCandidates; «مراجعة وربط» opens the transaction (the step-7 visual confirm flow); nothing is linked here', () => {
       const tr = root.querySelector('.limp-dft [data-cand="cand-1"]');
-      return (tr && /RHK-1001/.test(tr.textContent) && /بانتظار التأكيد/.test(tr.textContent) && tr.querySelector('a[data-act="li-dft-review"]').getAttribute('href') === '#tx/' + TX1
+      return (tr && /RHK-1001/.test(tr.textContent) && /بانتظار التأكيد/.test(tr.textContent) && tr.querySelector('a[data-act="li-dft-review"]').getAttribute('href') === '#txv/' + TX1
         && /لا يُربط شيء تلقائيًا/.test(root.querySelector('.limp-dft').textContent) && !srv.S.calls.some(c => c[0] === 'LINK' || c[0] === 'REJECT')) || (tr && tr.textContent);
     });
     act(root, 'li-dft-queue').click(); await until(() => srv.S.calls.some(c => c[0] === 'queue'));

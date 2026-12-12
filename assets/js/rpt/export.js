@@ -269,7 +269,7 @@
     }
     var node = el('section', { class: 'rpt-print', dir: dir, lang: isEn() ? 'en' : 'ar' }, [
       el('header', { class: 'rpt-print-head' }, [
-        el('p', { class: 'rpt-print-brand', dir: 'ltr', text: (window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Blue Sea') }),
+        el('p', { class: 'rpt-print-brand', dir: 'auto', text: (window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Blue Sea') }),
         el('h1', { class: 'rpt-print-title', text: o.title || '' }),
         o.org ? el('p', { class: 'rpt-print-org', text: o.org }) : null
       ]),
@@ -619,7 +619,7 @@
 
   function txLinkCell(id, ref) {
     if (!id || !UUID_RE.test(id)) return ref ? el('bdi', { dir: 'ltr', text: ref }) : NONE;
-    return el('a', { class: 'ops-ref', href: '#tx/' + id }, el('bdi', { dir: 'ltr', text: ref || String(id).slice(0, 8) }));
+    return el('a', { class: 'ops-ref', href: '#txv/' + id }, el('bdi', { dir: 'ltr', text: ref || String(id).slice(0, 8) }));
   }
   function badge(domain, code, api) {
     var u = U(); if (code == null || code === '') return NONE;

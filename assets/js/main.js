@@ -50,7 +50,8 @@
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var I18N = window.MarsaI18n || null;
   // platform display name: one source (MarsaI18n.brand → MARSA_CONFIG.platformName)
-  var BRAND = I18N && typeof I18N.brand === 'function' ? I18N.brand() : 'Blue Sea';
+  // These fallback strings are Arabic-only: always the Arabic short name, whatever the current language.
+  var BRAND = I18N && typeof I18N.brand === 'function' ? I18N.brand('ar') : 'البحر الأزرق';
   // translate with an Arabic fallback when i18n.js is missing (or the key is unknown)
   function tr(key, fallback, vars) {
     if (!I18N) return fallback;

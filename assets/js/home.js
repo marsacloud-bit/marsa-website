@@ -231,9 +231,15 @@
   if (location.hash === '#subscribe') setTimeout(function () { openSubscribe(''); }, 0);
 
   function fillBrand() {
+    // short name in running text; [data-brand="full"] = the bilingual name (owner 2026-12-12: «البحر الأزرق — Blue Sea»)
     var name = t('brand');
-    doc.title = t('metaTitle', { brand: name });
-    doc.querySelectorAll('[data-brand]').forEach(function (s) { s.textContent = name; });
+    var I = window.MarsaI18n;
+    var full = I && typeof I.brandFull === 'function' ? I.brandFull() : name;
+    doc.title = t('metaTitle', { brand: name, brandFull: full });
+    doc.querySelectorAll('[data-brand]').forEach(function (s) {
+      s.textContent = s.getAttribute('data-brand') === 'full' ? full : name;
+      s.setAttribute('dir', 'auto');
+    });
   }
 
   function paintLang() {

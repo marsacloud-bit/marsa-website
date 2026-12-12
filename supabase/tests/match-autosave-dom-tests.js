@@ -87,7 +87,7 @@ function page(opts) {
     listTransactions: () => ok([{ id: TX, ref: 'MRS-2026-000009', bl_number: 'MEDU1234567', clients: { name_ar: 'عميل تجريبي' } }]),
     util: { uuid: () => 'd7c40000-0000-4000-8000-0000000005' + String(calls.length).padStart(2, '0') }
   };
-  ['assets/js/i18n.js', 'assets/i18n/ocr.js', 'assets/i18n/decl.js', 'assets/js/doc-match.js', 'assets/js/ops/fasah-sheet.js', 'assets/js/ocr-match.js']
+  ['assets/js/i18n.js', 'assets/i18n/ocr.js', 'assets/i18n/decl.js', 'assets/js/doc-match.js', 'assets/js/match-core.js', 'assets/js/ops/fasah-sheet.js', 'assets/js/ocr-match.js']
     .forEach(f => { try { w.eval(rd(f) + '\n//# sourceURL=' + f); } catch (e) { throw new Error(f + ': ' + e.message); } });
   // jsdom fires DOMContentLoaded itself while the document is still loading; a second one would start the page twice
   if (w.document.readyState !== 'loading') w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
@@ -313,17 +313,30 @@ async function main() {
         && vis('ocr-match-result') && P.n('getTransactionApproval').length === 1) || J({ slots: vis('ocr-match-slots'), note: vis('ocr-match-note'), json: vis('ocr-match-json'), form: form.hidden, res: vis('ocr-match-result'), err: (P.$('ocr-match-error') || {}).textContent }));
     await check('#match-tx: title «مطابقة المعاملة MRS-2026-000009» (ref left-to-right), a «رجوع إلى المعاملة» link to the transaction, the save button «احفظ المطابقة»', () =>
       (/مطابقة المعاملة/.test(h1.textContent) && /MRS-2026-000009/.test(h1.textContent) && h1.querySelector('bdi[dir="ltr"]') && back && /رجوع إلى المعاملة/.test(back.textContent)
-        && back.getAttribute('href') === 'admin.html#tx/' + TX && /احفظ المطابقة/.test(P.$('ocr-match-save-label').textContent)) || J({ h1: h1.textContent, back: back && back.outerHTML, l: P.$('ocr-match-save-label').textContent }));
+        && back.getAttribute('href') === 'admin.html#txv/' + TX && /احفظ المطابقة/.test(P.$('ocr-match-save-label').textContent)) || J({ h1: h1.textContent, back: back && back.outerHTML, l: P.$('ocr-match-save-label').textContent }));
+    await check('#match-tx (owner decision 2026-12-12 (5)): «اعتماد المراجعة» hidden — the transaction is approved on its own screen', () =>
+      (!vis('ocr-match-approve')) || 'approve shown');
     P.$('ocr-match-save-btn').click();
     await sleep(600);
     const link = P.w.document.querySelector('#ocr-match-save-msg .ocr-mx-save-link');
+    await check('parity: the #match-tx save = MarsaMatchCore.savePayload of the same saved readings (mode, engine, overall, counts, rows, note tag)', () => {
+      const m = P.n('saveDocumentMatch').slice(-1)[0];
+      if (!m) return 'no save';
+      const C = P.w.MarsaMatchCore;
+      const rows = { invoice: Object.assign(P.extRow(EX.invoice, 'invoice'), { transaction_id: TX }), bl: Object.assign(P.extRow(EX.bl, 'bl'), { transaction_id: TX }),
+        declaration: Object.assign(P.extRow(DECL, 'invoice'), { doc_type: 'customs_declaration', source_name: 'decl.pdf', transaction_id: TX }) };
+      const R = C.compute(P.w.MarsaDocMatch, ['invoice', 'bl', 'declaration'].map(k => C.readingOf(rows[k], k)));
+      const o = C.savePayload({ R, ids: { invoice: EX.invoice, bl: EX.bl, declaration: DECL }, txId: TX, note: '', tag: 'مستوى التدقيق: شديد (كل شيء 100%)' });
+      const pick = x => J([x.mode, x.engineVersion, x.overall, x.counts, x.rows, x.note, x.transactionId, x.invoiceExtractionId, x.blExtractionId, x.declarationExtractionId, x.packingExtractionId || null]);
+      return (pick(m.a) === pick(o)) || J({ page: JSON.parse(pick(m.a)).slice(0, 4), core: JSON.parse(pick(o)).slice(0, 4), notes: [m.a.note, o.note] });
+    });
     await check('#match-tx save: the message names no reading ids and links back «ارجع إلى المعاملة لاعتمادها»', () =>
-      (link && /ارجع إلى المعاملة لاعتمادها/.test(link.textContent) && link.getAttribute('href') === 'admin.html#tx/' + TX && !/\(رقم [0-9a-f]{8}\)/.test(msg(P))) || J({ m: msg(P), l: link && link.outerHTML }));
+      (link && /ارجع إلى المعاملة لاعتمادها/.test(link.textContent) && link.getAttribute('href') === 'admin.html#txv/' + TX && !/\(رقم [0-9a-f]{8}\)/.test(msg(P))) || J({ m: msg(P), l: link && link.outerHTML }));
     P.w.location.hash = '';
     P.w.dispatchEvent(new P.w.HashChangeEvent('hashchange'));
     await sleep(50);
     await check('leaving #match-tx restores the page (slots, picker, title, no back link)', () =>
-      (vis('ocr-match-slots') && !form.hidden && !lead.hidden && !P.w.document.querySelector('.ocr-mt-back') && !/مطابقة المعاملة/.test(h1.textContent)) || J({ s: vis('ocr-match-slots'), h1: h1.textContent }));
+      (vis('ocr-match-slots') && !form.hidden && !lead.hidden && vis('ocr-match-approve') && !P.w.document.querySelector('.ocr-mt-back') && !/مطابقة المعاملة/.test(h1.textContent)) || J({ s: vis('ocr-match-slots'), h1: h1.textContent }));
   }
 
   console.log('\n' + '-'.repeat(70));

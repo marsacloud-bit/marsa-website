@@ -85,7 +85,7 @@
   }
   function uploadLink(txId) { return 'ocr.html#decl-tx=' + encodeURIComponent(String(txId || '')); }
   function reviewLink(extId, txId) { return 'ocr.html#decl=' + encodeURIComponent(String(extId || '')) + '&tx=' + encodeURIComponent(String(txId || '')); }
-  function txLink(txId) { return 'admin.html#tx/' + encodeURIComponent(String(txId || '')); }
+  function txLink(txId) { return 'admin.html#txv/' + encodeURIComponent(String(txId || '')); }
   // the three-way match of a draft transaction after its declaration approval (ocr-match.js #match-tx, 20261127000100)
   function matchTxLink(txId, extId) {
     var ok = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -583,7 +583,7 @@
               if (!String(reason).trim()) { window.alert(T('void_reason_needed')); return; }
               API.voidExtraction(S.route.extraction, String(reason).trim()).then(function (r) {
                 if (r && r.error) { window.alert(errMsg(r.error)); return; }
-                if (S.route.tx) window.location.href = 'admin.html#tx/' + encodeURIComponent(S.route.tx);
+                if (S.route.tx) window.location.href = 'admin.html#txv/' + encodeURIComponent(S.route.tx);
                 else loadReview(S.route.extraction, S.route.tx);
               });
             }));
@@ -1187,16 +1187,17 @@
       else li(T('r_daftra'));
       box.appendChild(ul);
       var bar = el('div', 'decl-actions');
-      // a DRAFT transaction (20261127000100): the next step is the match of this declaration with the invoice + B/L
-      // (ocr.html#match-tx, three-way) and then «اعتماد المعاملة» on the transaction page
+      // a DRAFT transaction (20261127000100): the next step is the transaction screen — its draft card matches this
+      // declaration with the invoice + B/L from the saved readings and ends in «اعتماد المعاملة» (owner decision
+      // 2026-12-12 (5)); the detailed match (ocr.html#match-tx) stays a secondary link
       var draft = !!(S.tx && S.tx.id === S.route.tx && S.tx.is_draft);
+      if (draft) box.appendChild(alertBox('info', T('approved_draft_next')));
+      var a = el('a', 'btn btn-sm btn-primary', T('open_tx')); a.href = txLink(S.route.tx);
+      bar.appendChild(a);
       if (draft) {
-        box.appendChild(alertBox('info', T('approved_draft_next')));
-        var mt = el('a', 'btn btn-sm btn-primary', T('match_tx')); mt.href = matchTxLink(S.route.tx, S.result && S.result.extraction_id);
+        var mt = el('a', 'btn btn-sm btn-ghost', T('txd_m_detail_link')); mt.href = matchTxLink(S.route.tx, S.result && S.result.extraction_id);
         bar.appendChild(mt);
       }
-      var a = el('a', 'btn btn-sm ' + (draft ? 'btn-secondary' : 'btn-primary'), T('open_tx')); a.href = txLink(S.route.tx);
-      bar.appendChild(a);
       if (r.batchId) { var b = el('a', 'btn btn-sm btn-ghost', T('m_batch_link')); b.href = batchLink(r.batchId); bar.appendChild(b); }
       box.appendChild(bar);
       return box;

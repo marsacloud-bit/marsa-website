@@ -210,7 +210,7 @@
           th.preview || th.last_message_preview ? el('span', { class: 'cell-sub msg-preview', dir: 'auto', text: K.preview(th.preview || th.last_message_preview, 160) }) : null,
           K.riskBadges(th.risk_flags)]),
         U.td([K.pill('msg_category', th.category || 'unknown'), th.category_source === 'staff' ? null : K.aiTag()]),
-        U.td(th.transaction_id ? el('a', { class: 'ops-ref', href: '#tx/' + th.transaction_id }, K.ref(th.transaction_ref || th.tx_ref || String(th.transaction_id).slice(0, 8)))
+        U.td(th.transaction_id ? el('a', { class: 'ops-ref', href: '#txv/' + th.transaction_id }, K.ref(th.transaction_ref || th.tx_ref || String(th.transaction_id).slice(0, 8)))
           : K.pill('msg_match_status', th.match_status || 'unmatched')),
         U.td(th.owner_id ? K.safe(th.owner_name || String(th.owner_id).slice(0, 8)) : el('span', { class: 'ops-muted', text: t('unassigned') })),
         U.td(K.pill('msg_priority', th.priority || 'normal')),
@@ -557,7 +557,7 @@
       var cur = links.filter(function (l) { return l.action === 'auto_link' || l.action === 'link'; }).pop() || null;
       box.appendChild(K.dl([
         [t('f_match'), K.pill('msg_match_status', th.match_status || 'unmatched')],
-        [t('linked_tx'), th.transaction_id ? el('a', { class: 'ops-ref', href: '#tx/' + th.transaction_id }, K.ref(th.transaction_ref || th.tx_ref || String(th.transaction_id).slice(0, 8))) : null],
+        [t('linked_tx'), th.transaction_id ? el('a', { class: 'ops-ref', href: '#txv/' + th.transaction_id }, K.ref(th.transaction_ref || th.tx_ref || String(th.transaction_id).slice(0, 8))) : null],
         [t('match_reason'), th.match_reason ? K.tOr('reason_' + th.match_reason, th.match_reason) : null]
       ]));
       if (th.match_status === 'review' || th.match_reason === 'conflict') box.appendChild(K.note('danger', t('conflict_title'), t(th.match_reason === 'multiple' ? 'reason_multiple_long' : 'conflict_text')));
@@ -571,7 +571,7 @@
           }
           var isCur = th.transaction_id && c.transaction_id === th.transaction_id;
           return el('tr', { 'data-cand': c.transaction_id, class: isCur ? 'is-current' : null }, [
-            U.td(el('a', { class: 'ops-ref', href: '#tx/' + c.transaction_id }, K.ref(c.ref || c.transaction_ref || String(c.transaction_id || '').slice(0, 8)))),
+            U.td(el('a', { class: 'ops-ref', href: '#txv/' + c.transaction_id }, K.ref(c.ref || c.transaction_ref || String(c.transaction_id || '').slice(0, 8)))),
             U.td(String(c.score != null ? c.score : U.NONE), 'num'),
             U.td(signalsNode(c.signals)),
             U.td(can.link && !isCur ? U.btn(t('link_this'), 'btn-secondary msg-link-cand', function () { linkDialog(th, cands, c.transaction_id, i !== 0); }) : null)

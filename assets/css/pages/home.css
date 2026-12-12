@@ -465,8 +465,10 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 /* room for the port story under the hero content (the crane must not hide behind the panel picture) */
 .h-hero { padding-bottom: 170px; }
 @media (max-width: 600px) { .h-hero { padding-bottom: 120px; } }
-/* the platform name is written in English in both languages (owner 2026-11-24): kept left-to-right inside Arabic text */
-[data-brand] { direction: ltr; unicode-bidi: isolate; }
+/* the platform name (owner 2026-12-12: «البحر الأزرق — Blue Sea»): each name keeps its own direction (dir=auto) */
+[data-brand] { unicode-bidi: isolate; }
+@media (max-width: 600px) { .h-word b[data-brand="full"] { font-size: 15px; } }
+@media (max-width: 380px) { .h-word b[data-brand="full"] { font-size: 13px; } }
 .h-word b { letter-spacing: .2px; }
 /* the logo lockup never mirrors (owner 2026-11-24: «Blue Sea» always right beside the mark): mark on the left, name next to it */
 .h-logo { direction: ltr; gap: 8px; }

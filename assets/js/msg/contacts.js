@@ -225,7 +225,7 @@
       var content = !auths.length ? el('p', { class: 'ops-muted msg-none', text: t('no_authorizations') }) : U.table([t('scope'), t('may_receive'), t('may_discuss'), t('validity'), t('col_status'), ''], auths.map(function (a) {
         var expired = a.valid_until && String(a.valid_until).slice(0, 10) < today;
         var scopeRef = a.scope_type === 'transaction' && a.tx_hidden ? el('span', { class: 'ops-muted', text: t('tx_hidden') })   // review fix: other branch masked
-          : a.scope_type === 'transaction' && a.transaction_id ? el('a', { class: 'ops-ref', href: '#tx/' + a.transaction_id }, K.ref(a.transaction_ref || String(a.transaction_id).slice(0, 8)))
+          : a.scope_type === 'transaction' && a.transaction_id ? el('a', { class: 'ops-ref', href: '#txv/' + a.transaction_id }, K.ref(a.transaction_ref || String(a.transaction_id).slice(0, 8)))
           : a.scope_type === 'client' && a.client_id ? el('a', { class: 'ops-ref', href: '#client/' + a.client_id }, K.safe(a.client_name || String(a.client_id).slice(0, 8)))
           : K.safe(a.party_name || (a.party_id ? String(a.party_id).slice(0, 8) : null));
         return el('tr', { 'data-auth': a.id, class: a.status === 'revoked' || expired ? 'msg-row-inactive' : null }, [

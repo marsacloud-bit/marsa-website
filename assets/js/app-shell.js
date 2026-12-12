@@ -246,7 +246,7 @@
     ] }
   ];
   // admin.js detail routes (#tx/<id> …) belong to their list view
-  var ADMIN_ALIAS = { tx: 'transactions', request: 'requests', client: 'clients', import: 'imports', members: 'team' };
+  var ADMIN_ALIAS = { tx: 'transactions', txv: 'transactions', request: 'requests', client: 'clients', import: 'imports', members: 'team' };
   var PAGE_NAV = { platform: 'platform', ocr: 'ocr', bulk: 'bulk', portal: 'portal', help: 'help', offline: null };
   var OPS_NAV = {
     ar: { 'ops.nav_group': 'العمليات', 'ops.nav_alerts': 'التنبيهات', 'ops.nav_schedule': 'الجدول اليومي', 'ops.nav_exceptions': 'الاستثناءات',
@@ -1456,7 +1456,7 @@
     var d = pRemote.data;
     (d.transactions || []).forEach(function (r) {
       if (!r || !UUID_RE.test(r.id)) return;
-      out.push({ group: 'tx', title: r.ref || r.id.slice(0, 8), sub: txSub(r), icon: r.matched === 'container_no' ? 'container' : 'layers', href: 'admin.html#tx/' + r.id, ltr: true });
+      out.push({ group: 'tx', title: r.ref || r.id.slice(0, 8), sub: txSub(r), icon: r.matched === 'container_no' ? 'container' : 'layers', href: 'admin.html#txv/' + r.id, ltr: true });
     });
     (d.clients || []).forEach(function (r) {
       if (!r || !UUID_RE.test(r.id)) return;

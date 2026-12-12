@@ -720,15 +720,15 @@ function rtApi(calls, rows) {
     const clickOn = n => { ctx.location.hash = before; box.dispatch('click', { target: n }); return ctx.location.hash; };
     check('statement rows: every data row is .is-clickable, the totals row is not', () =>
       (rows().length === 3 && rows().every(r => /is-clickable/.test(r.className)) && !/is-clickable/.test(root.querySelector('.lrpt-reg-table tfoot tr').className || '')) || rows().map(r => r.className));
-    check('a click on a plain cell of a row opens #tx/<id> (the ref link\'s target)', () => {
+    check('a click on a plain cell of a row opens #txv/<id> (the ref link\'s target)', () => {
       const td = rows()[0].querySelectorAll('td')[1];
-      return clickOn(td) === '#tx/' + TX1 && clickOn(rows()[1].querySelectorAll('td')[10]) === '#tx/' + TX2 || ctx.location.hash;
+      return clickOn(td) === '#txv/' + TX1 && clickOn(rows()[1].querySelectorAll('td')[10]) === '#txv/' + TX2 || ctx.location.hash;
     });
-    check('the view container carries tabindex="-1" (admin.html .adm-view, live 2026-11-16): a plain cell still opens #tx/<id>', () => {
+    check('the view container carries tabindex="-1" (admin.html .adm-view, live 2026-11-16): a plain cell still opens #txv/<id>', () => {
       root.setAttribute('tabindex', '-1');
       const h = clickOn(rows()[0].querySelectorAll('td')[1]);
       root.removeAttribute('tabindex');
-      return h === '#tx/' + TX1 || h;
+      return h === '#txv/' + TX1 || h;
     });
     check('a click on a link / the container list / the totals row keeps its own behaviour (no row navigation)', () => {
       const r0 = rows()[0];
@@ -743,8 +743,8 @@ function rtApi(calls, rows) {
       delete ctx.w.getSelection;
       return h === before || h;
     });
-    check('the ref link stays the keyboard target (a real <a href="#tx/…">), rows add no tabindex', () =>
-      (rows()[0].querySelector('a.ops-ref').getAttribute('href') === '#tx/' + TX1 && rows().every(r => r.getAttribute('tabindex') == null)) || 'kbd');
+    check('the ref link stays the keyboard target (a real <a href="#txv/…">), rows add no tabindex', () =>
+      (rows()[0].querySelector('a.ops-ref').getAttribute('href') === '#txv/' + TX1 && rows().every(r => r.getAttribute('tabindex') == null)) || 'kbd');
     // #register?reset=1 (the dashboard total tile) drops the remembered filters
     const R = ctx.w.MarsaOps.views.register;
     const r2 = ctx.document.createElement('div'); ctx.document.body.appendChild(r2);
@@ -974,7 +974,7 @@ function rtApi(calls, rows) {
     });
     check('movements cells: the container with its transaction link, the return status with «متأخرة» days, the movement pill', () => {
       const tr0 = r1.querySelector('.rpt-table tbody tr');
-      return (tr0.querySelectorAll('a').some(a => a.href === '#tx/' + TX1) && /MSCU1234567/.test(tr0.textContent) && /2/.test(tr0.querySelector('.lrpt-late').textContent)) || textOf(tr0);
+      return (tr0.querySelectorAll('a').some(a => a.href === '#txv/' + TX1) && /MSCU1234567/.test(tr0.textContent) && /2/.test(tr0.querySelector('.lrpt-late').textContent)) || textOf(tr0);
     });
     const r2 = await show(['operations_manager'], 'movements');
     check('movements (trip finance): 19 columns incl. «قيمة النقل» / «عائد المؤسسة», money tiles, the value / revenue range fields', () => {
@@ -1239,7 +1239,7 @@ function rtApi(calls, rows) {
     await ctx.w.MarsaOps.views.changes.render(root, mkApi(ctx, A, ['admin'])); await settle(10);
     check('#changes: auditTrail (limit 50), the label pill, the Riyadh time, the event «من … إلى …», the field diff list', () =>
       (calls[0] && calls[0].limit === 50 && /تغيير حالة المعاملة/.test(root.textContent) && /2026-11-11 00:30/.test(root.textContent) && /تغيير الحالة التشغيلية — من «/.test(root.textContent)
-        && root.querySelectorAll('.lrpt-audit-diff li').length === 5 && !!root.querySelector('.lrpt-diff-add') && root.querySelectorAll('a').some(a => a.href === '#tx/' + TX1)) || textOf(root).slice(0, 300));
+        && root.querySelectorAll('.lrpt-audit-diff li').length === 5 && !!root.querySelector('.lrpt-diff-add') && root.querySelectorAll('a').some(a => a.href === '#txv/' + TX1)) || textOf(root).slice(0, 300));
     byText(root, /الأقدم/).click(); await settle(10);
     check('«الأقدم» pages with before_id = next_before_id', () => (calls[1] && calls[1].before_id === 7 && root.querySelectorAll('.lrpt-audit-item').length === 2) || J(calls));
     const sec2 = ctx.w.MarsaOps.txSections.filter(s => s.id === 'audit-trail')[0];

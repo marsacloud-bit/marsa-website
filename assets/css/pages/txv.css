@@ -114,6 +114,32 @@
 .txv-doc-kind { font-weight: 600; font-size: .86rem; }
 .txv-doc-name { color: var(--muted, #67626E); font-size: .74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: ltr; text-align: end; unicode-bidi: isolate; }
 
+/* the one transaction screen (owner decision 2026-12-12 (4)): the old page's actions, small and folded */
+.txv-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.txv-back { flex: none; }
+.txv-menu { position: relative; display: inline-block; }
+.txv-menu > summary { list-style: none; cursor: pointer; }
+.txv-menu > summary::-webkit-details-marker { display: none; }
+.txv-menu-list { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 20; min-width: 200px; display: flex; flex-direction: column; gap: 2px;
+  padding: 6px; background: var(--surface, #fff); border: 1px solid var(--border, #E4E0D8); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+.txv-menu-list .btn { justify-content: flex-start; text-align: start; }
+.txv-menu-list .lx-cancel { display: flex; flex-direction: column; gap: 2px; }
+.txv-menu-list .txv-danger, .txv-menu-list .lx-cancel-btn { color: var(--danger, #B3261E); }
+.txv-lc-notes { margin: 4px 0 0; padding-inline-start: 18px; flex-basis: 100%; color: var(--muted, #67626E); }
+.txv-lc-notes .is-warn { color: var(--warning-text, #8A5A00); font-weight: 600; }
+.txv-next .txv-correct { margin-inline-start: auto; }
+.txv-sec { display: flex; flex-direction: column; gap: 8px; }
+.txv-sec-title { margin: 0; font-size: 1rem; }
+.txv-sec-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.txv-upopts { margin: 6px 4px 0; }
+.txv-upopts > summary { cursor: pointer; color: var(--muted, #67626E); }
+.txv-upopt { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.txv-docs li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.txv-docs li > .txv-doc { flex: 1 1 100%; }
+.txv-docs li.is-voided .txv-doc { opacity: .6; text-decoration: line-through; }
+.txv-doc-acts { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+.txv-voided-toggle { display: flex; align-items: center; gap: 6px; margin: 8px 4px 0; }
+
 /* 1366 and smaller laptops: the files pane narrows; below 1180 it goes under the stage; phones: one column */
 @media (max-width: 1440px) { .txv-grid { grid-template-columns: 210px minmax(0, 1fr) 250px; } }
 @media (max-width: 1180px) {
@@ -131,4 +157,10 @@
   .txv-act-opts { gap: 8px; }
   .txv-act-opt { min-height: 40px; padding: 8px 16px; }
   .txv-act-clear { min-height: 40px; }
+  .txv-head-actions .btn, .txv-menu > summary, .txv-doc-acts .btn, .txv-next .txv-correct { min-height: 40px; }
+  /* the header menu opens towards the page (its button wraps to the start); a document's «⋯» sits at the end of its row,
+     so its list stays anchored to the end and never runs past a 375px screen */
+  .txv-head-actions .txv-menu-list { inset-inline-end: auto; inset-inline-start: 0; }
+  .txv-menu-list { max-width: calc(100vw - 24px); }
+  .txv-doc-menu .txv-menu-list { inset-inline-start: auto; inset-inline-end: 0; }
 }

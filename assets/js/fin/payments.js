@@ -670,7 +670,7 @@
       var list = Array.isArray(p.transactions) ? p.transactions : [];
       if (!list.length) return '—';
       var kids = list.slice(0, 2).map(function (x) {
-        return el('span', { class: 'cell-sub pay-tx-chip' }, [el('a', { class: 'ops-ref', href: '#tx/' + x.transaction_id }, el('bdi', { dir: 'ltr', text: x.ref || '' })), x.client_name ? ' · ' + x.client_name : null]);
+        return el('span', { class: 'cell-sub pay-tx-chip' }, [el('a', { class: 'ops-ref', href: '#txv/' + x.transaction_id }, el('bdi', { dir: 'ltr', text: x.ref || '' })), x.client_name ? ' · ' + x.client_name : null]);
       });
       if (list.length > 2) kids.push(el('span', { class: 'cell-sub', text: T('more_n', { n: list.length - 2 }) }));
       return kids;
@@ -798,7 +798,7 @@
         al.map(function (a) {
           var si = a.supplier_invoice;
           return el('tr', { 'data-alloc': a.id, class: a.voided_at ? 'is-muted' : null }, [
-            U.td([el('a', { class: 'ops-ref', href: '#tx/' + a.transaction_id }, el('bdi', { dir: 'ltr', text: a.transaction_ref || '' })), a.client_name ? el('span', { class: 'cell-sub', text: a.client_name }) : null]),
+            U.td([el('a', { class: 'ops-ref', href: '#txv/' + a.transaction_id }, el('bdi', { dir: 'ltr', text: a.transaction_ref || '' })), a.client_name ? el('span', { class: 'cell-sub', text: a.client_name }) : null]),
             U.td(moneyNode(U, a.amount), 'num'),
             U.td([a.claim_no ? U.ltr(a.claim_no) : '—', a.internal_invoice_no ? el('span', { class: 'cell-sub' }, [T('f_internal_no') + ': ', el('bdi', { dir: 'ltr', text: a.internal_invoice_no })]) : null]),
             U.td(si ? [el('a', { class: 'ops-ref', href: '#costs/' + si.id }, el('bdi', { dir: 'ltr', text: si.invoice_number || '' })), el('span', { class: 'cell-sub', text: si.created_by_this ? T('inv_created') : T('inv_reused') })] : '—'),

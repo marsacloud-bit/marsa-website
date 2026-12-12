@@ -150,7 +150,7 @@
         U.pill(tone, labelOf(item)),
         el('span', { class: 'lrpt-audit-when is-nowrap text-xs text-muted', text: item.at ? riyadhStamp(item.at) : '' }),
         el('span', { class: 'lrpt-audit-who text-xs' }, [who, role ? ' · ' + role : null]),
-        item.transaction_id ? el('a', { class: 'ops-ref text-xs', href: '#tx/' + item.transaction_id }, el('bdi', { dir: 'ltr', text: item.transaction_ref || String(item.transaction_id).slice(0, 8) })) : null,
+        item.transaction_id ? el('a', { class: 'ops-ref text-xs', href: '#txv/' + item.transaction_id }, el('bdi', { dir: 'ltr', text: item.transaction_ref || String(item.transaction_id).slice(0, 8) })) : null,
         item.container_no ? el('bdi', { dir: 'ltr', class: 'badge badge-muted', text: item.container_no }) : null
       ]),
       ev ? el('p', { class: 'lrpt-audit-event text-sm', text: ev }) : null,

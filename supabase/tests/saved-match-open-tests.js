@@ -39,6 +39,7 @@ const ctx = { window: {}, document: { readyState: 'complete', getElementById: ()
   Intl, Date, Math, String, Object, Array, JSON, Number, parseInt, isFinite, isNaN, Promise, setTimeout, clearTimeout, encodeURIComponent, RegExp };
 ctx.window.window = ctx.window; ctx.window.document = ctx.document;
 vm.createContext(ctx);
+vm.runInContext(rd('assets/js/match-core.js'), ctx, { filename: 'match-core.js' });   // the saved-match helpers ocr-match.js re-exports
 vm.runInContext(rd('assets/js/ocr-match.js'), ctx, { filename: 'ocr-match.js' });
 const P = ctx.window.MarsaOcrMatchPure;
 const U1 = 'd7c30000-0000-4000-8000-000000000001', U2 = 'd7c30000-0000-4000-8000-000000000002',

@@ -17,7 +17,7 @@
    * Export: the 14-column follow-up file (MarsaExport defs.tx_followup) — XLSX / CSV / print A4 landscape, audited by
      logReportExport, exactly the filtered rows (server filters + the column filters), attention tones on the status cell.
    * «مسودات دفترة: N» (finance readers): report_transactions totals.by_daftra_state.draft of the same filters; its button
-     applies the «مسودات دفترة فقط» quick filter. A click anywhere on a row opens the transaction (#tx/<id>, the ref link's
+     applies the «مسودات دفترة فقط» quick filter. A click anywhere on a row opens the transaction (#txv/<id>, the ref link's
      target) unless it lands on a link / button / field / the container list or ends a text selection; the ref link stays the
      keyboard target. #register?reset=1 (the dashboard «إجمالي المعاملات» tile; admin.js sends every plain #transactions here)
      opens the statement with no filters.
@@ -550,7 +550,7 @@
       for (var i = 0; i < ROW_SKIP.length; i++) { var m = tg.closest(ROW_SKIP[i]); if (m && tr.contains(m)) return; }
       try { if (window.getSelection && String(window.getSelection() || '').length) return; } catch (x) { /* ignore */ }
       var a = tr.querySelector('a.ops-ref'), href = a && a.getAttribute('href');
-      if (!href || !/^#tx\//.test(href)) return;
+      if (!href || !/^#txv?\//.test(href)) return;
       if (api && typeof api.go === 'function') api.go(href); else location.hash = href;
     }
 

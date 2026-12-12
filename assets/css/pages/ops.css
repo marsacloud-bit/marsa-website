@@ -222,6 +222,13 @@ button.ops-kpi { font: inherit; color: inherit; width: 100%; cursor: pointer; }
 .txd-step-hint { color: var(--muted); font-size: var(--fs-sm, .9rem); }
 .txd-step-remind { padding: 6px 10px; border-radius: 8px; background: #FEF6D8; border: 1px solid #F2D675; color: #6B5300; font-size: var(--fs-sm, .9rem); }
 .txd-counts { display: inline-flex; flex-wrap: wrap; gap: 6px; vertical-align: middle; }
+/* owner decision 2026-12-12 (5): the match in place (ops/tx-draft.js) — the result in words, the differences folded */
+.txd-inline { display: flex; flex-direction: column; gap: 6px; margin-block-start: 10px; }
+.txd-inline > p { margin: 0; }
+.txd-diffs > summary { cursor: pointer; font-weight: 600; min-block-size: 40px; display: flex; align-items: center; }
+.txd-diff-table th[scope="row"] { font-weight: 600; white-space: nowrap; }
+.txd-diff-table td .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.txd-detail { margin: 0; }
 
 /* ---- owner stage 3ج (2026-11-20): «الأرضيات» on #tx (ops/tx-storage.js) ---- */
 .stg-row { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-block: 10px; min-width: 0; }

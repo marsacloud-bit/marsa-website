@@ -35,7 +35,14 @@
   var SHARED_NS = { common: 1, nav: 1, banner: 1, footer: 1, err: 1, field: 1, label: 1, site: 1, stage: 1 };
   var pageDict = false;
   // Platform display name: the ONE source for every page (dictionaries write '{brand}').
-  var BRAND = (window.MARSA_CONFIG && window.MARSA_CONFIG.platformName) || 'Blue Sea';
+  // Owner decision 2026-12-12: the public name is «البحر الأزرق — Blue Sea». Short form per language
+  // (running text, '| title' suffixes) and a full bilingual form (hero, footer ©, <title>/og, manifest).
+  // MARSA_CONFIG.platformName (English) / platformNameAr (Arabic) override the defaults.
+  var CFG = window.MARSA_CONFIG || {};
+  var BRAND_EN = CFG.platformName || 'Blue Sea';
+  // only the English name configured: the Arabic UI shows it too, so the two languages never name two platforms
+  var BRAND_AR = CFG.platformNameAr || (CFG.platformName ? CFG.platformName : 'البحر الأزرق');
+  var BRAND = BRAND_EN;   // latin source of the download slug below
   // File-name prefix of downloads ('bluesea-<report>-<stamp>.xlsx'): MARSA_CONFIG.platformSlug, else derived from
   // the same platform name (latin letters / digits only, lower case); 'file' when the name has none.
   var BRAND_SLUG = (function () {
@@ -43,7 +50,14 @@
     var v = String(c || BRAND).toLowerCase().replace(/[^a-z0-9]+/g, '');
     return v || 'file';
   })();
-  function brandify(s) { return s == null ? s : String(s).replace(/\{brand\}/g, BRAND); }
+  function brandShort(l) { return (l || current) === 'en' ? BRAND_EN : BRAND_AR; }
+  function brandFull(l) {
+    if (BRAND_AR === BRAND_EN) return BRAND_EN;   // one configured name: never «X — X»
+    return (l || current) === 'en' ? BRAND_EN + ' (' + BRAND_AR + ')' : BRAND_AR + ' \u2014 ' + BRAND_EN;
+  }
+  function brandify(s) {
+    return s == null ? s : String(s).replace(/\{brandFull\}/g, brandFull()).replace(/\{brand\}/g, brandShort());
+  }
 
   function norm(l) { return l === 'en' ? 'en' : (l === 'ar' ? 'ar' : null); }
   function initialLang() {
@@ -150,9 +164,12 @@
     each('[data-i18n]', function (el) { setText(el, el.getAttribute('data-i18n')); });
     each('[data-i18n-html]', function (el) { setHtml(el, el.getAttribute('data-i18n-html')); });
     each('[data-i18n-attr]', function (el) { setAttrs(el, el.getAttribute('data-i18n-attr')); });
+    // [data-brand] = short name, [data-brand="full"] = bilingual name. dir=auto (not ltr): the Arabic
+    // name must read right-to-left; text only (no innerHTML).
     each('[data-brand]', function (el) {
-      if (el.textContent !== BRAND) el.textContent = BRAND;
-      el.setAttribute('dir', 'ltr');
+      var v = el.getAttribute('data-brand') === 'full' ? brandFull() : brandShort();
+      if (el.textContent !== v) el.textContent = v;
+      el.setAttribute('dir', 'auto');
     });
     return root;
   }
@@ -337,7 +354,7 @@
       clearData: 'مسح بياناتي من هذا الجهاز',
       officeAbout: '{name}: خدمات تخليص جمركي للمستوردين والمصدّرين في المملكة، مع متابعة الشحنات أونلاين خطوة بخطوة.',
       officeRights: '{name}. جميع الحقوق محفوظة.',
-      rights: '{brand}. جميع الحقوق محفوظة.',
+      rights: '{brandFull}. جميع الحقوق محفوظة.',
       disclaimer: 'منصة خاصة لخدمات التخليص الجمركي — غير تابعة لأي جهة حكومية.',
       privacyDemo: '<strong>الخصوصية في نسخة العرض:</strong> ما تُدخله في النماذج والحاسبة يبقى في التخزين المحلي (localStorage) لهذا المتصفح فقط، دون تشفير ودون إرسال إلى أي خادم، فلا تُدخل بيانات حقيقية حساسة. خط الموقع ومكتبة الاتصال مستضافان على الموقع نفسه، فلا يتصل متصفحك بخوادم خارجية لتحميلهما.',
       privacyStaging: '<strong>الخصوصية في البيئة التجريبية (Staging):</strong> هذه بيئة اختبار ببيانات تجريبية، فلا تُدخل بيانات حقيقية أو حساسة. طلبات التخليص ورسائل التواصل والرفع الجماعي وتسجيل الدخول والمستندات المرفوعة تُرسل عبر اتصال مشفّر (HTTPS) إلى قاعدة بيانات الموقع على خدمة Supabase، ويقتصر الاطلاع عليها على الموظفين المخوَّلين وصاحب الطلب وفق صلاحيات قاعدة البيانات. أما الحاسبة والمسودات وجلسة الدخول فتُحفظ في التخزين المحلي (localStorage) لهذا المتصفح. خط الموقع ومكتبة الاتصال مستضافان على الموقع نفسه، فلا يتصل متصفحك بخوادم خارجية لتحميلهما.'
@@ -351,7 +368,7 @@
       clearData: 'Clear my data from this device',
       officeAbout: '{name}: customs clearance for importers and exporters in the Kingdom, with online step-by-step shipment tracking.',
       officeRights: '{name}. All rights reserved.',
-      rights: '{brand}. All rights reserved.',
+      rights: '{brandFull}. All rights reserved.',
       disclaimer: 'A private customs clearance service — not affiliated with any government body.',
       privacyDemo: '<strong>Privacy in the demo:</strong> what you enter in forms and the calculator stays in this browser\'s local storage (localStorage) only, unencrypted and never sent to a server, so do not enter real sensitive data. The site font and the connection library are hosted on this site, so your browser does not contact third-party servers to load them.',
       privacyStaging: '<strong>Privacy in staging:</strong> this is a test environment with test data, so do not enter real or sensitive data. Clearance requests, contact messages, bulk uploads, sign-in and uploaded documents are sent over an encrypted connection (HTTPS) to the site database on Supabase, and only authorised staff and the requester can see them, as enforced by database permissions. The calculator, drafts and sign-in session are kept in this browser\'s local storage (localStorage). The site font and the connection library are hosted on this site, so your browser does not contact third-party servers to load them.'
@@ -923,7 +940,8 @@
 
   window.MarsaI18n = {
     register: register, t: t, has: has, lang: lang, dir: dir, locale: locale,
-    brand: function () { return BRAND; },
+    brand: function (l) { return brandShort(norm(l)); },
+    brandFull: function (l) { return brandFull(norm(l)); },
     brandSlug: function () { return BRAND_SLUG; },
     hasPageDict: function () { return pageDict; },
     setLang: setLang, apply: apply, label: label,

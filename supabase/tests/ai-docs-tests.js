@@ -2495,7 +2495,9 @@ async function secFrontEnd() {
     const a = mx.indexOf('    function noteText('), b = mx.indexOf('    /* ---------------------------------------------------------------\n       Save in the system');
     if (a < 0 || b < a) return 'markers';
     const mk = (note, level) => {
-      const c = { $: () => ({ value: note }), S: { result: level ? { check_mode: level } : {} }, T: k => k, checkText: l => l === 'strict' ? 'STRICT' : 'BASIC' };
+      // savedNote → match-core.js tagNote (owner decision 2026-12-12 (5): shared with the transaction screen)
+      const c = { $: () => ({ value: note }), S: { result: level ? { check_mode: level } : {} }, T: k => k, checkText: l => l === 'strict' ? 'STRICT' : 'BASIC',
+        PURE_CORE: require(path.join(ROOT, 'assets/js/match-core.js')) };
       vm.createContext(c); vm.runInContext(mx.slice(a, b) + ';this.savedNote = savedNote;', c); return c.savedNote();
     };
     const long = mk('x'.repeat(1000), 'strict');

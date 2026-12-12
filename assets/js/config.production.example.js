@@ -47,4 +47,7 @@ window.MARSA_CONFIG = {
   // also needs the org admin («قواعد المتابعة», with a reason) and the
   // Supabase Auth e-mail settings — owner steps, never automatic
   emailOtpLogin: false
+  // optional, not written by the release build: platformName (English, default
+  // 'Blue Sea') / platformNameAr (Arabic, default 'البحر الأزرق') — the public
+  // name of the platform (assets/js/i18n.js builds «البحر الأزرق — Blue Sea»)
 };
