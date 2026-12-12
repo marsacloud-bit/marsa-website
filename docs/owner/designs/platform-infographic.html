@@ -28,7 +28,7 @@
   .tag .n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:14px}
   .tag small{font-weight:400;color:var(--mute);font-size:13px}
   .grid{display:grid;gap:12px}
-  .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)} .g2{grid-template-columns:1fr 1fr}
+  .g3{grid-template-columns:repeat(3,1fr)} .g3p{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)} .g2{grid-template-columns:1fr 1fr}
   .box{border-radius:12px;padding:12px 14px;border:1px solid var(--line);background:var(--card)}
   .box h3{margin:0 0 6px;font-size:15px;display:flex;align-items:center;gap:6px}
   .box ul{margin:0;padding-inline-start:18px}
@@ -69,7 +69,7 @@
   .phases{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
   .phase{background:#fbfaf6;border:1px solid var(--line);border-inline-start:4px solid var(--olive);border-radius:10px;padding:9px 11px;font-size:12.5px}
   .phase b{display:block;font-size:13.5px;margin-bottom:2px}
-  .road{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+  .road{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}
   .rd{position:relative;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 6px;font-size:12.5px}
   .rd b{display:block;font-size:13.5px}
   .rd .k{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#6d6a62;color:#fff;font-size:12px;margin-bottom:3px}
@@ -88,7 +88,7 @@
       <h1>مخطط المشروع كاملًا</h1>
       <p class="lead">من المنصة، إلى المكاتب المشتركة فيها، إلى بوابات كل مكتب، إلى طريقة سير المعاملة</p>
     </div>
-    <span class="note">محدّث 11 ديسمبر 2026 · اسم المنصة مؤقت · ما لم يُبنَ بعد مكتوب كتصميم</span>
+    <span class="note">محدّث 12 ديسمبر 2026 · اسم المنصة مؤقت · ما لم يُبنَ بعد مكتوب كتصميم</span>
   </div>
 
   <!-- ================= Level 1: platform ================= -->
@@ -197,8 +197,8 @@
 
   <!-- ================= Level 3: portals ================= -->
   <section class="level l3">
-    <div class="tag"><span class="n">3</span>بوابتا كل مكتب <small>كل شخص يدخل ويرى ما يخصه فقط</small></div>
-    <div class="grid g2">
+    <div class="tag"><span class="n">3</span>بوابات كل مكتب <small>كل شخص يدخل ويرى ما يخصه فقط · تعمل في الموقع وفي تطبيق الجوال معًا</small></div>
+    <div class="grid g3p">
       <div class="box">
         <h3><span class="ic">👥</span>بوابة الموظفين</h3>
         <div class="who">موظفو المكتب، كلٌّ بصلاحيته</div>
@@ -221,6 +221,19 @@
           <li>رصيد عهدته</li>
           <li>الرسائل مع المكتب</li>
           <li>استلام ملف المعاملة النهائي مع الفاتورة</li>
+          <li><b>من الجوال:</b> إشعار وصول الحاوية، والموافقة على التنزيل، وطلب التأجيل برسومه، وإقرار الاستلام</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3><span class="ic">🚛</span>بوابة النقل (تطبيق السائق)</h3>
+        <div class="who">شاحنات المكتب وشركات النقل، كل سائق يرى أوامره فقط بلا أسعار</div>
+        <ul>
+          <li>تصوير ورقة الاستلام من الميناء وقراءتها</li>
+          <li>العطب: صور عليها الوقت والتاريخ والموقع، وإيميل فوري للوكيل</li>
+          <li>«وصلت» يثبت حق الناقل، ثم «تم التنزيل»</li>
+          <li>تصوير ورقة ردّ الفارغ إلى سجل الحاويات</li>
+          <li>لا تُقبل ورقة إلا كاملة وواضحة داخل الإطار</li>
+          <li>خمس لغات بزر تغيير دائم، وشرح وفيديو، ويعمل بلا إنترنت</li>
         </ul>
       </div>
     </div>
@@ -266,7 +279,17 @@
       <div class="phase"><b>5. المطالبات والأرقام</b>غرامات الأرضيات والتأخير في المالية، وأرقام للإدارة</div>
     </div>
 
-    <div class="sub-h">د) ما يخرج من المعاملة</div>
+    <div class="sub-h">د) رحلة الحاوية من جوال السائق والعميل</div>
+    <div class="phases" style="grid-template-columns:repeat(6,1fr)">
+      <div class="phase"><b>1. الاستلام</b>ورقة المشغّل تُقرأ، وسؤال: في الحاوية عيب؟</div>
+      <div class="phase"><b>2. العطب</b>صور مختومة بالوقت والموقع، وإيميل فوري للخط الملاحي</div>
+      <div class="phase"><b>3. وصلت</b>وقت الوصول حق للناقل، وإشعار للعميل</div>
+      <div class="phase"><b>4. موافقة العميل</b>يبدأ عدّاد التنزيل؛ التأجيل برسوم للناقل بعد موافقة العميل</div>
+      <div class="phase"><b>5. تم التنزيل</b>صورة الحاوية فارغة، وإقرار العميل بالاستلام</div>
+      <div class="phase"><b>6. ردّ الفارغ</b>الورقة تُقرأ وتُقفل الحاوية في السجل</div>
+    </div>
+
+    <div class="sub-h">هـ) ما يخرج من المعاملة</div>
     <div class="outs">
       <div class="out"><b>📋 كشف المعاملات</b>كل معاملة ومرحلتها وما ينقصها</div>
       <div class="out"><b>💳 كشف الفواتير والسدادات</b>من سدّد، وكم، والإيصال</div>
@@ -285,9 +308,10 @@
       <div class="rd"><span class="k">2</span><b>الإيميل</b>إيميل خاص بالمكتب فقط</div>
       <div class="rd"><span class="k">3</span><b>جوجل درايف</b>قراءة الأرشيف دون تعديل</div>
       <div class="rd"><span class="k">4</span><b>الواتس</b>رقم أعمال رسمي من ميتا</div>
-      <div class="rd"><span class="k">5</span><b>ملف العميل</b>الفاتورة مع المستندات</div>
-      <div class="rd"><span class="k">6</span><b>المساعد</b>يقرأ ويجيب فقط، لا يعتمد</div>
-      <div class="rd no"><span class="k">7</span><b>فسح</b>إن توفر ربط رسمي</div>
+      <div class="rd"><span class="k">5</span><b>تطبيق السائق</b>ثم العميل، ثم المتاجر</div>
+      <div class="rd"><span class="k">6</span><b>ملف العميل</b>الفاتورة مع المستندات</div>
+      <div class="rd"><span class="k">7</span><b>المساعد</b>يقرأ ويجيب فقط، لا يعتمد</div>
+      <div class="rd no"><span class="k">8</span><b>فسح</b>إن توفر ربط رسمي</div>
     </div>
     <p style="margin:10px 0 0;font-size:12.5px;color:var(--mute)">الإيميل المشترك الحالي مع مكتب آخر لا يُربط. وسجل الحاويات يبدأ بتجربة يدوية مع وكيلين في جدة.</p>
   </section>
