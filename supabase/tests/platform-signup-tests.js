@@ -289,6 +289,11 @@ async function secFront() {
     return (miss.length === 0 && d.ar.onRequest === 'السعر عند الطلب' && /^تعذّر الإرسال الآن/.test(d.ar.subErrSend)
       && !/[٠-٩]/.test(J(d.ar))) || 'missing: ' + miss.join(', ');
   });
+  await check('footer «تواصل معنا» (UI/UX quick wins): the same form with its own heading and lead (contactTitle / contactLead, ar + en), not «طلب اشتراك»', () => {
+    const d = dict('assets/i18n/home.js', 'home');
+    return (/data-h-subscribe data-h-contact data-i18n="home\.footContact"/.test(idx) && /openSubscribe\(a\.getAttribute\('data-plan'\) \|\| '', a\.hasAttribute\('data-h-contact'\)\)/.test(home)
+      && /function setSubMode\(contact\)/.test(home) && d.ar.contactTitle === 'تواصل معنا' && !!d.en.contactTitle && !!d.ar.contactLead && !!d.en.contactLead) || 'contact mode';
+  });
   const ph = rd('platform.html'), pj = rd('assets/js/platform.js');
   await check('platform.html «طلبات الاشتراك» card + platform.js list / status / plan visibility, a clear message before the migration', () =>
     (/data-pf-signups-card/.test(ph) && /<tbody data-pf-signups>/.test(ph) && /api\.platformListSignupRequests\(/.test(pj) && /api\.platformSetSignupRequest\(/.test(pj)

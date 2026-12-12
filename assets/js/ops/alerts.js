@@ -658,7 +658,37 @@
     if (a.kind === 'empty_return_no_deadline') return 'al_rx_deadline';
     return /طلب التمديد|extension request(ed| prepared)/.test(String(a.title_ar || '') + ' ' + String(a.title_en || '')) ? 'al_rx_open' : 'al_rx_prepare';
   }
+  // UI/UX quick win: each alert kind leads to the section of the transaction that fixes it, with a verb label
+  // (MarsaOps.pendingFocus = {tx, section}; admin.js opens that tab and scrolls to it). Kinds not listed open the
+  // transaction at its top («افتح المعاملة»). Also used by «مهامي اليوم» (admin.js renderToday).
+  var GO = {
+    docs_missing: ['checklist', 'al_go_docs'], appointment_soon: ['appointments', 'al_go_appt'], appointment_missed: ['appointments', 'al_go_appt'],
+    appointment_not_updated: ['appointments', 'al_go_appt'], empty_return_due: ['empty_return', 'al_go_return'], empty_return_overdue: ['empty_return', 'al_go_return'],
+    empty_return_no_deadline: ['empty_return', 'al_go_return'], exception_open: ['exceptions', 'al_go_exception'], declaration_stalled: ['declarations', 'al_go_decl']
+  };
+  function goTarget(a) {
+    if (!a || !a.transaction_id) return null;
+    var g = GO[a.kind];
+    return { tx: a.transaction_id, section: g ? g[0] : null, label: g ? g[1] : 'al_go_tx' };
+  }
+  function goTo(api, a) {
+    var g = goTarget(a);
+    if (!g) return;
+    Ops.pendingFocus = g.section ? { tx: g.tx, section: g.section } : null;
+    U.go(api, '#tx/' + g.tx);
+  }
+  Ops.alertTarget = goTarget;
   var AF = { status: 'active', severity: '', kind: '', q: '' };   // filters survive navigation
+  // a deep link (#alerts?severity=critical, ?kind=empty_return_overdue, ?status=…: the «مهامي اليوم» tiles) replaces the
+  // filters once; unknown values are ignored
+  var STATUSES = ['active', 'open', 'acknowledged', 'resolved', 'all'];
+  function filtersFromQuery(q) {
+    if (!q || typeof q !== 'object') return null;
+    var one = function (v) { return String(Array.isArray(v) ? v[0] : v == null ? '' : v); };
+    var sev = one(q.severity), kind = one(q.kind), st = one(q.status);
+    if (SEVERITIES.indexOf(sev) === -1 && KINDS.indexOf(kind) === -1 && STATUSES.indexOf(st) === -1) return null;
+    return { status: STATUSES.indexOf(st) !== -1 ? st : 'active', severity: SEVERITIES.indexOf(sev) !== -1 ? sev : '', kind: KINDS.indexOf(kind) !== -1 ? kind : '', q: '' };
+  }
 
   function statusOk(s, row) {
     if (s === 'all') return true;
@@ -677,17 +707,22 @@
     // cover the whole filtered set, so KPIs and totals stay right when only the first page is loaded
     var pages = [];
     var writer = U.can(api, 'staff');
+    var fq = filtersFromQuery(api && typeof api.hashQuery === 'function' ? api.hashQuery() : null);
+    if (fq) {
+      AF = fq;   // applied once: the address goes back to #alerts, the filters then live in AF like the user's own choices
+      try { if (window.history && history.replaceState) history.replaceState(null, '', '#alerts'); } catch (e) { /* ignore */ }
+    }
     U.clear(root);
     root.classList.add('ops-view', 'ops-alerts');
 
-    var refreshB = U.btn([U.icon('refresh'), el2('span', U.t('al_refresh_now'))], 'btn-primary', doRefreshNow);
+    // the alerts are recomputed by the server on their own: «تحديث التنبيهات الآن» is a small icon button, not the main action
+    var refreshB = U.btn([U.icon('refresh')], 'btn-subtle btn-icon', doRefreshNow, { 'aria-label': U.t('al_refresh_now'), title: U.t('al_refresh_now'), 'data-act': 'alerts-refresh-now' });
     var head = U.head(U.t('al_title'), U.t('al_sub'), writer ? [refreshB] : []);
     var kpis = U.el('div', { class: 'adm-tiles ops-kpis', 'aria-live': 'polite' });
     var bar = U.el('div');
     var body = U.el('div', { class: 'ops-groups' });
     root.appendChild(head); root.appendChild(kpis); root.appendChild(bar); root.appendChild(body);
 
-    function el2(tag, text) { return U.el(tag, { text: text }); }
     // severity / kind / search filter the loaded rows (client side); status is the server read
     function fetchPage(p) {
       var f = { limit: ALERT_PAGE, offset: p.offset };
@@ -813,6 +848,10 @@
         Ops.pendingFocus = { tx: a.transaction_id, section: 'empty_return', open: 'rx' };
         U.go(api, '#tx/' + a.transaction_id);
       }, { 'data-act': 'alert-rx' }));
+      // the other kinds: one button that opens the section of the transaction that fixes the alert
+      var gt = !rxk && a.status !== 'resolved' ? goTarget(a) : null;
+      if (gt) acts.appendChild(U.btn(U.t(gt.label), 'btn-primary', function () { goTo(api, a); },
+        { 'data-act': 'alert-go', 'aria-label': U.t(gt.label) + ' — ' + alertTitle(a) }));
       if (writer && a.status === 'open') acts.appendChild(U.btn([U.icon('check'), U.el('span', { text: U.t('al_ack') })], 'btn-secondary', function (b) { ack(a, b); }));
       if (writer && a.status !== 'resolved') acts.appendChild(U.btn(U.t('al_resolve'), 'btn-subtle', function () { resolve(a); }));
       return U.el('tr', { 'data-id': a.id, class: a.status === 'resolved' ? 'is-muted' : null }, [
@@ -848,11 +887,10 @@
     }
     function doRefreshNow() {
       refreshB.disabled = true;
-      var label = refreshB.querySelector('span');
-      if (label) label.textContent = U.t('al_refreshing');
+      refreshB.setAttribute('aria-label', U.t('al_refreshing')); refreshB.title = U.t('al_refreshing');
       U.call(api, 'refreshAlerts').then(function (r) {
         refreshB.disabled = false;
-        if (label) label.textContent = U.t('al_refresh_now');
+        refreshB.setAttribute('aria-label', U.t('al_refresh_now')); refreshB.title = U.t('al_refresh_now');
         if (!sc.alive()) return;
         if (r.error) {
           var c = U.errCode(r.error);
@@ -876,6 +914,6 @@
   Ops.views.alerts = {
     allow: 'staff', titleKey: 'ops.nav_alerts', icon: 'bell',
     render: function (root, api) { return renderAlerts(root, api); },
-    _pure: { KINDS: KINDS, RX_KINDS: RX_KINDS, rxAction: rxAction }
+    _pure: { KINDS: KINDS, RX_KINDS: RX_KINDS, rxAction: rxAction, goTarget: goTarget, filtersFromQuery: filtersFromQuery }
   };
 })();

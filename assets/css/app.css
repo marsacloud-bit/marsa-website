@@ -466,6 +466,9 @@ a.chart-bar:focus-visible { box-shadow: var(--ring); }
 .cmdk-input { flex: 1; min-width: 0; height: 58px; border: 0; background: transparent; color: var(--text); font-size: var(--fs-md); outline: none; }
 .cmdk-input::placeholder { color: #94A3B6; }
 .cmdk-input:focus-visible { box-shadow: none; }
+.cmdk-close { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--muted); cursor: pointer; }
+.cmdk-close:hover { color: var(--text); }
+.cmdk-close .icon { width: 18px; height: 18px; }
 .cmdk-list { flex: 1; overflow-y: auto; padding: 8px; overscroll-behavior: contain; }
 .cmdk-group + .cmdk-group { margin-block-start: 6px; }
 .cmdk-group-label { padding: 8px 12px 4px; font-size: var(--fs-xs); font-weight: 800; color: var(--muted); }
@@ -490,6 +493,7 @@ a.chart-bar:focus-visible { box-shadow: var(--ring); }
   .cmdk-backdrop { padding: 0; align-items: stretch; }
   .cmdk { width: 100%; max-height: none; border-radius: 0; }
   .cmdk-foot { display: none; }
+  .cmdk-close { width: 44px; height: 44px; }
 }
 
 /* == 15 MOTION / PRINT ================================================ */

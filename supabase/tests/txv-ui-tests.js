@@ -29,7 +29,7 @@ async function acheck(name, fn) { let r; try { r = await fn(); } catch (e) { r =
 function eq(name, got, want) { check(name, () => J(got) === J(want) || ('got ' + J(got) + ' want ' + J(want))); }
 const settle = async (n) => { for (let i = 0; i < (n || 6); i++) await new Promise(r => setTimeout(r, 0)); };
 
-const F = { view: 'assets/js/ops/tx-view.js', alerts: 'assets/js/ops/alerts.js', opsDict: 'assets/i18n/ops.js', admin: 'assets/js/admin.js', adminDict: 'assets/i18n/admin.js' };
+const F = { draft: 'assets/js/ops/tx-draft.js', view: 'assets/js/ops/tx-view.js', alerts: 'assets/js/ops/alerts.js', opsDict: 'assets/i18n/ops.js', admin: 'assets/js/admin.js', adminDict: 'assets/i18n/admin.js' };
 const SRC = {}; Object.keys(F).forEach(k => { SRC[k] = rd(F[k]); });
 const ADMIN_HTML = rd('admin.html'), SW = rd('sw.js'), CSS = rd('assets/css/pages/txv.css');
 
@@ -74,7 +74,8 @@ check('i18n: every txv_ key used in tx-view.js exists in Arabic and English (sam
   const used = Array.from(new Set((SRC.view.match(/t\('(txv_[a-z_]+)'/g) || []).map(x => x.slice(3, -1)).filter(k => !/_$/.test(k))));
   const dyn = ['txv_cause_declaration', 'txv_cause_declaration_released', 'txv_cause_appointment', 'txv_cause_trip', 'txv_cause_container_return', 'txv_cause_invoiced', 'txv_cause_movement',
     'txv_read_bl', 'txv_read_invoice', 'txv_read_packing', 'txv_read_declaration', 'txv_go_decl', 'txv_go_appt', 'txv_go_return', 'txv_go_bill', 'txv_kind_other',
-    'txv_act_done', 'txv_act_open', 'txv_act_late', 'txv_act_todo', 'txv_act_archive'];
+    'txv_act_done', 'txv_act_open', 'txv_act_late', 'txv_act_todo', 'txv_act_archive',
+    'txv_approve_open', 'txv_appr_read', 'txv_appr_match', 'txv_appr_why_decl', 'txv_appr_why_match', 'txv_appr_ready', 'txv_appr_diff', 'txv_appr_role', 'txv_leaves_page'];
   const need = used.concat(dyn);
   const vars = s => (String(s).match(/\{[a-z]+\}/g) || []).sort().join();
   const miss = need.filter(k => !D.ar[k] || !D.en[k] || vars(D.ar[k]) !== vars(D.en[k]));
@@ -104,7 +105,7 @@ function context() {
   const c = { window: w, document, Intl, Date, Math, String, Object, Array, JSON, Number, RegExp, parseInt, parseFloat, isFinite, isNaN, Promise, setTimeout, clearTimeout,
     encodeURIComponent, decodeURIComponent, Error, console, Event: function (t, x) { this.type = t; Object.assign(this, x || {}); } };
   vm.createContext(c);
-  ['opsDict', 'alerts', 'view'].forEach(k => vm.runInContext(SRC[k], c, { filename: F[k] }));
+  ['opsDict', 'alerts', 'draft', 'view'].forEach(k => vm.runInContext(SRC[k], c, { filename: F[k] }));
   return { document, w, c, opened };
 }
 const SETS = { staff: ['clearance_staff', 'admin'], opsWriter: ['clearance_staff', 'admin'] };
@@ -145,6 +146,7 @@ function mkA(rc, st) {
     classifyDocument: (id, k, s) => { rc.push(['classifyDocument', id, k, s]); return ok({ id }); },
     aiExtract: o => { rc.push(['aiExtract', o.docType]); return ok({ kind: 'bill_of_lading' }); },
     documentUrl: (d, s) => { rc.push(['documentUrl', d.id, s]); return ok('https://x.supabase.co/signed'); },
+    ...(st.appr !== undefined ? { getTransactionApproval: id => { rc.push(['getTransactionApproval', id]); return ok(st.appr); } } : {}),
     ...(st.acts !== undefined || st.actsErr ? {
       txActions: id => { rc.push(['txActions', id]); return st.actsErr ? err(st.actsErr) : ok(st.acts); },
       answerTxAction: (o, opts) => { rc.push(['answerTxAction', o, opts]); return st.answerErr ? err(st.answerErr) : ok(st.answer ? st.answer(o) : st.acts); }
@@ -244,11 +246,61 @@ const P = context().w.MarsaOps.views.txv._pure;
 
   section('the main button');
   v = await show({ tx: txRow({ is_draft: true, operational_status: 'new' }), lc: lifecycle('o_new', { next: { code: 'customs_declaration' } }) });
-  check('a draft: «اعتماد المعاملة» is the main button (an action inside «جديدة»), the stage dot is yellow, a «بانتظار الاعتماد» pill', () => {
+  check('a draft (approval state unreadable): never a primary «اعتمد» — a secondary «افتح بطاقة الاعتماد», the stage dot is yellow, a «بانتظار الاعتماد» pill', () => {
     const b = v.root.querySelector('[data-act="txv-approve"]');
-    return (!!b && /اعتماد المعاملة/.test(txt(b)) && !!v.root.querySelector('.txv-step.is-shown .txv-dot-warn') && /بانتظار الاعتماد/.test(txt(v.root.querySelector('.txv-pills')))
+    return (!!b && /افتح بطاقة الاعتماد/.test(txt(b)) && !b.classList.contains('btn-primary') && !!v.root.querySelector('.txv-step.is-shown .txv-dot-warn') && /بانتظار الاعتماد/.test(txt(v.root.querySelector('.txv-pills')))
       && J(v.mounted[0]) === J(['draft_approval', 'completeness'])) || txt(v.root);
   });
+  // the main button by the draft card's step (UI/UX audit, Top-10 #2)
+  const EXT1 = '00000000-0000-4000-8000-0000000000e1', M1 = '00000000-0000-4000-8000-0000000000e2';
+  const draftShow = (appr, roles) => show({ tx: txRow({ is_draft: true, operational_status: 'new' }), lc: lifecycle('o_new', { next: { code: 'customs_declaration' } }), appr }, roles);
+  const hintOf = r => txt(r.querySelector('.txv-next .txv-next-hint'));
+  v = await draftShow({ is_draft: true });
+  check('draft without a declaration: the main button is «اقرأ البيان التحضيري» → ocr.html#decl-tx, with the reason approval is not possible yet', () => {
+    const b = v.root.querySelector('[data-act="txv-approve"]');
+    return (!!b && /اقرأ البيان التحضيري/.test(txt(b)) && b.getAttribute('href') === 'ocr.html#decl-tx=' + TX && /لا يمكن اعتماد المعاملة بعد/.test(hintOf(v.root))
+      && v.rc.some(c => c[0] === 'getTransactionApproval' && c[1] === TX)) || txt(v.root.querySelector('.txv-next'));
+  });
+  v = await draftShow({ is_draft: true, declaration_approval: { extraction_id: EXT1 } });
+  check('declaration approved, no match: «طابق البيان مع الفاتورة والبوليصة» → ocr.html#match-tx=<tx>&decl=<extraction>, with the reason', () => {
+    const b = v.root.querySelector('[data-act="txv-approve"]');
+    return (!!b && /طابق البيان/.test(txt(b)) && b.getAttribute('href') === 'ocr.html#match-tx=' + TX + '&decl=' + EXT1 && /لم تُحفظ مطابقة/.test(hintOf(v.root))) || txt(v.root.querySelector('.txv-next'));
+  });
+  const READY = (overall, counts) => ({ is_draft: true, declaration_approval: { extraction_id: EXT1 }, last_three_way_match: { id: M1, declaration_extraction_id: EXT1, overall, counts } });
+  v = await draftShow(READY('match', { match: 5 }));
+  await acheck('a clean saved match: «اعتمد المعاملة» (primary) focuses the draft card\'s own approve button and never presses it', async () => {
+    const b = v.root.querySelector('[data-act="txv-approve"]');
+    const sec = v.root.querySelector('[data-section="draft_approval"]');
+    let pressed = 0, focused = false;
+    const go = v.ctx.document.createElement('button'); go.setAttribute('data-act', 'txd-approve'); go.addEventListener('click', () => { pressed++; }); sec.appendChild(go);
+    go.focus = () => { focused = true; };
+    if (!b || !/اعتمد المعاملة/.test(txt(b)) || !b.classList.contains('btn-primary') || !/جاهزة للاعتماد/.test(hintOf(v.root))) return txt(v.root.querySelector('.txv-next'));
+    b.click(); await settle();
+    return (pressed === 0 && focused) || J({ pressed, focused });
+  });
+  v = await draftShow(READY('review', { match: 4, partial: 1 }));
+  await acheck('a match with differences: «اعتمد المعاملة» only leads to the card\'s confirmation (never approves by itself), the hint says what is needed', async () => {
+    const b = v.root.querySelector('[data-act="txv-approve"]');
+    const sec = v.root.querySelector('[data-section="draft_approval"]');
+    let pressed = 0;
+    const go = v.ctx.document.createElement('button'); go.setAttribute('data-act', 'txd-approve'); go.addEventListener('click', () => { pressed++; }); sec.appendChild(go);
+    b.click(); await settle();
+    return (pressed === 0 && /اختلافات/.test(hintOf(v.root))) || J({ pressed, h: hintOf(v.root) });
+  });
+  v = await draftShow(READY('match', { match: 5 }), ['accountant']);
+  check('without the ops-writer role: «اعتمد المعاملة» disabled, the reason in words', () => {
+    const b = v.root.querySelector('[data-act="txv-approve"]');
+    return (!!b && b.disabled === true && /صلاحية العمليات/.test(hintOf(v.root))) || txt(v.root.querySelector('.txv-next'));
+  });
+  v = await draftShow({ is_draft: true }, ['accountant']);
+  check('without the role and before the declaration: a disabled button with both reasons, no link out', () => {
+    const b = v.root.querySelector('[data-act="txv-approve"]');
+    return (!!b && b.disabled === true && !b.getAttribute('href') && /البيان التحضيري لم يُقرأ/.test(hintOf(v.root)) && /صلاحية العمليات/.test(hintOf(v.root))) || txt(v.root.querySelector('.txv-next'));
+  });
+  eq('approveStep (pure): await_decl / await_match / ready / ready+diff / no API state',
+    [P.approveStep({ is_draft: true }, true, TX).kind, P.approveStep({ is_draft: true, declaration_approval: { extraction_id: EXT1 } }, true, TX).key,
+      P.approveStep(READY('match', {}), true, TX).kind, P.approveStep(READY('mismatch', { mismatch: 1 }), true, TX).confirm, P.approveStep(null, true, TX).kind],
+    ['link', 'txv_appr_match', 'approve', true, 'open']);
   v = await show({ tx: txRow({ operational_status: 'empty_return' }), lc: lifecycle('o_empty', { next: { code: 'operationally_complete', manual: true, docs_missing: [] } }) });
   await acheck('a manual next stage: «انقل المعاملة إلى «تحت الفوترة»» → confirm → setTransactionStatus(tx, next, \'\', idem) → reload', async () => {
     const b = v.root.querySelector('[data-act="txv-move"]');
@@ -478,9 +530,13 @@ const P = context().w.MarsaOps.views.txv._pure;
       && p.getAttribute('data-status') === 'done' && /تم/.test(txt(p.querySelector('.txv-act-status'))) && txt(p.querySelector('.txv-dot')) === '✓'
       && p.querySelector('.txv-act-opt[data-q="paid"][data-v="yes"]').getAttribute('aria-pressed') === 'true') || J({ call, mounted: v.mounted.length - n, t: txt(p) });
   });
-  await acheck('a click on the chosen value clears the answer (value null)', async () => {
+  await acheck('a second click on the chosen value no longer clears silently; «مسح الإجابة» clears it (value null)', async () => {
     v.st.answer = o => ACTS();
     v.root.querySelector('.txv-act[data-act-code="port_invoice"] .txv-act-opt[data-q="paid"][data-v="yes"]').click(); await settle(8);
+    const n1 = v.rc.filter(c => c[0] === 'answerTxAction').length;
+    const clr = v.root.querySelector('.txv-act[data-act-code="port_invoice"] [data-act="txv-act-clear"][data-clear-q="paid"]');
+    if (n1 !== 1 || !clr || !/مسح الإجابة/.test(txt(clr))) return J({ n1, clr: !!clr });
+    clr.click(); await settle(8);
     const calls = v.rc.filter(c => c[0] === 'answerTxAction'), last = calls[calls.length - 1];
     return (calls.length === 2 && last[1].question === 'paid' && last[1].value === null) || J(last);
   });

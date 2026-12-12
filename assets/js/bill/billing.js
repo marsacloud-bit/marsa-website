@@ -31,6 +31,7 @@
 
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var PAGE = 50;
+  var QUEUED_LATE_MIN = 10;   // minutes a queued sync request may wait before the UI calls it delayed
 
   // the fixed capability list (G5 §2) and the ones the push gate needs
   var CAPABILITY_KEYS = ['clients.search_by_ref', 'clients.read', 'clients.create', 'clients.update', 'products.search_by_code',
@@ -122,6 +123,13 @@
       return el('a', { class: 'ops-ref', href: '#tx/' + id }, el('bdi', { dir: 'ltr', text: txRef || String(id).slice(0, 8) }));
     }
     function when(v) { return v ? U.fmtDate(v, true) : U.NONE; }
+    // a request still queued QUEUED_LATE_MIN minutes after it was due (created, or its next retry time): only then the
+    // «delayed — tell the administrator» note is shown; a fresh queued request runs within a minute and says nothing more
+    function lateQueued(j) {
+      if (!j || j.status !== 'queued') return false;
+      var due = Date.parse(j.next_run_at || j.created_at || '');
+      return !isNaN(due) && Date.now() - due > QUEUED_LATE_MIN * 60000;
+    }
     function clientName(row) {
       return U.pick(row, U.lang() === 'en' ? ['client_name_en', 'client.name_en', 'client_name', 'client_name_ar', 'client.name_ar']
         : ['client_name', 'client_name_ar', 'client.name_ar', 'client_name_en', 'client.name_en']) || U.NONE;
@@ -246,7 +254,7 @@
         return el('tr', { 'data-id': j.id, class: 'bill-job-' + j.status }, [
           U.td([el('span', { class: 'cell-main', text: lab('bill_job_kind', j.kind) }), j.options && (j.options.overwrite || j.options.recreate || j.options.force_create) ? el('span', { class: 'cell-sub', text: Object.keys(j.options).filter(function (k) { return j.options[k] === true; }).map(function (k) { return lab('bill_job_option', k); }).join(' · ') }) : null]),
           o.showTarget ? U.td(jobTarget(j)) : null,
-          U.td([pill('bill_job_status', j.status, api), j.status === 'queued' ? el('span', { class: 'cell-sub', text: t('queued_no_worker_short') }) : null]),
+          U.td([pill('bill_job_status', j.status, api), lateQueued(j) ? el('span', { class: 'cell-sub', 'data-bill': 'queued-late', text: t('queued_late_short') }) : null]),
           U.td(el('bdi', { dir: 'ltr', class: 'num', text: (j.attempts || 0) + ' / ' + (j.max_attempts || 0) }), 'num'),
           U.td(la ? [la.outcome ? pill('bill_attempt_outcome', la.outcome, api) : U.pill('info', t('attempt_open')), el('span', { class: 'cell-sub', text: when(la.finished_at || la.started_at) })] : null),
           U.td(j.status === 'queued' || j.status === 'unknown' ? when(j.next_run_at) : when(j.finished_at || j.updated_at), 'is-nowrap'),
@@ -329,7 +337,7 @@
     }
 
     return {
-      F: F, U: U, el: el, t: t, has: has, lab: lab, tone: tone, pill: pill, ref: ref, intentLink: intentLink, txLink: txLink, when: when,
+      F: F, U: U, el: el, t: t, has: has, lab: lab, tone: tone, pill: pill, ref: ref, intentLink: intentLink, txLink: txLink, when: when, lateQueued: lateQueued,
       clientName: clientName, itemLabel: itemLabel, list: list, canAdmin: canAdmin, canOrg: canOrg, isProd: isProd, mockBanner: mockBanner, kv: kv, val: val, pre: pre,
       done: done, idOf: idOf, jobsTable: jobsTable, attemptsNode: attemptsNode, reviewDialog: reviewDialog, reviewDetails: reviewDetails,
       CAPABILITY_KEYS: CAPABILITY_KEYS, PUSH_CAPABILITIES: PUSH_CAPABILITIES, NEVER_USED: NEVER_USED, UUID_RE: UUID_RE
@@ -658,7 +666,7 @@
           U.toast(api, d.deduplicated ? t('push_dedup') : t('push_queued'), d.deduplicated ? 'info' : 'success');
           reload();
         });
-      }, { disabled: !!why || !!queuedPush, title: why || (queuedPush ? t('queued_no_worker') : null) });
+      }, { disabled: !!why || !!queuedPush, title: why || (queuedPush ? t('tile_queued') : null) });
       btns.push(pushB);
       if (writer && inv.external_invoice_id && inv.status !== 'cancelled' && (!D.can || D.can.pull !== false)) btns.push(U.btn(t('pull'), 'btn-secondary bill-pull', function (b) {
         b.disabled = true;
@@ -669,7 +677,7 @@
           U.toast(api, F.dataOf(r).deduplicated ? t('push_dedup') : t('pull_queued'), 'success');
           reload();
         });
-      }, { disabled: !!queuedPull, title: queuedPull ? t('queued_no_worker') : null }));
+      }, { disabled: !!queuedPull, title: queuedPull ? t('tile_queued') : null }));
       var cancelOk = approver && inv.status === 'open' && !inv.external_invoice_id && inv.sync_state !== 'in_flight' && inv.sync_state !== 'unknown' && (!D.can || D.can.cancel !== false);
       if (cancelOk) btns.push(U.btn(t('cancel_intent'), 'btn-subtle bill-cancel', function () {
         F.noteDialog(api, { title: t('cancel_intent'), noteLabel: t('reason'), danger: true, warn: t('cancel_warn'), submitText: t('cancel_intent'),
@@ -677,7 +685,9 @@
       }));
       kids.push(el('div', { class: 'bill-actions-row' }, btns));
       if (why && editable) kids.push(el('p', { class: 'form-hint bill-why', text: t('push_unavailable', { why: why }) }));
-      if (queuedPush || queuedPull) kids.push(U.alertBox('info', t('queued_no_worker')));
+      if (B.lateQueued(queuedPush) || B.lateQueued(queuedPull)) kids.push(U.alertBox('info', t('queued_late')));
+      // why push / pull are disabled meanwhile, as visible text (a disabled button's tooltip never shows)
+      else if (queuedPush || queuedPull) kids.push(el('p', { class: 'form-hint', 'data-bill': 'queued-wait', text: t('queued_wait') }));
       kids.push(el('p', { class: 'form-hint', text: t('push_rule') }));
       return U.card(t('actions_title'), kids, null, { cls: 'bill-actions' });
     }
@@ -840,7 +850,7 @@
     function drawJobs(rows, d) {
       var total = d.total != null ? +d.total : rows.length;
       drawBar(total);
-      if (rows.some(function (j) { return j.status === 'queued'; })) jobsBox.appendChild(U.alertBox('info', t('queued_no_worker')));
+      if (rows.some(B.lateQueued)) jobsBox.appendChild(U.alertBox('info', t('queued_late')));
       if (!rows.length) { jobsBox.appendChild(U.card(t('jobs'), U.emptyState('check', t('jobs_empty_title'), t('jobs_empty')))); return; }
       jobsBox.appendChild(U.card(t('jobs'), B.jobsTable(api, sc, rows, { showTarget: true, canRetry: retryAllowed, onChanged: load }), null, { flush: true }));
       var pg = F.pager(total, PAGE, QF.offset, function (o) { QF.offset = o; load(); });

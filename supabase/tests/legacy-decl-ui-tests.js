@@ -568,7 +568,9 @@ async function reviewFlow() {
   PP.document.getElementById('decl-approve-btn').click(); await settle(20);
   check('review fix — the confirm dialog states the action / status move of the EDITED values', () => {
     const t = (PP.confirms[0] || {}).text || '';
-    return (/الإجراء: تصحيح البيان القائم/.test(t) && /الحالة كما هي/.test(t) && !/تعارض/.test(t)) || t;
+    // UI/UX audit: three short lines; the accounting-setting / field-filling rules are no longer repeated in the dialog
+    return (/الإجراء: تصحيح البيان القائم/.test(t) && /الحالة كما هي/.test(t) && !/تعارض/.test(t) && !/دفترة/.test(t) && !/حقول المعاملة/.test(t)
+      && (PP.confirms[0].body.querySelectorAll ? PP.confirms[0].body.querySelectorAll('.decl-confirm-line').length <= 3 : true)) || t;
   });
 
   // the HS picker's own close removes the «row n» line

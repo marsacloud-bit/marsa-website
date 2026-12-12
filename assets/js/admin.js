@@ -52,7 +52,7 @@
   var T = {
     views: {
       dashboard: 'مهامي اليوم', requests: 'الطلبات الواردة', transactions: 'المعاملات', clients: 'العملاء',
-      messages: 'رسائل التواصل', imports: 'سجل الاستيراد', members: 'الأعضاء والدعوات', team: 'الفريق',
+      messages: 'رسائل التواصل', imports: 'سجل رفع الملفات', members: 'الأعضاء والدعوات', team: 'الفريق',
       org: 'المؤسسة', branches: 'الفروع', audit: 'سجل التدقيق', errors: 'أخطاء الواجهة'
     },
     gate: {
@@ -596,7 +596,10 @@
       actions = '<a class="btn btn-primary" href="office.html">' + esc(t('gate_home')) + '</a>'; ico = 'info';
     } else if (kind === 'signin') {
       title = T.gate.signInTitle; text = T.gate.signIn;
-      actions = '<a class="btn btn-primary" href="login.html#staff">' + esc(t('gate_signin_btn')) + '</a>';
+      // back to the same screen after signing in (auth.js safeNext() accepts admin.html#<route> only)
+      var h = /^#[A-Za-z0-9/_-]{1,120}$/.test(location.hash || '') ? location.hash : '';
+      var signinHref = h ? 'login.html?next=' + encodeURIComponent('admin.html' + h) + '#staff' : 'login.html#staff';
+      actions = '<a class="btn btn-primary" href="' + esc(signinHref) + '">' + esc(t('gate_signin_btn')) + '</a>';
     } else if (kind === 'forbidden') {
       title = T.gate.forbiddenTitle; text = T.gate.forbidden;
       actions = '<button class="btn btn-secondary" type="button" data-gate="signout">' + esc(t('signout')) + '</button>';
@@ -1058,8 +1061,25 @@
       onViewTeardown(stop);
     }
     var saved = txTabStore(t.id);
-    show(TX_TABS.indexOf(saved) !== -1 ? saved : (TX_TAB_OF_STAGE[t.operational_status] || 'summary'), false);
+    // an alert's action («أكمل المستندات», «راجع الموعد»…: MarsaOps.pendingFocus = {tx, section}) opens the tab that
+    // holds that section and scrolls to it; the empty-return block reads the same note itself (tx-return.js), so it stays
+    var pf = OPS.pendingFocus, pfBox = null;
+    if (pf && pf.tx === t.id && pf.section) {
+      pfBox = wrap.querySelector('[data-section="' + String(pf.section).replace(/[^a-z0-9_-]/gi, '') + '"]');
+      if (pf.section !== 'empty_return') OPS.pendingFocus = null;
+    }
+    var pfTab = pfBox ? TX_TABS.filter(function (k) { return panels[k].contains(pfBox); })[0] : null;
+    // a tab opened by an alert / Today link is not saved as the user's own choice for this transaction
+    show(pfTab || (TX_TABS.indexOf(saved) !== -1 ? saved : (TX_TAB_OF_STAGE[t.operational_status] || 'summary')), false);
     flags();
+    if (pfBox) {
+      setTimeout(function () {
+        if (!pfBox.isConnected) return;
+        pfBox.classList.add('is-focus-target');
+        try { pfBox.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* old browsers */ }
+        setTimeout(function () { pfBox.classList.remove('is-focus-target'); }, 2500);
+      }, 120);
+    }
   }
 
   // client detail sections (legacy step 6: custody balance), sorted by order; each fails on its own
@@ -1853,10 +1873,11 @@
         ]);
       };
       out.appendChild(el('div', { class: 'tdy-tiles' }, [
-        tile({ tone: late ? 'bad' : 'calm', label: t('tdy_late'), value: late, href: '#alerts', sub: t('tdy_late_sub') }),
+        // each tile opens the list behind its number (UI/UX quick win): the critical alerts, the overdue-return alerts
+        tile({ tone: late ? 'bad' : 'calm', label: t('tdy_late'), value: late, href: '#alerts?severity=critical', sub: t('tdy_late_sub') }),
         tile({ tone: review ? 'warn' : 'calm', label: t('tdy_review'), value: review, href: '#transactions', sub: t('tdy_review_sub') }),
         tile({ tone: 'acc', label: t('tdy_appts'), value: appts, href: '#schedule', sub: g3.appts ? t('tdy_appts_sub', { c: fmtCount(g3.appts.confirmed), r: fmtCount(g3.appts.requested) }) : t('kpi_unavailable') }),
-        tile({ tone: st.overdue ? 'bad' : 'acc', label: t('tdy_returns'), value: st.overdue, href: '#transactions?status=', sub: st.due3 != null ? t('tdy_returns_sub', { n: fmtCount(st.due3) }) : '' })
+        tile({ tone: st.overdue ? 'bad' : 'acc', label: t('tdy_returns'), value: st.overdue, href: '#alerts?kind=empty_return_overdue', sub: st.due3 != null ? t('tdy_returns_sub', { n: fmtCount(st.due3) }) : '' })
       ]));
 
       // the open alerts, the most urgent first, each with the action it needs
@@ -1867,10 +1888,16 @@
         var tone = x.severity === 'critical' ? 'bad' : (x.severity === 'warning' ? 'warn' : 'info');
         var title = (isEn() && x.title_en) || x.title_ar || x.title_en || x.kind || '';
         var ref = x.transaction_ref || x.ref;
+        // one severity name on every screen (the alerts page's «حرج / تحذير / معلومة»); the action names what it opens
+        // («أكمل المستندات», «راجع الموعد»…) and lands on that section of the transaction (MarsaOps.alertTarget)
+        var go = typeof OPS.alertTarget === 'function' ? OPS.alertTarget(x) : null;
+        var goText = go ? opsT('ops.' + go.label, null, t('tdy_open')) : t('tdy_open');
+        var goA = el('a', { class: 'tdy-go', href: x.transaction_id ? '#tx/' + x.transaction_id : '#alerts', text: goText, 'aria-label': goText + ' — ' + title });
+        if (go) goA.addEventListener('click', function () { OPS.pendingFocus = go.section ? { tx: go.tx, section: go.section } : null; });
         return el('li', null, [
-          todayChip(tone, t('tdy_sev_' + tone)),
+          todayChip(tone, opsT('ops.severity_' + x.severity, null, t('tdy_sev_' + tone))),
           el('div', { class: 'tdy-what' }, [el('b', { text: title }), ref ? el('small', null, [el('bdi', { dir: 'ltr', class: 'num', text: ref })]) : null]),
-          el('a', { class: 'tdy-go', href: x.transaction_id ? '#tx/' + x.transaction_id : '#alerts', text: t('tdy_open') })
+          goA
         ]);
       })));
       // today's appointments
@@ -1878,12 +1905,16 @@
       var apptBody = pr && pr.error ? dAlert('danger', errText(pr.error)) : (!apptRows.length ? emptyState('calendar', t('tdy_no_appts')) : el('ul', { class: 'tdy-list' }, apptRows.map(function (x) {
         var tone = x.status === 'confirmed' || x.status === 'completed' ? 'ok' : (x.status === 'missed' ? 'bad' : 'warn');
         var ctr = x.containers && x.containers.container_no, ref = x.transactions && x.transactions.ref;
+        var st4 = ['requested', 'confirmed', 'completed', 'missed'].indexOf(x.status) >= 0 ? x.status : 'requested';
+        var goText = opsT('ops.al_go_appt', null, t('tdy_open'));
+        var goA = x.transaction_id ? el('a', { class: 'tdy-go', href: '#tx/' + x.transaction_id, text: goText, 'aria-label': goText + (ref ? ' — ' + ref : '') }) : null;
+        if (goA) goA.addEventListener('click', function () { OPS.pendingFocus = { tx: x.transaction_id, section: 'appointments' }; });
         return el('li', null, [
           el('span', { class: 'tdy-time num', dir: 'ltr', text: todayTime(x.appointment_at) }),
           el('div', { class: 'tdy-what' }, [el('b', null, [ctr ? el('bdi', { dir: 'ltr', class: 'num', text: ctr }) : t('tdy_appt')]),
             ref ? el('small', null, [el('bdi', { dir: 'ltr', class: 'num', text: ref })]) : null]),
-          todayChip(tone, t('tdy_appt_' + (['requested', 'confirmed', 'completed', 'missed'].indexOf(x.status) >= 0 ? x.status : 'requested'))),
-          x.transaction_id ? el('a', { class: 'tdy-go', href: '#tx/' + x.transaction_id, text: t('tdy_open') }) : null
+          todayChip(tone, opsT('ops.appt_status_' + st4, null, t('tdy_appt_' + st4))),   // the schedule's names
+          goA
         ]);
       })));
       out.appendChild(el('div', { class: 'tdy-cols' }, [
@@ -1950,10 +1981,10 @@
           foot: st.req && st.req.under_review != null ? t('kpi_req_hint', { n: fmtCount(st.req.under_review) }) : null, tone: st.req && st.req.new ? 'info' : null });
         else kpis.push({ label: t('kpi_evidence'), value: st.evidence, icon: 'file', href: '#transactions?status=', foot: t('kpi_evidence_hint'), tone: st.evidence ? 'warning' : null, alert: !!st.evidence });
         kpis.push({ label: t('kpi_tx_open'), value: st.tx ? txOpen : null, icon: 'layers', href: '#transactions', foot: st.tx ? t('kpi_tx_hint', { n: fmtCount(txTotal) }) : null, tone: 'brand' });
-        kpis.push({ label: t('kpi_ctr_overdue'), value: st.overdue, icon: 'clock', href: '#transactions?status=',
+        kpis.push({ label: t('kpi_ctr_overdue'), value: st.overdue, icon: 'clock', href: '#alerts?kind=empty_return_overdue',
           foot: st.due3 != null ? t('kpi_ctr_due3', { n: fmtCount(st.due3) }) : null, tone: st.overdue ? 'danger' : (st.due3 ? 'warning' : null), alert: !!st.overdue });
         kpis.push({ label: t('kpi_docs'), value: st.docs, icon: 'file', href: '#transactions', foot: t('kpi_docs_hint'), tone: st.docs ? 'warning' : null, alert: !!st.docs });
-        kpis.push({ label: t('kpi_alerts'), value: g3.alerts ? g3.alerts.critical : null, icon: 'alert', href: '#alerts',
+        kpis.push({ label: t('kpi_alerts'), value: g3.alerts ? g3.alerts.critical : null, icon: 'alert', href: '#alerts?severity=critical',
           foot: g3.alerts ? t('kpi_alerts_hint', { w: fmtCount(g3.alerts.warning), i: fmtCount(g3.alerts.info) }) : t('kpi_unavailable'),
           tone: g3.alerts ? (g3.alerts.critical ? 'danger' : (g3.alerts.warning ? 'warning' : null)) : null, alert: !!(g3.alerts && g3.alerts.critical) });
         kpis.push({ label: t('kpi_appts_today'), value: g3.appts ? g3.appts.total : null, icon: 'clock', href: '#schedule',
@@ -2945,7 +2976,7 @@
         acts += '<button class="btn btn-sm btn-ghost" type="button" data-act="doc-classify" data-tx="' + esc(t.id) + '" data-id="' + esc(d.id) + '">تصنيف</button>' +
           '<button class="btn btn-sm btn-ghost" type="button" data-act="doc-visibility" data-tx="' + esc(t.id) + '" data-id="' + esc(d.id) + '" data-to="' + (d.visibility === 'client' ? 'internal' : 'client') + '">' + (d.visibility === 'client' ? 'إخفاء عن العميل' : 'إظهار للعميل') + '</button>' +
           '<button class="btn btn-sm btn-ghost" type="button" data-act="doc-version" data-tx="' + esc(t.id) + '" data-id="' + esc(d.id) + '">نسخة جديدة</button>' +
-          '<button class="btn btn-sm btn-ghost adm-text-danger" type="button" data-act="doc-void" data-tx="' + esc(t.id) + '" data-id="' + esc(d.id) + '">إلغاء</button>';
+          '<button class="btn btn-sm btn-ghost adm-text-danger adm-btn-void" type="button" data-act="doc-void" data-tx="' + esc(t.id) + '" data-id="' + esc(d.id) + '">إبطال المستند</button>';
       }
       return '<tr' + (voided ? ' class="adm-voided"' : '') + '><td><strong>' + esc(d.original_name) + '</strong><span class="adm-sub">' + fmtSize(d.size_bytes) +
         (d.version > 1 ? ' · نسخة ' + num(d.version) : '') + (voided ? ' · ' + pillHtml('danger', tl('voided')) + ' ' + esc(d.void_reason || '') : '') + '</span></td><td>' +
@@ -3091,7 +3122,7 @@
     var c = TX_CACHE[id]; if (!c) return;
     openDialog({
       title: 'إصدار رمز تتبع', submit: 'إصدار الرمز',
-      body: alertBox('warning', 'يُعرض الرمز مرة واحدة فقط ويُحفظ في قاعدة البيانات كبصمة. إصدار رمز جديد يُبطل الرمز السابق فورًا. سلّمه للعميل مع رقم المعاملة.'),
+      body: alertBox('warning', 'يظهر الرمز مرة واحدة فقط؛ إصدار رمز جديد يُلغي القديم فورًا. سلّمه للعميل مع رقم المعاملة.'),
       onSubmit: function () { return txTokenIssue(id); }
     });
   }
@@ -3242,9 +3273,9 @@
   function docVoid(txId, id) {
     var d = findDoc(txId, id); if (!d) return;
     openDialog({
-      title: 'إلغاء المستند', submit: 'إلغاء المستند', danger: true,
-      body: '<p class="text-sm"><strong>' + esc(d.original_name) + '</strong></p>' + alertBox('warning', 'لا يُحذف الملف الأصلي؛ يُعلَّم كملغى مع السبب ويبقى في السجل.') +
-        field({ name: 'reason', label: 'سبب الإلغاء', type: 'textarea', rows: 2, req: true, attrs: ' maxlength="500"', full: true }),
+      title: 'إبطال المستند', submit: 'إبطال المستند', danger: true,
+      body: '<p class="text-sm"><strong>' + esc(d.original_name) + '</strong></p>' + alertBox('warning', 'لا يُحذف الملف الأصلي؛ يُعلَّم كمُبطَل مع السبب ويبقى في السجل.') +
+        field({ name: 'reason', label: 'سبب الإبطال', type: 'textarea', rows: 2, req: true, attrs: ' maxlength="500"', full: true }),
       onSubmit: function (form) {
         var reason = nn(fval(form, 'reason'));
         if (!reason) return T.common.required;
@@ -4783,7 +4814,10 @@
     append(dlgBody, [
       dAlert('warning', t('link_once_warning')),
       el('div', { class: 'adm-token' }, [el('strong', { text: t('link_label') }), input,
-        el('div', { class: 'btn-group' }, dBtn(t('copy'), 'btn-primary', function () { copyText(input); }))]),
+        // Copy, or share through WhatsApp (wa.me opens the person's own WhatsApp with the text ready; the system sends nothing)
+        el('div', { class: 'btn-group' }, [dBtn(t('copy'), 'btn-primary', function () { copyText(input); }),
+          el('a', { class: 'btn btn-sm btn-secondary', href: 'https://wa.me/?text=' + encodeURIComponent(t('wa_invite_text', { url: url })),
+            target: '_blank', rel: 'noopener noreferrer', 'data-invite-wa': '', text: t('share_whatsapp') })])]),
       info, el('p', { class: 'form-hint', text: t('link_hint') })
     ]);
   }

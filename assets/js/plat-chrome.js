@@ -33,7 +33,7 @@
     { id: 'msg', items: ['inbox', 'inbox_today', 'messages', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'reports', items: ['reports', 'transport_sheet', 'fasah_recon', 'changes'] },
-    { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'attention_rules', 'audit', 'errors', 'legacy_import'] },
+    { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'errors', 'legacy_import'] },
     { id: 'account', items: ['portal', 'request', 'tracking'] }
   ];
   // owner 2026-11-29: «قراءة المستندات» sits inside «المعاملات» — a sub-item right under it (alone when «المعاملات» is not shown)
@@ -48,6 +48,7 @@
     { id: 'pf_system', items: [['pf_health', 'pf-health-title', 'shield'], ['pf_errors', 'pf-errors-title', 'alert']] }
   ];
   var PF_PAGE = (document.body.getAttribute('data-page') || '') === 'platform';
+  var MAC = /Mac|iPhone|iPad/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || ''));   // the search hint: ⌘K on a Mac
   // the old list merged into «المعاملات» (owner 2026-11-18): its detail routes light the register item
   var ADMIN_ACTIVE = { tx: 'register', transactions: 'register', request: 'requests', client: 'clients', import: 'imports', members: 'team' };
   var PAGE_ACTIVE = { ocr: 'ocr', 'bulk-upload': 'bulk', help: 'help', platform: 'platform' };
@@ -148,7 +149,10 @@
     var signedIn = !PF_PAGE && status === 'ready' && sh && sh.orgId && sh.orgId();
     var plat = el('span', { class: 'pl-brand-text' }, [el('b', { text: t('brand') }), el('small', { text: t(PF_PAGE ? 'pl_platform_panel' : 'pl_tagline') })]);
     plat.hidden = !!signedIn;
-    side.appendChild(el('div', { class: 'pl-brand' }, PF_PAGE ? [el('span', { class: 'pl-brand-mark', 'aria-hidden': 'true' }, [ico('globe')]), plat, fold] : [orgSlot, plat, fold]));
+    // phones: the drawer has its own ✕ (the fold button is hidden there; CSS shows .pl-drawer-close at ≤767px only)
+    var dClose = el('button', { class: 'pl-iconbtn pl-drawer-close', type: 'button', title: t('pl_close_menu'), 'aria-label': t('pl_close_menu') }, [ico('x')]);
+    dClose.addEventListener('click', function () { closeDrawer(true); });
+    side.appendChild(el('div', { class: 'pl-brand' }, PF_PAGE ? [el('span', { class: 'pl-brand-mark', 'aria-hidden': 'true' }, [ico('globe')]), plat, fold, dClose] : [orgSlot, plat, fold, dClose]));
 
     var nav = el('nav', { class: 'pl-nav', 'aria-label': t('pl_menu_aria') });
     side.appendChild(nav);
@@ -279,7 +283,7 @@
 
     if (ready && !PF_PAGE) {
       var search = el('button', { class: 'pl-search', type: 'button', 'aria-label': t('search_aria') },
-        [ico('search'), el('span', { text: t('search_field_hint') }), el('kbd', { text: 'Ctrl K' })]);
+        [ico('search'), el('span', { text: t('search_field_hint') }), el('kbd', { text: MAC ? '⌘K' : 'Ctrl K' })]);
       search.addEventListener('click', function () { var s = SH(); if (s && s.openSearch) s.openSearch(); });
       top.appendChild(search);
     }

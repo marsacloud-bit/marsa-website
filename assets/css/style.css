@@ -576,6 +576,7 @@ input.form-control[type="number"], input.form-control[type="tel"], input.form-co
 @media print { .site-demo-banner-close { display: none; } }
 .site-demo-banner-close:hover { background: rgba(201, 138, 11, .15); }
 .site-demo-banner-close .icon { width: 16px; height: 16px; }
+@media (max-width: 767px) { .site-demo-banner-close { width: 44px; height: 44px; } }
 .site-demo-banner.is-dismissed { display: none; }
 
 /* == 16 MOBILE DRAWER =================================================

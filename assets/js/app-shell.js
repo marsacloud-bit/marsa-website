@@ -155,8 +155,8 @@
   // allow: any of these roles in the active org · platform: is_platform_admin · client: client account
   // key: full i18n key of the label (G3 views: assets/i18n/ops.js, OPS_NAV below as fallback)
   // badge: live count kind ('alerts', see "Open-alerts badge"). The ops views' allow sets mirror
-  // MarsaOps.views[id].allow (alerts / schedule / exceptions / parties: staff · requirements / stage_actions: orgAdmin;
-  // stage_actions is listed by admin.js NAV_GROUPS only, not here).
+  // MarsaOps.views[id].allow (alerts / schedule / exceptions / parties: staff · requirements / stage_actions: orgAdmin).
+  // Every MarsaOps.views id has an item here (supabase/tests/plat-chrome-tests.js; detail routes such as txv excepted).
   var NAV = [
     { id: 'work', label: 'grp_work', items: [
       { id: 'dashboard', href: 'admin.html#dashboard', icon: 'home', allow: R.staff },
@@ -219,6 +219,8 @@
       // «الفريق» (owner 2026-12-15): the owner / admins / employees view; the old #members item opens it (ADMIN_ALIAS)
       { id: 'team', href: 'admin.html#team', icon: 'users', allow: R.membersRead },
       { id: 'requirements', key: 'ops.nav_requirements', href: 'admin.html#requirements', icon: 'listCheck', allow: R.orgAdmin },
+      // owner stages phase 3: the checklist items «إجراءات» per stage (assets/js/ops/stage-actions.js) — was reachable by URL only
+      { id: 'stage_actions', key: 'admin.view_stage_actions', href: 'admin.html#stage_actions', icon: 'listCheck', allow: R.orgAdmin },
       // legacy step 8: aging rules + e-mail code switch (rpt/rules.js, read for staff, edited by the owner) and the
       // operations log with the field diff (rpt/audit-diff.js, admin + supervisor)
       { id: 'attention_rules', key: 'lrpt.nav_rules', href: 'admin.html#attention_rules', icon: 'clock', allow: R.staff },
@@ -256,7 +258,7 @@
       'rpt.nav_group': 'التقارير والبحث', 'rpt.nav_search': 'البحث المتقدم', 'rpt.nav_reports': 'التقارير',
       'rpt.cmdk_advanced': 'بحث متقدم عن «{q}»…',
       'lrpt.nav_register': 'كشف المعاملات', 'tts.nav_title': 'كشف حركة النقل', 'lrpt.nav_fasah_recon': 'المطابقة الشهرية مع فسح', 'lrpt.nav_rules': 'قواعد المتابعة', 'lrpt.nav_changes': 'سجل العمليات',
-      'limp.nav_legacy_import': 'استيراد النظام القديم',
+      'limp.nav_legacy_import': 'نقل بيانات النظام القديم', 'admin.view_stage_actions': 'إجراءات المراحل',
       'arc.nav_title': 'إدخال المعاملات المنتهية',
       'msg.nav_group': 'المراسلات', 'msg.nav_inbox': 'صندوق المراسلات', 'msg.nav_contacts': 'جهات الاتصال',
       'msg.nav_templates': 'القوالب والتعليمات', 'msg.nav_channels': 'القنوات', 'msg.nav_inbox_badge': 'محادثات غير مسندة أو تحتاج مراجعة ربط: {n}',
@@ -271,7 +273,7 @@
       'rpt.nav_group': 'Reports & search', 'rpt.nav_search': 'Advanced search', 'rpt.nav_reports': 'Reports',
       'rpt.cmdk_advanced': 'Advanced search for "{q}"…',
       'lrpt.nav_register': 'Transactions statement', 'tts.nav_title': 'Transport statement', 'lrpt.nav_fasah_recon': 'Monthly Fasah reconciliation', 'lrpt.nav_rules': 'Follow-up rules', 'lrpt.nav_changes': 'Operations log',
-      'limp.nav_legacy_import': 'Legacy import',
+      'limp.nav_legacy_import': 'Move data from the old system', 'admin.view_stage_actions': 'Stage actions',
       'arc.nav_title': 'Finished transactions entry',
       'msg.nav_group': 'Communications', 'msg.nav_inbox': 'Inbox', 'msg.nav_contacts': 'Contacts',
       'msg.nav_templates': 'Templates & instructions', 'msg.nav_channels': 'Channels', 'msg.nav_inbox_badge': 'Unassigned or link-review conversations: {n}',
@@ -1299,7 +1301,7 @@
   /* ------------------------------------------------------------------
      Command palette (Ctrl/⌘K, "/", [data-shell-search], MarsaShell.openSearch)
      ------------------------------------------------------------------ */
-  var paletteEl = null, pInput, pList, pStatus, pFoot, pBox, pRelease = null, pItems = [], pIndex = 0, pSeq = 0, pTimer = null, pRemote = null;
+  var paletteEl = null, pInput, pList, pStatus, pFoot, pBox, pClose, pRelease = null, pItems = [], pIndex = 0, pSeq = 0, pTimer = null, pRemote = null;
   function buildPalette() {
     paletteEl = el('div', { class: 'cmdk-backdrop' });
     paletteEl.hidden = true;
@@ -1309,7 +1311,10 @@
     pList = el('div', { class: 'cmdk-list', id: 'cmdk-list', role: 'listbox' });
     pStatus = el('div', { class: 'cmdk-status', role: 'status', 'aria-live': 'polite' });
     pFoot = el('div', { class: 'cmdk-foot', 'aria-hidden': 'true' });
-    pBox.appendChild(el('div', { class: 'cmdk-head' }, [icon('search'), pInput, el('kbd', { class: 'shell-kbd', text: 'Esc' })]));
+    // a real close button (✕), not a bare «Esc» hint: phones have no Esc key and the palette fills the screen there
+    pClose = el('button', { class: 'cmdk-close', type: 'button', 'data-cmdk-close': '' }, [icon('x')]);
+    pClose.addEventListener('click', function () { closePalette(); });
+    pBox.appendChild(el('div', { class: 'cmdk-head' }, [icon('search'), pInput, pClose]));
     pBox.appendChild(pList); pBox.appendChild(pStatus); pBox.appendChild(pFoot);
     paletteEl.appendChild(pBox);
     body.appendChild(paletteEl);
@@ -1346,6 +1351,7 @@
     pInput.setAttribute('aria-label', t('cmdk_input_label'));
     pInput.setAttribute('placeholder', t('cmdk_placeholder'));
     pList.setAttribute('aria-label', t('cmdk_label'));
+    pClose.setAttribute('aria-label', t('cmdk_close')); pClose.setAttribute('title', t('cmdk_close'));
     clear(pFoot);
     [['↑↓', 'cmdk_foot_nav'], ['↵', 'cmdk_foot_open'], ['Esc', 'cmdk_foot_close']].forEach(function (x) {
       pFoot.appendChild(el('span', null, [el('kbd', { class: 'shell-kbd', text: x[0] }), doc.createTextNode(t(x[1]))]));
@@ -1522,14 +1528,17 @@
   }
   doc.addEventListener('keydown', function (e) {
     if (!PALETTE_ON) return;
-    var k = (e.key || '').toLowerCase();
-    if (k === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+    // e.code (the physical key) first: with an Arabic layout e.key is «ن» for K and «ظ» for "/"; e.key stays as the
+    // fallback for layouts where "/" sits on another key
+    var k = (e.key || '').toLowerCase(), code = e.code || '';
+    var isK = code === 'KeyK' || k === 'k', isSlash = (code === 'Slash' && !e.shiftKey) || k === '/';
+    if (isK && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
       if (appModalOpen() || topLayerModalOpen()) return;
       e.preventDefault();
       if (paletteEl && !paletteEl.hidden) closePalette(); else openPalette();
       return;
     }
-    if (k === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !traps.length && !appModalOpen() && !topLayerModalOpen()) {
+    if (isSlash && !e.ctrlKey && !e.metaKey && !e.altKey && !traps.length && !appModalOpen() && !topLayerModalOpen()) {
       var a = doc.activeElement, tag = a && a.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (a && a.isContentEditable)) return;
       e.preventDefault(); openPalette();

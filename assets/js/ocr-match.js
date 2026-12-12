@@ -1791,7 +1791,7 @@
       var block = done ? null : saveBlock();
       var bn = $('ocr-match-save-block');
       if (bn) { $('ocr-match-save-block-text').textContent = block || ''; bn.hidden = !block; }
-      $('ocr-match-save-label').textContent = done ? T('m_saved_label') : T('m_save');
+      $('ocr-match-save-label').textContent = done ? T('m_saved_label') : T(MT ? 'mx_mt_save' : 'm_save');
       $('ocr-match-save-btn').disabled = done || S.saving || !!block;
       var anyExt = Object.keys(S.saved.extractions).length > 0 && !autoOnly;
       var locked = done || anyExt || !!S.matchTx || !!(S.draft && S.draft.batchId);
@@ -2135,7 +2135,7 @@
           .map(function (k) { return docName(k) + ': ' + String(S.saved.extractions[k].id).slice(0, 8); }).join('، ');
         setSaveMsg(notes.length ? 'warning' : 'success', T('m_saved', { id: String(S.saved.match.id || '').slice(0, 8), docs: ids }) + (notes.length ? ' ' + notes.join(' ') : ''));
         // #match-tx: the three-way match is the last step before «اعتماد المعاملة» on the transaction page
-        if (S.matchTx && S.result.mode === 'three_way') setSaveLink('admin.html#tx/' + encodeURIComponent(S.matchTx.id), T('mx_mt_approve_link'));
+        if (S.matchTx && S.result.mode === 'three_way') setSaveLink('admin.html#tx/' + encodeURIComponent(S.matchTx.id), T('mx_mt_approve_link'), 'btn btn-primary btn-sm');
         toast(T('m_saved_toast'), 'success');
         renderReview();
         loadRecent();
@@ -2481,10 +2481,10 @@
         });
       }).then(function () { S.saving = false; renderSaveState(); });
     }
-    function setSaveLink(href, label) {
+    function setSaveLink(href, label, cls) {
       var box = $('ocr-match-save-msg');
       if (!box) return;
-      var a = el('a', 'ocr-mx-save-link', label);
+      var a = el('a', 'ocr-mx-save-link' + (cls ? ' ' + cls : ''), label);
       a.href = href;
       box.appendChild(document.createTextNode(' '));
       box.appendChild(a);
@@ -2496,11 +2496,65 @@
        transaction (all readings are already linked to it). Then «اعتماد المعاملة» on the transaction page.
        --------------------------------------------------------------- */
     var mtSeq = 0;
+    /* the #match-tx focused mode (UI/UX audit, owner-approved quick win): the transaction is known and its readings are
+       already saved, so the reader hero text, the upload slots, the AI / quota note, the transaction picker, the JSON export
+       and the recent list step aside (hidden, never removed; restored when the link changes); the title says which
+       transaction, with a link back to it */
+    var MT = null;   // { tx, h1, back, hidden: [nodes hidden while in this mode] }
+    function mtHide(node) { if (node && !node.hidden) { node.hidden = true; MT.hidden.push(node); } }
+    function mtTitle(ref) {
+      var h1 = $('page-title');
+      if (!h1 || !MT) return;
+      h1.textContent = T('mx_mt_title', { ref: '' }).replace(/\s+$/, '');
+      if (ref) { h1.appendChild(document.createTextNode(' ')); var b = el('bdi', 'num', ref); b.setAttribute('dir', 'ltr'); h1.appendChild(b); }
+    }
+    function openMatchTxMode(txId) {
+      if (MT && MT.tx === txId) return;
+      if (MT) closeMatchTxMode();
+      MT = { tx: txId, hidden: [], h1: null, back: null };
+      qsa('main > section.section').forEach(function (sec) { if (sec !== section) mtHide(sec); });
+      mtHide(qsa('.page-hero .lead')[0]);
+      mtHide(qsa('#ocr-match-card > .ocr-block-head')[0]);
+      mtHide($('ocr-match-note'));
+      mtHide(qsa('#ocr-match-card > .ocr-match-quick')[0]);
+      mtHide($('ocr-match-slots'));
+      qsa('#ocr-match-card > [data-i18n="ocr.m_three_hint"], #ocr-match-card > [data-i18n="ocr.m_packing_hint"]').forEach(mtHide);
+      mtHide(qsa('#ocr-match-card > .ocr-actions')[0]);
+      mtHide(qsa('#ocr-match-save .ocr-save-form')[0]);
+      mtHide(qsa('#ocr-match-save > p')[0]);
+      mtHide($('ocr-match-json'));
+      mtHide($('ocr-match-recent-block'));
+      var h1 = $('page-title');
+      if (h1) {
+        MT.h1 = h1.textContent;
+        mtTitle('');
+        MT.back = el('a', 'btn btn-secondary btn-sm ocr-mt-back', T('mx_mt_back'));
+        MT.back.href = 'admin.html#tx/' + encodeURIComponent(txId);
+        if (h1.parentNode) h1.parentNode.insertBefore(MT.back, h1.nextSibling);
+      }
+      section.classList.add('is-match-tx');
+      mtSaveLabel();
+    }
+    function closeMatchTxMode() {
+      if (!MT) return;
+      MT.hidden.forEach(function (n) { n.hidden = false; });
+      var h1 = $('page-title'); if (h1 && MT.h1 != null) h1.textContent = MT.h1;
+      if (MT.back && MT.back.parentNode) MT.back.parentNode.removeChild(MT.back);
+      section.classList.remove('is-match-tx');
+      MT = null;
+      mtSaveLabel();
+      if (!section.hidden) loadRecent();
+    }
+    function mtSaveLabel() {
+      var lb = $('ocr-match-save-label');
+      if (lb && !(S.saved.match && S.saved.match.id)) lb.textContent = T(MT ? 'mx_mt_save' : 'm_save');
+    }
     function openMatchTx(route) {
       if (!route || !(ONLINE && STAFF) || !has('listExtractions') || !has('getExtraction')) return;
       var seq = ++mtSeq;
       section.hidden = false;
       showError('');
+      openMatchTxMode(route.tx);
       var apprP = has('getTransactionApproval') ? API.getTransactionApproval(route.tx) : Promise.resolve({ data: {}, error: null });
       apprP.then(function (a) {
         if (a.error) throw a.error;
@@ -2526,7 +2580,10 @@
         var sel = $('ocr-match-tx');
         var o = el('option', null, x.info.ref || route.tx); o.value = route.tx; sel.appendChild(o); sel.value = route.tx;
         render();
+        mtTitle(x.info.ref || '');
         setSaveMsg('info', T('mx_mt_loaded', { ref: x.info.ref || '' }));
+        var rep = $('ocr-match-result');
+        if (rep && rep.scrollIntoView) rep.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }).catch(function (e) {
         if (seq !== mtSeq) return;
         showError(T('mx_mt_failed', { msg: errMsg(e) }));
@@ -2754,6 +2811,7 @@
       syncGate(); syncRun();
     }
     function routeHash() {
+      if (MT && !/^#match-tx=/i.test(window.location.hash || '')) closeMatchTxMode();   // the focused mode ends with its link
       if (/^#new-tx$/i.test(window.location.hash || '')) { openNewTx(); return; }
       if (NT) closeNewTx();
       var id = P.parseMatchId(window.location.hash);
@@ -2804,6 +2862,8 @@
     function loadRecent() {
       var block = $('ocr-match-recent-block');
       if (!(ONLINE && STAFF && has('listDocumentMatches'))) { block.hidden = true; return; }
+      // the #match-tx focused mode keeps the recent list aside (a save / access check must not bring it back)
+      if (MT) { mtHide(block); return; }
       block.hidden = false;
       var seq = ++recentSeq;
       activeOrg().then(function (oid) { return API.listDocumentMatches({ orgId: oid || undefined, limit: 10 }); }).then(function (r) {
@@ -3430,6 +3490,11 @@
       SLOTS.forEach(renderSlot); if (S.result) render();
       // the recent list (titles, the open summaries) in the new language
       if (!$('ocr-match-recent-block').hidden) loadRecent();
+      // the #match-tx focused title and back link in the new language
+      if (MT) {
+        mtTitle(S.matchTx && S.matchTx.id === MT.tx ? S.matchTx.ref : '');
+        if (MT.back) MT.back.textContent = T('mx_mt_back');
+      }
     });
     // test hook (no state is exposed beyond the pure engine)
     // compareReadings: the single reader (ocr.js) opens its readings here (no new AI call)

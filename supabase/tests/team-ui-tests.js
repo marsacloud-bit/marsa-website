@@ -245,6 +245,13 @@ const text = n => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
       return (c && c.a.oid === ORG && c.a.payload.role === 'admin' && c.a.payload.email === 'newadmin@example.test' && !c.a.payload.branch_id) || J(P.of('invite'));
     });
     await check('… the one-time link is shown', () => /tok-test/.test(P.d.querySelector('#adm-dialog .adm-link-input') ? P.d.querySelector('#adm-dialog .adm-link-input').value : '') || 'no link');
+    await check('… Copy and «مشاركة عبر واتساب» next to the link (wa.me with the link in the text, new tab, no opener)', () => {
+      const wa = P.d.querySelector('#adm-dialog [data-invite-wa]'), inp = P.d.querySelector('#adm-dialog .adm-link-input');
+      const href = wa ? wa.getAttribute('href') : '';
+      const text = href.indexOf('https://wa.me/?text=') === 0 ? decodeURIComponent(href.slice('https://wa.me/?text='.length)) : '';
+      return (wa && inp && text.indexOf(inp.value) !== -1 && wa.textContent === 'مشاركة عبر واتساب' && wa.getAttribute('target') === '_blank'
+        && /noopener/.test(wa.getAttribute('rel')) && !!wa.parentNode.querySelector('button.btn-primary')) || J({ href, t: wa && wa.textContent });
+    });
     P.d.querySelector('#adm-dialog [data-dialog-cancel]').click();
     await settle(60);
 

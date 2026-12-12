@@ -150,7 +150,7 @@ const pick = (name) => {
 const pickVar = (re) => (admin.match(re) || [''])[0];
 async function domTests() {
   if (!JSDOM) { check('jsdom available for the txTabs DOM checks', () => 'jsdom missing (NODE_PATH)'); return; }
-  const dom = new JSDOM('<!doctype html><html dir="rtl"><body><main id="view"></main></body></html>', { pretendToBeVisual: true });
+  const dom = new JSDOM('<!doctype html><html dir="rtl"><body><main id="view"></main></body></html>', { pretendToBeVisual: true, url: 'https://tabs.test/' });
   const w = dom.window;
   const src = [
     pickVar(/var TX_TABS = \[[^\]]+\];/), pickVar(/var TX_TAB_OF = \{[\s\S]*?\};/), pickVar(/var TX_TAB_OF_STAGE = \{[^}]+\};/),
@@ -239,6 +239,38 @@ async function domTests() {
   check('a detached tab tree stops watching itself (no flags() on a removed view)', () =>
     wrap2.querySelector('#txtab-containers .adm-txtab-flag').textContent === '✗' || 'still running');
   fn.teardown();
+  // UI/UX quick win: an alert's action (MarsaOps.pendingFocus {tx, section}) opens the tab of that section and marks it
+  const focusTree = (txId, pf) => {
+    view.textContent = '';
+    const o = w.document.createDocumentFragment();
+    o.appendChild(mk('adm-txc-summary', 'summary'));
+    const sc = w.document.createElement('div'); o.appendChild(sc);
+    ['checklist', 'appointments', 'empty_return'].forEach(id => { const b = w.document.createElement('div'); b.setAttribute('data-section', id); b.textContent = id; sc.appendChild(b); });
+    ctx.OPS.pendingFocus = pf;
+    fn.txTabs(o, { id: txId, operational_status: 'new' }, sc);
+    view.appendChild(o);
+    return view.querySelector('.adm-txtabs-wrap');
+  };
+  const wf = focusTree('t3', { tx: 't3', section: 'appointments' });
+  const appts = wf.querySelector('[data-section="appointments"]');
+  check('pendingFocus {section appointments}: the «النقل» tab opens (not the stage tab), the note is consumed', () =>
+    (wf.querySelector('#txtab-transport').getAttribute('aria-selected') === 'true' && ctx.OPS.pendingFocus === null) || JSON.stringify(ctx.OPS.pendingFocus));
+  check('the tab an alert opened is not saved as the user\'s own tab choice for that transaction', () => {
+    let v = null; try { v = w.sessionStorage.getItem('mrs.txtab.t3'); } catch (e) { return 'no storage'; }
+    return v === null || v;
+  });
+  await sleep(200);
+  check('the focused section is marked for a moment (is-focus-target)', () => appts.classList.contains('is-focus-target') || appts.className);
+  fn.teardown();
+  const wo = focusTree('t4', { tx: 'other', section: 'appointments' });
+  check('a note for another transaction is ignored and kept (the stage tab opens)', () =>
+    (wo.querySelector('#txtab-docs').getAttribute('aria-selected') === 'true' && ctx.OPS.pendingFocus && ctx.OPS.pendingFocus.tx === 'other') || 'other');
+  fn.teardown();
+  const we = focusTree('t5', { tx: 't5', section: 'empty_return', open: 'rx' });
+  check('empty_return: its tab opens and the note stays for tx-return.js (it opens the extension form itself)', () =>
+    (we.querySelector('#txtab-return').getAttribute('aria-selected') === 'true' && ctx.OPS.pendingFocus && ctx.OPS.pendingFocus.open === 'rx') || 'rx');
+  fn.teardown();
+  ctx.OPS.pendingFocus = null;
   w.close();
 }
 

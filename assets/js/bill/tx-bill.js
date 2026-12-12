@@ -55,7 +55,7 @@
     I.register('billtx', {
       ar: {
         none: '—', loading: 'جارٍ التحميل…', load_failed: 'تعذّر تحميل هذا القسم: {e}', saved: 'تم الحفظ.', required: 'أكمل الحقول المطلوبة.',
-        title: 'الفواتير ودفترة',
+        title: 'الفواتير و{acct}', acct_default: 'دفترة',
         hint: '{brand} يجهّز مسودات الفواتير في دفترة من المبالغ المعتمدة فقط، والمحاسب يُصدر الفاتورة داخل دفترة. الأرقام الرسمية (الرقم والإجمالي والسداد) من دفترة.',
         mock_banner: 'وضع المحاكاة — لا اتصال بدفترة حقيقية',
         not_connected: 'الاتصال بدفترة غير جاهز ({s}). الإرسال يتطلب اتصالًا مفحوصًا ومزامنة مفعّلة من «الربط المحاسبي».',
@@ -74,8 +74,8 @@
         pushed: 'طُلب الإرسال إلى دفترة. المهمة في الانتظار حتى تعمل المزامنة.', push_dedup: 'طلب الإرسال قائم من قبل (المهمة نفسها).',
         pulled: 'طُلب تحديث الحالة من دفترة.', added: 'أُضيفت البنود غير المفوترة ({n}).',
         why_issued: 'الفاتورة صادرة ومجمّدة.', why_cancelled: 'الغرض ملغى.', why_conflict: 'يوجد تعارض مع دفترة؛ عالجه من صفحة الفاتورة.',
-        why_flight: 'مزامنة قيد التنفيذ أو نتيجتها غير معروفة بعد.', why_conn: 'الاتصال بدفترة غير جاهز.', why_lines: 'لا توجد بنود في الفاتورة.',
-        why_role: 'يتطلب صلاحية الكتابة المالية في فرع المعاملة.', why_no_remote: 'لم تُرسل إلى دفترة بعد.',
+        why_flight: 'مزامنة قيد التنفيذ أو نتيجتها غير مؤكدة بعد.', why_conn: 'الاتصال بدفترة غير جاهز.', why_lines: 'لا توجد بنود في الفاتورة.',
+        why_role: 'يتطلب صلاحية الكتابة المالية في فرع المعاملة.', why_no_remote: 'لم تُرسل إلى دفترة بعد.', push_why: 'لا يمكن الإرسال الآن: {why}',
         // lines
         lines: 'البنود ({n})', lines_empty: 'لا توجد بنود.', col_line_ref: 'مرجع البند', col_desc: 'الوصف', col_qty: 'الكمية', col_price: 'السعر',
         col_vat: 'الضريبة ٪', col_total: 'الإجمالي', col_state: 'الحالة', override: 'قيم المحاسب في دفترة محفوظة',
@@ -85,14 +85,14 @@
         // review
         review: 'بنود المراجعة', review_open_queue: 'طابور المراجعة',
         // create
-        create: 'غرض فوترة جديد', create_title: 'غرض فوترة جديد — {r}', f_purpose: 'الغرض', f_currency: 'العملة', f_note: 'ملاحظة',
-        f_add_eligible: 'إضافة كل المبالغ المعتمدة بهذه العملة', created: 'أُنشئ غرض الفوترة.',
+        create: 'تجهيز فاتورة', create_title: 'تجهيز فاتورة — {r}', f_purpose: 'الغرض', f_currency: 'العملة', f_note: 'ملاحظة',
+        f_add_eligible: 'إضافة كل المبالغ المعتمدة بهذه العملة', created: 'جُهّزت الفاتورة (قيد الإعداد). افتحها من زر «فتح» في جدول الفواتير.',
         create_hint: 'فاتورة واحدة لكل معاملة وعملة (نهائية). المبالغ اللاحقة بعد الإصدار تذهب إلى فاتورة إضافية. لا تحويل عملات.',
         // labels (fallback when assets/i18n/bill.js has no entry)
         lbl_bill_purpose_final: 'فاتورة نهائية', lbl_bill_purpose_interim: 'فاتورة مرحلية', lbl_bill_purpose_supplementary: 'فاتورة إضافية',
         lbl_bill_intent_status_open: 'قيد الإعداد', lbl_bill_intent_status_draft: 'مسودة في دفترة', lbl_bill_intent_status_issued: 'صادرة', lbl_bill_intent_status_cancelled: 'ملغاة',
         lbl_bill_sync_state_idle: 'لم تُرسل', lbl_bill_sync_state_pending: 'تغييرات بانتظار الإرسال', lbl_bill_sync_state_in_flight: 'قيد الإرسال',
-        lbl_bill_sync_state_synced: 'متزامنة', lbl_bill_sync_state_unknown: 'نتيجة غير معروفة', lbl_bill_sync_state_conflict: 'تعارض', lbl_bill_sync_state_error: 'خطأ',
+        lbl_bill_sync_state_synced: 'متزامنة', lbl_bill_sync_state_unknown: 'النتيجة غير مؤكدة — تحقّق في دفترة', lbl_bill_sync_state_conflict: 'تعارض', lbl_bill_sync_state_error: 'خطأ',
         lbl_bill_line_state_pending_add: 'بانتظار الإضافة', lbl_bill_line_state_synced: 'في المسودة', lbl_bill_line_state_pending_remove: 'بانتظار الحذف', lbl_bill_line_state_removed: 'محذوف',
         lbl_bill_review_kind_late_charge: 'مبلغ لاحق بعد الإصدار', lbl_bill_review_kind_issued_mismatch: 'الفاتورة الصادرة تختلف', lbl_bill_review_kind_issued_cancelled: 'أُلغيت الفاتورة في دفترة',
         lbl_bill_review_status_open: 'مفتوح', lbl_bill_review_status_resolved: 'تمت المعالجة', lbl_bill_review_status_dismissed: 'مستبعد',
@@ -103,7 +103,7 @@
       },
       en: {
         none: '—', loading: 'Loading…', load_failed: 'This section could not be loaded: {e}', saved: 'Saved.', required: 'Complete the required fields.',
-        title: 'Invoices & Daftra',
+        title: 'Invoices & {acct}', acct_default: 'Daftra',
         hint: '{brand} prepares invoice drafts in Daftra from approved charges only; the accountant issues the invoice inside Daftra. The official figures (number, total, payment) come from Daftra.',
         mock_banner: 'Mock mode — no connection to a real Daftra account',
         not_connected: 'The Daftra connection is not ready ({s}). Pushing needs a checked connection with sync enabled in "Accounting link".',
@@ -121,20 +121,20 @@
         pushed: 'Push to Daftra requested. The job stays queued until syncing runs.', push_dedup: 'A push request already exists (same job).',
         pulled: 'Status refresh from Daftra requested.', added: 'Unbilled charges added ({n}).',
         why_issued: 'The invoice is issued and frozen.', why_cancelled: 'The intent is cancelled.', why_conflict: 'There is a conflict with Daftra; resolve it on the invoice page.',
-        why_flight: 'A sync is running or its result is still unknown.', why_conn: 'The Daftra connection is not ready.', why_lines: 'The invoice has no lines.',
-        why_role: 'Needs finance write access at the transaction branch.', why_no_remote: 'Not pushed to Daftra yet.',
+        why_flight: 'A sync is running or its result is not confirmed yet.', why_conn: 'The Daftra connection is not ready.', why_lines: 'The invoice has no lines.',
+        why_role: 'Needs finance write access at the transaction branch.', why_no_remote: 'Not pushed to Daftra yet.', push_why: 'Cannot push now: {why}',
         lines: 'Lines ({n})', lines_empty: 'No lines.', col_line_ref: 'Line ref', col_desc: 'Description', col_qty: 'Qty', col_price: 'Price',
         col_vat: 'VAT %', col_total: 'Total', col_state: 'State', override: 'Accountant values in Daftra kept',
         eligible: 'Approved charges not yet invoiced', eligible_empty: 'No approved charges outside invoices.', col_kind: 'Kind', col_service: 'Service',
         no_intent_cur: 'No open billing intent in this currency',
         review: 'Review items', review_open_queue: 'Review queue',
-        create: 'New billing intent', create_title: 'New billing intent — {r}', f_purpose: 'Purpose', f_currency: 'Currency', f_note: 'Note',
-        f_add_eligible: 'Add every approved charge in this currency', created: 'Billing intent created.',
+        create: 'Prepare invoice', create_title: 'Prepare invoice — {r}', f_purpose: 'Purpose', f_currency: 'Currency', f_note: 'Note',
+        f_add_eligible: 'Add every approved charge in this currency', created: 'The invoice is being prepared. Open it with «Open» in the invoices table.',
         create_hint: 'One invoice per transaction and currency (final). Charges after issue go to a supplementary invoice. No currency conversion.',
         lbl_bill_purpose_final: 'Final invoice', lbl_bill_purpose_interim: 'Interim invoice', lbl_bill_purpose_supplementary: 'Supplementary invoice',
         lbl_bill_intent_status_open: 'Being prepared', lbl_bill_intent_status_draft: 'Draft in Daftra', lbl_bill_intent_status_issued: 'Issued', lbl_bill_intent_status_cancelled: 'Cancelled',
         lbl_bill_sync_state_idle: 'Not sent', lbl_bill_sync_state_pending: 'Changes pending', lbl_bill_sync_state_in_flight: 'Sending',
-        lbl_bill_sync_state_synced: 'Synced', lbl_bill_sync_state_unknown: 'Unknown result', lbl_bill_sync_state_conflict: 'Conflict', lbl_bill_sync_state_error: 'Error',
+        lbl_bill_sync_state_synced: 'Synced', lbl_bill_sync_state_unknown: 'Result not confirmed — check in Daftra', lbl_bill_sync_state_conflict: 'Conflict', lbl_bill_sync_state_error: 'Error',
         lbl_bill_line_state_pending_add: 'Pending add', lbl_bill_line_state_synced: 'In draft', lbl_bill_line_state_pending_remove: 'Pending removal', lbl_bill_line_state_removed: 'Removed',
         lbl_bill_review_kind_late_charge: 'Late charge after issue', lbl_bill_review_kind_issued_mismatch: 'Issued invoice differs', lbl_bill_review_kind_issued_cancelled: 'Cancelled in Daftra',
         lbl_bill_review_status_open: 'Open', lbl_bill_review_status_resolved: 'Resolved', lbl_bill_review_status_dismissed: 'Dismissed',
@@ -288,8 +288,12 @@
     var k = kit(api), el = k.el;
     var canWrite = api.can('finWrite', tx.branch_id);
     var body = el('div', { class: 'ops-tx-body' }, el('p', { class: 'text-sm text-muted adm-loading', text: k.t('loading') }));
-    var createBtn = canWrite ? k.btn(k.t('create'), 'btn-primary', function () { createDialog(lastData); }, { 'data-act': 'bill-create', disabled: true }) : null;
-    root.appendChild(k.card(k.t('title'), body, [createBtn], 'bill-tx-invoices'));
+    // a secondary action (not the step's main button): interim invoices exist, so it is not gated by the stage
+    var createBtn = canWrite ? k.btn(k.t('create'), 'btn-ghost', function () { createDialog(lastData); }, { 'data-act': 'bill-create', disabled: true }) : null;
+    // the card title names the accounting program ({acct}: dftKit's provider label once the connection is read)
+    function acctName() { return OPS.dftKit ? OPS.dftKit.acctName() : k.t('acct_default'); }
+    var card = k.card(k.t('title', { acct: acctName() }), body, [createBtn], 'bill-tx-invoices');
+    root.appendChild(card);
     var lastData = null;
 
     function fill(kids) {
@@ -311,7 +315,8 @@
         out.push(el('div', { class: 'alert alert-danger dft-ksa-banner', role: 'alert', 'data-bill': 'ksa-banner' }, [
           el('div', { text: D.t('tx_ksa_banner', { reason: D.accountReason(conn.account_check) }) }), el('a', { class: 'btn btn-sm btn-ghost', href: '#daftra', text: k.t('open_settings') })]));
       }
-      if (D && conn.allow_draft_update !== true) out.push(el('p', { class: 'text-xs text-muted dft-hf5-line', 'data-bill': 'hf5-line', text: D.t('tx_policy_line') }));
+      // HF5 policy line: only when an invoice already exists in the program (where the rule applies)
+      if (D && conn.allow_draft_update !== true && arr(lastData && lastData.intents).some(function (i) { return live(i) && i.external_invoice_id; })) out.push(el('p', { class: 'text-xs text-muted dft-hf5-line', 'data-bill': 'hf5-line', text: D.t('tx_policy_line') }));
       out.push(el('div', { class: 'bill-tx-strip adm-meta' }, [
         el('span', { class: 'text-sm', text: k.t('conn') + ': ' }), mode && !(mode === 'mock' && prod) ? k.badge('daftra_mode', mode) : null, mode && !(mode === 'mock' && prod) ? ' ' : null, k.badge('daftra_conn_status', status),
         el('span', { class: 'text-sm', text: ' · ' + k.t('fin_status') + ': ' }), k.badge('financial_status', finStatus || tx.financial_status || 'not_started')
@@ -361,6 +366,8 @@
         });
       }, { 'data-act': 'bill-push', disabled: !!pb, title: pb || null });
       list.push(push);
+      // the reason is also written as text: a disabled button's tooltip never shows (touch, screen readers)
+      if (pb) list.push(el('span', { class: 'adm-sub text-muted bill-why', 'data-bill': 'push-why', text: k.t('push_why', { why: pb }) }));
       if (i.external_invoice_id) {
         list.push(k.btn(k.t('pull'), 'btn-ghost', function (b) {
           b.disabled = true;
@@ -415,7 +422,7 @@
         el('td', null, [i.daftra_number ? k.ltr(i.daftra_number) : el('span', { text: k.t('none') }),
           i.daftra_status ? el('span', { class: 'adm-sub', text: dftState(i.daftra_status) }) : null,
           D && i.invoice_date ? el('span', { class: 'adm-sub', text: D.t('tx_invoice_date', { d: String(i.invoice_date).slice(0, 10) }) }) : null,
-          url ? el('a', { class: 'adm-sub dft-daftra-link', href: url, target: '_blank', rel: 'noopener noreferrer', 'data-act': 'bill-daftra-url', text: D.t('open_in_daftra') }) : null]),
+          url ? el('a', { class: 'adm-sub dft-daftra-link', href: url, target: '_blank', rel: 'noopener noreferrer', 'data-act': 'bill-daftra-url', text: D.t('open_in_acct') }) : null]),
         el('td', { class: 'num' + (diff ? ' bill-total-diff' : '') }, [el('bdi', { dir: 'ltr', text: k.money(remoteTotal, cur) }),
           diff ? el('span', { class: 'adm-sub text-warning', text: k.t('total_diff') }) : null]),
         el('td', null, pay),
@@ -486,7 +493,11 @@
       var key = k.idem();
       var curs = [];
       arr(d.eligible_charges).forEach(function (c) { var x = c.currency || 'SAR'; if (curs.indexOf(x) === -1) curs.push(x); });
-      CURRENCIES.forEach(function (c) { if (curs.indexOf(c) === -1) curs.push(c); });
+      // offered: the currencies of the approved charges, then SAR, then those of the live invoices (a supplementary one);
+      // never a currency nothing was approved in (CURRENCIES stays the server's list, not the menu)
+      ['SAR'].concat(arr(d.intents).filter(live).map(function (i) { return i.currency || 'SAR'; })).forEach(function (c) {
+        if (CURRENCIES.indexOf(c) !== -1 && curs.indexOf(c) === -1) curs.push(c);
+      });
       var hasFinal = arr(d.intents).some(function (i) { return live(i) && i.purpose === 'final'; });
       var issuedFinal = arr(d.intents).some(function (i) { return i.purpose === 'final' && i.status === 'issued'; });
       var purpose = issuedFinal ? 'supplementary' : (hasFinal ? 'interim' : 'final');
@@ -509,9 +520,9 @@
           if (!p.purpose || !p.currency) return k.t('required');
           return M(api, 'createBillingIntent')(p, { idemKey: key(p) }).then(function (r) {
             if (r.error) return api.errText(r.error);
+            // stay on the transaction: the new invoice appears in the table with its «فتح» link
             api.toast(k.t('created'), 'success');
-            var id = r.data && (r.data.id || (r.data.intent && r.data.intent.id));
-            if (id && api.go) api.go('#billing/' + id); else api.refresh();
+            api.refresh();
             return true;
           });
         }
@@ -562,9 +573,18 @@
       var openCands = arr(d.invoice_candidates).filter(function (c) { return c && ['open', 'review', 'blocked'].indexOf(c.state) !== -1; }).length;
       var reviewable = st.state === 'candidates' && mode === 'on' && !op.intent_id && can.approve;
       var create = reviewable && !openCands ? k.btn(D.t('op_create_after'), 'btn-primary', function () { createAfterReview(); }, { 'data-act': 'dft-opening-create' }) : null;
+      // the candidates wait in the link block further down: one button scrolls there (and focuses its first action)
+      var nCands = arr(d.invoice_candidates).filter(function (c) { return c && ['open', 'review', 'blocked', 'partial'].indexOf(c.state) !== -1; }).length;
+      var toCands = st.state === 'candidates' && nCands ? k.btn(D.t('op_review_cands', { n: nCands }), 'btn-ghost', function () {
+        var t = root.querySelector('.dft-link-block');
+        if (!t) return;
+        if (t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        var f = Array.prototype.filter.call(t.querySelectorAll('.dft-cands-table button'), function (x) { return !x.disabled; })[0];
+        if (f && typeof f.focus === 'function') f.focus({ preventScroll: true });
+      }, { 'data-act': 'dft-opening-to-cands' }) : null;
       var stepNames = (st.steps || []).map(function (n) { return D.t('op_step_' + n); }).join(D.t('list_sep'));
       return el('div', { class: 'dft-opening', 'data-opening': st.state, 'data-mode': mode }, [
-        k.subHead(D.t('op_title'), [create, retry]),
+        k.subHead(D.t('op_title'), [toCands, create, retry]),
         el('p', { class: 'text-sm dft-opening-state' + (st.state === 'blocked' ? ' text-danger' : '') }, [
           k.pill(st.tone || 'neutral', D.t('op_pill_' + st.state)), ' ', el('span', { 'data-dft': 'opening-text', text: text })]),
         st.state === 'linked' && st.intent && D.safeUrl(st.intent.daftra_url)
@@ -574,7 +594,8 @@
         reviewable && openCands ? el('p', { class: 'text-xs text-muted', 'data-dft': 'opening-create-wait', text: D.t('op_create_wait') }) : null,
         mode === 'search_only' ? el('p', { class: 'text-xs text-muted', 'data-dft': 'opening-dry-note', text: D.t('op_mode_search_only') }) : null,
         st.intent && st.intent.job_error ? D.errNode({ code: st.intent.job_error }) : null,
-        st.state !== 'off' ? el('p', { class: 'text-xs text-muted', text: D.t('op_never_undo') }) : null
+        // the reassurance about a failure only when something failed (not a static line under every state)
+        st.state === 'blocked' || failed || (st.intent && st.intent.job_error) ? el('p', { class: 'text-xs text-muted', 'data-dft': 'opening-never-undo', text: D.t('op_never_undo') }) : null
       ]);
     }
     function createAfterReview() {
@@ -731,7 +752,7 @@
         var url = D.safeUrl(p.daftra_url);
         return el('tr', { 'data-purchase': p.id, 'data-status': p.status }, [
           el('td', null, [k.ltr(p.reference), p.daftra_number ? el('span', { class: 'adm-sub' }, k.ltr(p.daftra_number)) : null,
-            url ? el('a', { class: 'adm-sub', href: url, target: '_blank', rel: 'noopener noreferrer', text: D.t('open_in_daftra') }) : null]),
+            url ? el('a', { class: 'adm-sub', href: url, target: '_blank', rel: 'noopener noreferrer', text: D.t('open_in_acct') }) : null]),
           k.moneyCell(p.amount, p.currency || 'SAR'),
           el('td', null, [k.pill(p.status === 'draft' ? 'success' : p.status === 'failed' ? 'danger' : 'info', D.t('pd_st_' + p.status)),
             p.last_error_code ? D.errNode({ code: p.last_error_code, message: p.last_error_message }) : null]),
@@ -782,6 +803,7 @@
       var intents = arr(d.intents), eligible = arr(d.eligible_charges), reviews = arr(d.review_items);
       var conn = d.connection || {};
       if (D) D.setAcct(conn.provider_label, conn.provider);
+      var h3 = card.querySelector('.app-card-title'); if (h3) h3.textContent = k.t('title', { acct: acctName() });
       if (createBtn) createBtn.disabled = false;
       var kids = [el('p', { class: 'text-sm text-muted', text: k.t('hint') })].concat(connectionNodes(conn, d.financial_status));
       if (!intents.filter(live).length && eligible.length && COMPLETE_STAGES.indexOf(tx.operational_status) !== -1) {

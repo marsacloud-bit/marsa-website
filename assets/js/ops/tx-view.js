@@ -121,6 +121,29 @@
     if (next.code === 'billed') return { kind: 'focus', stage: 'under_billing', section: 'bill-invoices', key: 'txv_go_bill' };
     return { kind: 'none', why: 'auto' };
   }
+  // the main button of a draft, by the step its approval card is at (ops/tx-draft.js draftView().stage; UI/UX audit):
+  //   await_decl → «اقرأ البيان التحضيري» (link) · await_match → «طابق البيان…» (link) · ready → «اعتمد المعاملة» (focuses
+  //   the card's own approve; never approves by itself) · approval not possible for this user → a disabled button with the reason in words. Never a
+  //   primary «اعتماد» that only scrolls. {kind: 'link'|'approve'|'blocked'|'open', key, href?, why: [keys], confirm?}
+  function approveStep(a, mayWrite, txId) {
+    var D = Ops.txDraft && Ops.txDraft.pure;
+    if (!D || !a) return { kind: 'open', key: 'txv_approve_open', why: ['txv_approve_hint'] };
+    var v = D.draftView(a);
+    if (v.stage === 'await_decl') {
+      return mayWrite ? { kind: 'link', key: 'txv_appr_read', href: D.uploadLink(txId), why: ['txv_appr_why_decl', 'txv_leaves_page'] }
+        : { kind: 'blocked', key: 'txv_approve', why: ['txv_appr_why_decl', 'txv_appr_role'] };
+    }
+    if (v.stage === 'await_match') {
+      var ext = a.declaration_approval && a.declaration_approval.extraction_id;
+      return mayWrite ? { kind: 'link', key: 'txv_appr_match', href: D.matchLink(txId, ext), why: ['txv_appr_why_match', 'txv_leaves_page'] }
+        : { kind: 'blocked', key: 'txv_approve', why: ['txv_appr_why_match', 'txv_appr_role'] };
+    }
+    if (v.stage === 'ready') {
+      return mayWrite ? { kind: 'approve', key: 'txv_approve', confirm: !!v.needConfirm, why: [v.needConfirm ? 'txv_appr_diff' : 'txv_appr_ready'] }
+        : { kind: 'blocked', key: 'txv_approve', why: ['txv_appr_role'] };
+    }
+    return { kind: 'open', key: 'txv_approve_open', why: ['txv_approve_hint'] };
+  }
   // a first guess from the file name (no reading, no cost): «BL», «invoice», «packing», «بيان»…
   function kindFromName(name) {
     var n = String(name || '').toLowerCase();
@@ -313,7 +336,7 @@
       });
       if (!S.steps.length) ol.appendChild(el('li', { class: 'text-sm text-muted', text: t('txv_no_steps') }));
       P.steps.appendChild(ol);
-      P.steps.appendChild(el('p', { class: 'txv-note text-xs text-muted', text: t('txv_steps_note') }));
+      // the «stages come from the settings» note is no longer shown to staff (UI/UX audit: jargon); key txv_steps_note kept
     }
 
     /* ---- middle: the chosen stage ---- */
@@ -467,14 +490,20 @@
         var chosen = q.answer ? q.answer.value : null, qName = txtOf(q);
         var opts = (q.options || []).map(function (o) {
           var on = chosen === o.value;
-          var b = el('button', { type: 'button', class: 'txv-act-opt', 'data-q': q.key, 'data-v': o.value, 'aria-pressed': String(on),
-            title: on ? t('txv_act_clear') : null, text: txtOf(o) });
+          var b = el('button', { type: 'button', class: 'txv-act-opt', 'data-q': q.key, 'data-v': o.value, 'aria-pressed': String(on), text: txtOf(o) });
           if (!can || busy) b.disabled = true;
-          b.addEventListener('click', function () { answer(it, q.key, on ? null : o.value, null); });
+          // a second click on the chosen answer no longer clears it silently (UI/UX audit): «مسح الإجابة» does that
+          b.addEventListener('click', function () { if (!on) answer(it, q.key, o.value, null); });
           return b;
         });
+        var clr = null;
+        if (chosen && can) {
+          clr = U.btn(t('txv_act_clear_btn'), 'btn-ghost txv-act-clear', function () { answer(it, q.key, null, null); },
+            { 'data-act': 'txv-act-clear', 'data-clear-q': q.key, 'aria-label': t('txv_act_clear_btn') + ' — ' + qName });
+          if (busy) clr.disabled = true;
+        }
         li.appendChild(el('div', { class: 'txv-act-q' }, [el('span', { class: 'txv-act-qname', text: qName }),
-          el('div', { class: 'txv-act-opts', role: 'group', 'aria-label': qName }, opts)]));
+          el('div', { class: 'txv-act-opts', role: 'group', 'aria-label': qName }, opts), clr]));
       });
       var by = lastAnswer(it), foot = [];
       if (by) foot.push(el('small', { class: 'txv-act-by text-muted', text: t('txv_act_by', { who: by.by_name || '—', date: U.fmtDate(by.at, false, api) }) }));
@@ -544,8 +573,7 @@
       var bar = el('div', { class: 'txv-next', 'data-next': a.kind });
       var hint = null, btn = null;
       if (a.kind === 'approve') {
-        btn = U.btn(t('txv_approve'), 'btn-primary', function () { focusSection('draft_approval'); }, { 'data-act': 'txv-approve' });
-        hint = t('txv_approve_hint');
+        drawApprove(bar);
       } else if (a.kind === 'move') {
         btn = U.btn(a.close ? t('txv_close') : t(a.inside ? 'txv_move_inside' : 'txv_move', { to: a.label }), 'btn-primary', function (b) { move(a, b); }, { 'data-act': 'txv-move' });
         var mayMove = canMove(a);
@@ -569,11 +597,32 @@
       if (hint) bar.appendChild(el('span', { class: 'txv-next-hint text-sm text-muted', text: hint }));
       return bar;
     }
-    function focusSection(sid) {
+    // a draft's main button: read the approval state (the same reader as the draft card), then label the button by the
+    // card's step; the bar is filled once the answer is in
+    function drawApprove(bar) {
+      U.call(api, 'getTransactionApproval', id).then(function (r) {
+        if (!sc.alive()) return;
+        var st = approveStep(r && !r.error ? (r.data || {}) : null, canWrite(), id);
+        var b;
+        if (st.kind === 'link') b = el('a', { class: 'btn btn-sm btn-primary', href: st.href, 'data-act': 'txv-approve', text: t(st.key) });
+        else if (st.kind === 'blocked') { b = U.btn(t(st.key), 'btn-secondary', null, { 'data-act': 'txv-approve' }); b.disabled = true; }
+        else if (st.kind === 'approve') {
+          // never approves by itself: it brings the draft card into view and focuses its own «اعتماد المعاملة» (a clean
+          // match) or, with differences, the card's confirmation box first — the user sees the card and its note field
+          b = U.btn(t(st.key), 'btn-primary', function () {
+            focusSection('draft_approval', st.confirm ? 'input[type="checkbox"]' : '[data-act="txd-approve"]');
+          }, { 'data-act': 'txv-approve' });
+        } else b = U.btn(t(st.key), 'btn-secondary', function () { focusSection('draft_approval'); }, { 'data-act': 'txv-approve' });
+        bar.appendChild(b);
+        bar.appendChild(el('span', { class: 'txv-next-hint text-sm' + (st.kind === 'blocked' ? '' : ' text-muted'), 'data-why': st.kind,
+          text: st.why.map(function (k) { return t(k); }).join(' ') }));
+      });
+    }
+    function focusSection(sid, prefer) {
       var sec = P.main.querySelector('[data-section="' + sid + '"]');
       if (!sec) return;
       try { if (sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* old browsers */ }
-      var f = sec.querySelector('button:not([disabled]), a[href], input:not([disabled])');
+      var f = (prefer && sec.querySelector(prefer)) || sec.querySelector('button:not([disabled]), a[href], input:not([disabled])');
       if (f) { try { f.focus(); } catch (e) { /* noop */ } }
     }
 
@@ -770,7 +819,7 @@
     allow: 'staff', titleKey: 'ops.txv_nav', icon: 'file', nav: false,
     render: function (root, api, param) { return render(root, api, param); },
     _pure: { stepsOf: stepsOf, currentStep: currentStep, stepOfStage: stepOfStage, sectionsFor: sectionsFor, sectionsForStages: sectionsForStages, forViewer: forViewer,
-      nextAction: nextAction, kindFromName: kindFromName, SECTIONS_OF: SECTIONS_OF, STAGE_OF_KIND: STAGE_OF_KIND, KINDS: KINDS,
+      nextAction: nextAction, approveStep: approveStep, kindFromName: kindFromName, SECTIONS_OF: SECTIONS_OF, STAGE_OF_KIND: STAGE_OF_KIND, KINDS: KINDS,
       actTone: actTone, actSign: actSign, visibleQuestions: visibleQuestions, actsForView: actsForView, actStatus: actStatus, lastAnswer: lastAnswer,
       actDocId: actDocId, receiptTarget: receiptTarget }
   };

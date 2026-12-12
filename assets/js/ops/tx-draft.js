@@ -47,7 +47,8 @@
     if (!m) return { show: true, stage: 'await_match', badgeKey: 'txd_badge_await_match', tone: 'info', match: null, needConfirm: false, canApprove: false };
     var c = m.counts || {};
     var clean = m.overall === 'match' && !(Number(c.mismatch) > 0) && !(Number(c.missing) > 0);
-    return { show: true, stage: 'ready', badgeKey: 'txd_badge_await_match', tone: 'info',
+    // UI/UX audit: a saved match changes the badge to «جاهزة للاعتماد» (green when clean, yellow when it needs confirmation)
+    return { show: true, stage: 'ready', badgeKey: 'txd_badge_ready', tone: clean ? 'success' : 'warning',
       match: { id: m.id, overall: m.overall, counts: { match: Number(c.match) || 0, mismatch: Number(c.mismatch) || 0, partial: Number(c.partial) || 0,
         missing: Number(c.missing) || 0 }, clean: clean, created_at: m.created_at || null }, needConfirm: !clean, canApprove: true };
   }
@@ -94,6 +95,15 @@
       step(3, 'txd_step_decl', 'active', el('span', { class: 'txd-step-hint', text: T(v.stage === 'await_decl' ? 'txd_step_decl_hint_read' : 'txd_step_decl_hint_match') })),
       step(4, 'txd_step_appt', 'locked', el('span', { class: 'txd-step-remind', role: 'note', text: '! ' + T('txd_step_appt_storage') }))
     ]);
+  }
+
+  // the match counts in words with their colour (UI/UX audit: «3 مطابق · 1 جزئي · 2 مختلف · 0 ناقص», never symbols alone)
+  var COUNT_TONE = { match: 'success', partial: 'warning', mismatch: 'danger', missing: 'warning' };
+  function countWords(el, counts) {
+    return el('span', { class: 'txd-counts' }, ['match', 'partial', 'mismatch', 'missing'].map(function (k) {
+      var n = Number(counts && counts[k]) || 0;
+      return el('span', { class: 'badge badge-sm badge-' + (n ? COUNT_TONE[k] : 'muted') + ' txd-count', 'data-count': k, text: T('txd_cnt_' + k, { n: n }) });
+    }));
   }
 
   function renderDraft(root, tx, api) {
@@ -144,7 +154,7 @@
       var m = v.match;
       body.appendChild(el('p', { class: 'txd-match' }, [
         el('span', { class: 'badge badge-sm badge-' + (OVERALL_TONE[m.overall] || 'muted'), text: T('txd_overall_' + m.overall) }), ' ',
-        el('span', { class: 'num', dir: 'ltr', text: '✓' + m.counts.match + ' ≈' + m.counts.partial + ' ?' + m.counts.missing + ' ✗' + m.counts.mismatch }), ' ',
+        countWords(el, m.counts), ' ',
         m.created_at ? el('span', { class: 'adm-sub', text: api.fmtDate ? api.fmtDate(m.created_at, true) : String(m.created_at) }) : null
       ]));
       if (!canWrite) return;
@@ -158,7 +168,7 @@
       form.appendChild(el('label', { class: 'form-label', 'for': 'txd-note-' + tx.id, text: T(v.needConfirm ? 'txd_note_required' : 'txd_note') }));
       form.appendChild(note);
       var msg = el('p', { class: 'form-hint txd-msg', role: 'status' });
-      var btn = el('button', { class: 'btn btn-primary', type: 'button', text: T('txd_approve') });
+      var btn = el('button', { class: 'btn btn-primary', type: 'button', 'data-act': 'txd-approve', text: T('txd_approve') });
       btn.addEventListener('click', function () {
         if (!idem) idem = typeof api.newIdemKey === 'function' ? api.newIdemKey() : null;
         var p = approvePayload(v, { confirm: cb ? cb.checked : false, note: note.value, idemKey: idem });
@@ -179,7 +189,7 @@
     return load();
   }
 
-  OPS.txDraft = { VERSION: 'txd-1', t: T, pure: { draftView: draftView, approvePayload: approvePayload, uploadLink: uploadLink, matchLink: matchLink, stepsStrip: stepsStrip } };
+  OPS.txDraft = { VERSION: 'txd-1', t: T, pure: { draftView: draftView, approvePayload: approvePayload, uploadLink: uploadLink, matchLink: matchLink, stepsStrip: stepsStrip, countWords: countWords } };
   var MINE = [{ id: 'draft_approval', order: 4, placement: 'top', render: renderDraft }];
   var ids = MINE.map(function (s) { return s.id; });
   for (var i = OPS.txSections.length - 1; i >= 0; i--) {

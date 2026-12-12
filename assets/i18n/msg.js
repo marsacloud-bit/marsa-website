@@ -91,7 +91,8 @@
       strength_strong: 'قوية', strength_medium: 'متوسطة', method_auto: 'آلي', method_staff: 'موظف', link_auto: 'ربط آلي', link_staff: 'ربط موظف',
       links_history_n: 'سجل الربط ({n})', link_title: 'ربط المحادثة بمعاملة', link_intro: 'سيُسجَّل الربط مع أساسه في سجل المحادثة.',
       link_note_required: 'الملاحظة مطلوبة: المحادثة تحتاج مراجعة أو المعاملة المختارة ليست المرشح الأول.', other_tx: 'معاملة أخرى (بالمعرّف)', other_tx_id: 'معرّف المعاملة',
-      other_tx_hint: 'انسخ المعرّف من رابط المعاملة (#tx/…).', note_required_not_top: 'الملاحظة مطلوبة لأن المعاملة ليست المرشح الأول.', linked: 'تم الربط.',
+      other_tx_hint: 'انسخ المعرّف من رابط المعاملة (#tx/…).',
+      search_tx: 'ابحث برقم المعاملة أو الحاوية أو البوليصة أو العميل', search_short: 'اكتب حرفين على الأقل.', search_none: 'لا نتائج.', choose_this: 'اختيار', note_required_not_top: 'الملاحظة مطلوبة لأن المعاملة ليست المرشح الأول.', linked: 'تم الربط.',
       unlink_title: 'فك ربط المحادثة', unlinked: 'تم فك الربط.', not_related_title: 'تعليم المحادثة بأنها لا تخص معاملة', marked_not_related: 'تم التعليم.',
 
       // replies
@@ -129,7 +130,7 @@
       send_title: 'الإرسال والتسليم', send_sub: 'قبول الطلب لا يثبت الاستلام.', send_rule: 'الإرسال إجراء منفصل يقوم به موظف يملك صلاحية الإرسال بعد الاعتماد.',
       send: 'إرسال', send_confirm_title: 'إرسال الرد المعتمد', send_confirm_text: 'سيُرسل النص المعتمد كما هو إلى المستلمين المعتمدين. لا يمكن التراجع عن الإرسال.',
       send_queued: 'طُلب الإرسال — في الانتظار.', send_dedup: 'طلب الإرسال موجود مسبقًا لهذه النسخة — لم يُنشأ طلب ثانٍ.', send_roles_needed: 'الإرسال لموظفي التخليص ومدير العمليات ومدير الفرع ومدير النظام.',
-      wa_window_closed: 'انتهت نافذة الـ ٢٤ ساعة في واتساب — لا يمكن إرسال رد حر.', no_outbound: 'لا يوجد طلب إرسال.',
+      wa_window_closed: 'انتهت نافذة الـ 24 ساعة في واتساب — لا يمكن إرسال رد حر.', no_outbound: 'لا يوجد طلب إرسال.',
       ob_state: 'حالة الإرسال', provider_request_id: 'رقم الطلب لدى المزود', provider_message_id: 'رقم الرسالة لدى المزود', requested_by: 'طلب الإرسال',
       accepted_at: 'قبول المزود', delivered_at: 'التسليم', read_at: 'القراءة', last_error: 'آخر خطأ', unknown_resolution: 'حسم النتيجة',
       ob_queued_title: 'في الانتظار —', accepted_not_delivered: 'قبِله مزود الخدمة — لم يثبت الاستلام بعد. تُحدَّث الحالة عند وصول إشعار التسليم.',
@@ -206,7 +207,7 @@
 
       // error details (texts used when supa.js lacks one)
       err_not_approved: 'لا يمكن الإرسال قبل الاعتماد.', err_approval_stale: 'تغيّر النص بعد الاعتماد — يلزم اعتماد جديد.', err_four_eyes: 'لا يجوز أن يعتمد كاتب الرد رده.',
-      err_recipient_not_authorized: 'المستلم غير موثق أو غير مفوض لهذا المستند.', err_wa_window_closed: 'انتهت نافذة الـ ٢٤ ساعة في واتساب.', err_auto_reply_disabled_v1: 'الردود الآلية غير مفعلة في الإصدار الأول.',
+      err_recipient_not_authorized: 'المستلم غير موثق أو غير مفوض لهذا المستند.', err_wa_window_closed: 'انتهت نافذة الـ 24 ساعة في واتساب.', err_auto_reply_disabled_v1: 'الردود الآلية غير مفعلة في الإصدار الأول.',
       err_sensitive_ack: 'المستند الحساس يحتاج إقرارًا صريحًا عند الاعتماد.', err_channel_not_connected: 'القناة غير متصلة.', err_channel_disabled: 'الإرسال غير مفعّل لهذه القناة.',
       err_address_taken: 'هذا العنوان مستخدم لجهة أو قناة أخرى.', err_recipient: 'المستلم يجب أن يكون من أطراف المحادثة أو من الدليل.', err_reply_exists: 'يوجد رد جارٍ لهذه المحادثة.',
       err_provider_terms: 'سجّل إقرار الحساب الرسمي قبل التفعيل.', err_not_configured: 'الحساب الحقيقي غير مُعدّ.',
@@ -339,7 +340,8 @@
       strength_strong: 'strong', strength_medium: 'medium', method_auto: 'automatic', method_staff: 'staff', link_auto: 'Automatic link', link_staff: 'Staff link',
       links_history_n: 'Link history ({n})', link_title: 'Link the conversation to a transaction', link_intro: 'The link and its basis are recorded in the conversation history.',
       link_note_required: 'A note is required: the conversation needs review or the chosen transaction is not the top candidate.', other_tx: 'Another transaction (by id)', other_tx_id: 'Transaction id',
-      other_tx_hint: 'Copy the id from the transaction link (#tx/…).', note_required_not_top: 'A note is required because the transaction is not the top candidate.', linked: 'Linked.',
+      other_tx_hint: 'Copy the id from the transaction link (#tx/…).',
+      search_tx: 'Search by transaction, container, B/L or client', search_short: 'Type at least two characters.', search_none: 'No results.', choose_this: 'Choose', note_required_not_top: 'A note is required because the transaction is not the top candidate.', linked: 'Linked.',
       unlink_title: 'Unlink the conversation', unlinked: 'Unlinked.', not_related_title: 'Mark the conversation as not about a transaction', marked_not_related: 'Marked.',
 
       composer_title: 'Reply', no_reply_yet: 'No reply in progress.', template: 'Template', make_draft: 'Create a draft', write_manual: 'Write a reply manually',

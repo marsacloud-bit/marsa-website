@@ -71,6 +71,8 @@
 .inbx-view .inbx-status { flex: 0 0 auto; }
 .inbx-view .inbx-cands { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .inbx-view .inbx-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+/* what «تأكيد» will do, said before the click (its own line under the buttons) */
+.inbx-view .inbx-confirm-note { flex-basis: 100%; order: 99; }
 .inbx-view .inbx-panel { margin-top: 8px; padding: 8px; border-radius: var(--r-sm, 4px); background: var(--bg, #f7f9fa); }
 .inbx-view .inbx-panel-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
 .inbx-view .inbx-search, .inbx-view .inbx-hide-reason { flex: 1 1 260px; min-width: 0; }

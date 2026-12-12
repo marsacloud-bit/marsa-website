@@ -102,6 +102,46 @@ check('two panels: platform.html has its own menu (its sections), the office men
   return (ids.length === 7 && miss.length === 0 && groups.every(g => g.items.indexOf('platform') === -1)) || JSON.stringify({ ids, miss });
 });
 
+// UI/UX quick wins (2026-12-12): every MarsaOps view is reachable from the menu / the palette
+const VIEW_ALLOW = { txv: 'detail route #txv/<id>, opened from a transaction, not a menu item' };
+function walk(dir) {
+  return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap(d => d.isDirectory() ? walk(dir + '/' + d.name)
+    : (d.name.endsWith('.js') ? [dir + '/' + d.name] : []));
+}
+const viewIds = [...new Set(walk('assets/js').flatMap(f => [...read(f).matchAll(/\b(?:Ops|MarsaOps)\.views(?:\.([a-z_]+)|\[['"]([a-z_]+)['"]\])\s*=\s*\{/g)].map(m => m[1] || m[2])))];
+check('every MarsaOps.views id has a NAV item and a menu group (or an explicit allow-list entry)', () => {
+  const named = new Set(groups.flatMap(g => g.items).concat(['search', 'help', 'platform']));
+  const bad = viewIds.filter(id => !VIEW_ALLOW[id] && (navIds.indexOf(id) === -1 || !named.has(id)));
+  return (viewIds.length >= 25 && viewIds.indexOf('stage_actions') !== -1 && bad.length === 0) || 'no menu entry: ' + bad.join(', ') + ' (found ' + viewIds.length + ')';
+});
+check('«إجراءات المراحل» (stage_actions): NAV item (orgAdmin, after requirements) and GROUPS.settings after requirements; label fallback ar + en', () => {
+  const st = groups.find(g => g.id === 'settings').items;
+  const nav = /\{ id: 'requirements'[^\n]*\n[^\n]*\n\s*\{ id: 'stage_actions', key: 'admin\.view_stage_actions', href: 'admin\.html#stage_actions', icon: 'listCheck', allow: R\.orgAdmin \}/.test(shell);
+  const fb = (shell.match(/'admin\.view_stage_actions': '[^']+'/g) || []).length === 2;
+  return (nav && fb && st.indexOf('stage_actions') === st.indexOf('requirements') + 1) || JSON.stringify({ nav, fb, st });
+});
+check('command palette: a real close button (✕, aria-label from cmdk_close in ar + en) instead of the «Esc» kbd; shortcuts read e.code (Arabic layout)', () => {
+  const ctx = { window: {} }; vm.runInNewContext(read('assets/i18n/app.js'), ctx);
+  const D = ctx.window.MarsaAppDict;
+  return (/pClose = el\('button', \{ class: 'cmdk-close', type: 'button'/.test(shell) && /pClose\.addEventListener\('click', function \(\) \{ closePalette\(\); \}\)/.test(shell)
+    && !/el\('kbd', \{ class: 'shell-kbd', text: 'Esc' \}\)/.test(shell) && /code === 'KeyK'/.test(shell) && /code === 'Slash' && !e\.shiftKey/.test(shell)
+    && !!D.ar.cmdk_close && !!D.en.cmdk_close && /\.cmdk-close \{/.test(read('assets/css/app.css'))) || 'palette';
+});
+check('phones: the drawer has a ✕ (closeDrawer), 44 px targets at ≤767px; the top-bar hint is ⌘K on a Mac and shows down to 1180px', () => {
+  const ctx = { window: {} }; vm.runInNewContext(read('assets/i18n/app.js'), ctx);
+  const D = ctx.window.MarsaAppDict;
+  const m = css.slice(css.indexOf('@media (max-width: 767px)'));
+  return (/class: 'pl-iconbtn pl-drawer-close'/.test(chrome) && /dClose\.addEventListener\('click', function \(\) \{ closeDrawer\(true\); \}\)/.test(chrome)
+    && /\.pl-drawer-close \{ display: none; \}/.test(css) && /\.pl-iconbtn \{ width: 44px; height: 44px; \}/.test(m) && /\.pl-link, \.pl-grp-btn \{ min-height: 44px; \}/.test(m)
+    && /text: MAC \? '⌘K' : 'Ctrl K'/.test(chrome) && /max-width: 1180px\)[^\n]*\.pl-search kbd \{ display: none; \}/.test(css) && !!D.ar.pl_close_menu && !!D.en.pl_close_menu) || 'drawer';
+});
+check('one name for «مهامي اليوم» (nav_dashboard = pnav_dashboard); clearer names for the upload history and the old-system data move', () => {
+  const ctx = { window: {} }; vm.runInNewContext(read('assets/i18n/app.js'), ctx);
+  const D = ctx.window.MarsaAppDict;
+  return (D.ar.nav_dashboard === D.ar.pnav_dashboard && D.ar.nav_dashboard === 'مهامي اليوم' && D.en.nav_dashboard === D.en.pnav_dashboard
+    && D.ar.nav_imports === 'سجل رفع الملفات' && /'limp\.nav_legacy_import': 'نقل بيانات النظام القديم'/.test(shell)) || JSON.stringify([D.ar.nav_dashboard, D.ar.nav_imports]);
+});
+
 console.log('\n' + '-'.repeat(70));
 if (fails.length) { console.log('FAILURES:'); fails.forEach(f => console.log('  - ' + f)); }
 console.log((nFail ? 'FAILED' : 'OK') + ' — ' + nPass + ' passed, ' + nFail + ' failed');

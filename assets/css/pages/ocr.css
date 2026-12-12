@@ -873,3 +873,6 @@ body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section .ocr-match-q
 body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section #ocr-match-slots,
 body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section #ocr-match-slots ~ p.text-sm,
 body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section #ocr-match-card > .ocr-actions { display: none !important; }
+
+/* ---- #match-tx focused mode (ocr-match.js openMatchTxMode, UI/UX audit): the link back to the transaction under the title ---- */
+.ocr-mt-back { margin-block-start: 8px; }

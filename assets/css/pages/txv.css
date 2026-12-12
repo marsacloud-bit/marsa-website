@@ -74,6 +74,8 @@
 .txv-act-opt[aria-pressed="true"] { background: var(--accent-soft, #EAF1F0); border-color: var(--accent, #2F6F6A); color: var(--accent-strong, #275B57); font-weight: 700; }
 .txv-act-opt:disabled { cursor: not-allowed; opacity: .6; }
 .txv-act-opt[aria-pressed="true"]:disabled { opacity: .85; }
+.txv-act-opt[aria-pressed="true"] { cursor: default; }
+.txv-act-clear { margin-inline-start: 6px; }
 .txv-act-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-inline-start: 30px; }
 .txv-act-by { margin-inline-end: auto; }
 
@@ -125,4 +127,8 @@
   .txv-step { white-space: nowrap; }
   .txv-head-actions { margin-inline-start: 0; }
   .txv-act-q, .txv-act-foot, .txv-act-from, .txv-act-note { padding-inline-start: 0; }
+  /* touch targets (UI/UX audit): the answer chips and the «مسح» link at least 40px high */
+  .txv-act-opts { gap: 8px; }
+  .txv-act-opt { min-height: 40px; padding: 8px 16px; }
+  .txv-act-clear { min-height: 40px; }
 }

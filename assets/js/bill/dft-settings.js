@@ -95,11 +95,15 @@
     var MODE_TONES = { off: 'neutral', search_only: 'info', on: 'warning' };
     function modeRow() {
       var mode = D.openingMode(c);
+      // the dialog opens on the next mode in the safe direction only (off → search only; on → back to search only);
+      // the riskiest mode (writing into the accounting program) is never preselected
+      var last = D.OPENING_MODES.length - 1, mi = D.OPENING_MODES.indexOf(mode);
+      var nextMode = mi === last ? D.OPENING_MODES[mi - 1] : (mi >= 0 && mi + 1 < last ? D.OPENING_MODES[mi + 1] : mode);
       var act = owner ? U.btn(D.t('om_change'), 'btn-secondary', function () {
         U.formModal({
           title: D.t('om_title'), size: 'sm', intro: D.t('org_confirm_text'), submitText: D.t('save'),
           fields: [
-            { name: 'mode', label: D.t('om_label'), type: 'select', required: true, value: mode,
+            { name: 'mode', label: D.t('om_label'), type: 'select', required: true, value: nextMode,
               options: D.OPENING_MODES.map(function (m) { return [m, D.t('om_' + m)]; }), hint: D.t('om_choose_hint') },
             { name: 'reason', label: D.t('org_reason'), type: 'textarea', required: true, max: 500 }
           ],
@@ -152,6 +156,8 @@
         U.pill(verified ? 'success' : 'neutral', verified ? D.t('rp_verified') : D.t('rp_not_verified')), ' ',
         el('span', { text: verified ? D.t('rp_verified_at', { at: B.when(c.ref_lookup_verified_at) }) : D.t('rp_not_verified_text') })]),
       el('p', { class: 'form-hint', 'data-dft': 'proof-probe', text: probeOk ? D.t('rp_probe_ok') : D.t('rp_probe_missing') }),
+      // why the stamp button is disabled, as visible text (a disabled button's tooltip never shows)
+      owner && !verified && !stampReady ? el('p', { class: 'form-hint', 'data-dft': 'proof-need', text: D.t('rp_need_probe') }) : null,
       owner ? null : el('p', { class: 'form-hint', text: D.t('org_owner_note') })
     ], proofActs, { sub: D.t('rp_sub'), cls: 'dft-proof' }));
 

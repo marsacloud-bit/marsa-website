@@ -270,7 +270,7 @@
     }
     // production (config environment 'production'): no simulation banner, no 'mock' channel mode offered
     function isProd() { return !!(window.Marsa && typeof window.Marsa.isProduction === 'function' && window.Marsa.isProduction()); }
-    // «وضع المحاكاة — لا بريد أو واتساب حقيقي» (staging only — callers check isProd())
+    // «وضع المحاكاة — لا بريد أو واتساب حقيقي»: shown wherever a channel's mode is 'mock' (msg/inbox.js), in any environment
     function mockBanner() {
       return el('div', { class: 'alert alert-warning msg-mock-banner', role: 'note', 'data-msg-banner': 'mock' }, [U.icon('info'),
         el('div', null, [el('strong', { text: t('mock_banner_title') }), el('span', { text: ' ' + t('mock_banner_text') })])]);

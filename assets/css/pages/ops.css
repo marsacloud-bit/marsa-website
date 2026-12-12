@@ -221,6 +221,7 @@ button.ops-kpi { font: inherit; color: inherit; width: 100%; cursor: pointer; }
 .txd-step.is-locked > .txd-step-num, .txd-step.is-locked .txd-step-title { opacity: .65; }
 .txd-step-hint { color: var(--muted); font-size: var(--fs-sm, .9rem); }
 .txd-step-remind { padding: 6px 10px; border-radius: 8px; background: #FEF6D8; border: 1px solid #F2D675; color: #6B5300; font-size: var(--fs-sm, .9rem); }
+.txd-counts { display: inline-flex; flex-wrap: wrap; gap: 6px; vertical-align: middle; }
 
 /* ---- owner stage 3ج (2026-11-20): «الأرضيات» on #tx (ops/tx-storage.js) ---- */
 .stg-row { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-block: 10px; min-width: 0; }

@@ -330,6 +330,26 @@ const SEC = ctx => ctx.w2.MarsaOps.txSections.filter(x => x.id === 'empty_return
         && P.rxAction({ kind: 'docs_missing', status: 'open', transaction_id: TX }) === null && P.rxAction({ kind: 'empty_return_due', status: 'resolved', transaction_id: TX }) === null) || String(loaded));
     check('the action sets MarsaOps.pendingFocus {tx, section empty_return, open rx} and goes to #tx/<id>', () =>
       /Ops\.pendingFocus = \{ tx: a\.transaction_id, section: 'empty_return', open: 'rx' \};\s*U\.go\(api, '#tx\/' \+ a\.transaction_id\);/.test(ALERTS) || 'focus');
+    // UI/UX quick wins: every other alert kind leads to the section that fixes it, with a verb label; #alerts?… deep links
+    check('goTarget: each kind → its section + verb label (documents → checklist «أكمل المستندات», appointment → appointments, …); unknown kind → the transaction top; no transaction → none', () => {
+      if (!P || typeof P.goTarget !== 'function') return 'no goTarget';
+      const g = k => P.goTarget({ kind: k, status: 'open', transaction_id: TX });
+      return (g('docs_missing').section === 'checklist' && g('docs_missing').label === 'al_go_docs' && g('appointment_missed').section === 'appointments'
+        && g('appointment_not_updated').label === 'al_go_appt' && g('exception_open').section === 'exceptions' && g('declaration_stalled').section === 'declarations'
+        && g('empty_return_overdue').section === 'empty_return' && g('status_stale').section === null && g('status_stale').label === 'al_go_tx' && g('status_stale').tx === TX
+        && P.goTarget({ kind: 'docs_missing', status: 'open' }) === null) || J(g('docs_missing'));
+    });
+    check('filtersFromQuery: severity / kind / status from #alerts?… (unknown values ignored, nothing known → null)', () => {
+      if (!P || typeof P.filtersFromQuery !== 'function') return 'no filtersFromQuery';
+      const a1 = P.filtersFromQuery({ severity: 'critical' }), a2 = P.filtersFromQuery({ kind: 'empty_return_overdue', severity: 'zzz' });
+      return (a1.severity === 'critical' && a1.status === 'active' && a1.kind === '' && a2.kind === 'empty_return_overdue' && a2.severity === ''
+        && P.filtersFromQuery({ severity: 'zzz' }) === null && P.filtersFromQuery(null) === null && P.filtersFromQuery({ status: 'resolved' }).status === 'resolved') || J([a1, a2]);
+    });
+    check('the alert row: the section action (data-act alert-go) with an aria-label naming the alert; «رأيته» / «تم الحل»; the refresh is a small icon button', () => {
+      const D = rd('assets/i18n/ops.js');
+      return (/data-act': 'alert-go', 'aria-label': U\.t\(gt\.label\) \+ ' — ' \+ alertTitle\(a\)/.test(ALERTS) && /U\.btn\(\[U\.icon\('refresh'\)\], 'btn-subtle btn-icon', doRefreshNow/.test(ALERTS)
+        && /al_ack: 'رأيته'/.test(D) && /al_resolve: 'تم الحل'/.test(D) && /al_go_docs: 'أكمل المستندات'/.test(D) && /al_go_docs: 'Complete the documents'/.test(D)) || 'row';
+    });
   }
   await settle(20);
   console.log('\n' + (fail ? 'FAILED' : 'OK') + ': ' + pass + ' passed, ' + fail + ' failed');

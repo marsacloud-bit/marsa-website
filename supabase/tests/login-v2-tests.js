@@ -115,6 +115,12 @@ check('css: three equal tier tabs that wrap their text (375 px), the client link
     && /@media \(max-width: 480px\) \{[\s\S]{0,160}\.login-v2 \.auth-tiers \.tab \{ font-size/.test(css)) || 'css';
 });
 
+check('admin.js gate «sign in» (session expired / signed out elsewhere): login.html?next=admin.html<#route>#staff, same hash rule as safeNext()', () => {
+  const adm = read('assets/js/admin.js');
+  return (/var h = \/\^#\[A-Za-z0-9\/_-\]\{1,120\}\$\/\.test\(location\.hash \|\| ''\)/.test(adm)
+    && /'login\.html\?next=' \+ encodeURIComponent\('admin\.html' \+ h\) \+ '#staff'/.test(adm)
+    && /\(#\[A-Za-z0-9\/_-\]\{1,120\}\)\?\$/.test(auth) && /NEXT_PAGES = \[[^\]]*'admin\.html'/.test(auth)) || 'gate next';
+});
 /* ------------------------------------------------------------------ the three office tiers: login.html + main.js + auth.js in jsdom */
 const A = '0b5e0000-0000-4000-8000-000000000001';
 const ROLES = {

@@ -28,7 +28,7 @@ check('renderToday: the existing reads only; one main action (new transaction by
   (fn.length > 500 && /call\('listAlerts'/.test(fn) && /call\('listAppointments'/.test(fn) && /api\.listTransactions\(/.test(fn) && /dashboardStats/.test(fn)
     && (fn.match(/btn btn-primary/g) || []).length === 1 && /ocr\.html#new-tx/.test(fn) && !/innerHTML|\.rpc\(/.test(fn)) || 'renderToday');
 check('a count that could not be read shows «—» (fmtCount), meaning colours always with a word', () =>
-  (/fmtCount\(o\.value\)/.test(fn) && /todayChip\(tone, t\('tdy_sev_' \+ tone\)\)/.test(fn)) || 'tones');
+  (/fmtCount\(o\.value\)/.test(fn) && /todayChip\(tone, opsT\('ops\.severity_' \+ x\.severity, null, t\('tdy_sev_' \+ tone\)\)\)/.test(fn)) || 'tones');
 check('menu and view label «مهامي اليوم» (ar) / «My day» (en)', () => {
   const ai = read('assets/i18n/admin.js'), app = read('assets/i18n/app.js');
   return (/view_dashboard: 'مهامي اليوم'/.test(ai) && /view_dashboard: 'My day'/.test(ai) && /pnav_dashboard: 'مهامي اليوم'/.test(app) && /pnav_dashboard: 'My day'/.test(app)
@@ -54,6 +54,25 @@ check('the follow-up rules, the document rules, the #tx checklist and the regist
     && /t\('rq_group', \{ stage: stageText\(s\) \}\)/.test(req) && /ST\.ruleLabel\(ST\.stepsFor\(sets, sc2, true\), s, internal\)/.test(req) && /required_for_stage: v\.required_for_stage/.test(req)
     && /k\.t\('chk_stage', \{ s: stageText\(api, k, steps, s\) \}\)/.test(sec) && /MA\.txStageSteps\(\[tx\]\)/.test(sec)
     && /ownerStageLabel\(x\.operational_status, x\)/.test(reg) && /ST\.stepOf\(ST\.stepsFor\(regSets, x\), code\)/.test(reg)) || 'labels';
+});
+// UI/UX quick wins (owner-approved 2026-12-12): tiles open the list behind their number; the alert / appointment action
+// names what it opens and lands on that section; one severity / appointment vocabulary with the alerts page / schedule
+check('tiles open a filtered list: critical alerts (#alerts?severity=critical), overdue returns (#alerts?kind=empty_return_overdue)', () =>
+  (/href: '#alerts\?severity=critical', sub: t\('tdy_late_sub'\)/.test(fn) && /href: '#alerts\?kind=empty_return_overdue'/.test(fn)
+    && !/href: '#transactions\?status='/.test(fn)) || 'tiles');
+check('the alert action: OPS.alertTarget label + aria-label with the alert title; a click leaves MarsaOps.pendingFocus {tx, section}', () =>
+  (/OPS\.alertTarget\(x\)/.test(fn) && /'aria-label': goText \+ ' — ' \+ title/.test(fn) && /OPS\.pendingFocus = go\.section \? \{ tx: go\.tx, section: go\.section \} : null/.test(fn)
+    && /OPS\.pendingFocus = \{ tx: x\.transaction_id, section: 'appointments' \}/.test(fn)) || 'action');
+check('one vocabulary: the appointment chip uses the schedule names (ops.appt_status_*), «تنبيهات حرجة» tile', () => {
+  const ai = read('assets/i18n/admin.js');
+  return (/opsT\('ops\.appt_status_' \+ st4, null, t\('tdy_appt_' \+ st4\)\)/.test(fn) && /tdy_late: 'تنبيهات حرجة'/.test(ai) && /tdy_late: 'Critical alerts'/.test(ai)) || 'vocab';
+});
+check('schedule: the quick button says what it does (sc_do_<kind>_<status>, the status label only as a fallback); «نافذة الوصول» in the card', () => {
+  const sc = read('assets/js/ops/schedule.js'), od = read('assets/i18n/ops.js');
+  const keys = ['appt_confirmed', 'appt_completed', 'appt_missed', 'appt_cancelled', 'trip_dispatched', 'trip_loaded', 'trip_delivered', 'trip_cancelled'];
+  return (/var verbKey = 'sc_do_' \+ kind \+ '_' \+ primary, verb = t\(verbKey\);/.test(sc) && /U\.btn\(verb, 'btn-secondary'/.test(sc) && /meta\(t\('sc_window_lbl'\)/.test(sc)
+    && keys.every(k => (od.match(new RegExp('sc_do_' + k + ': ', 'g')) || []).length === 2) && /sc_do_appt_confirmed: 'تأكيد الموعد'/.test(od)
+    && (od.match(/sc_window_lbl: /g) || []).length === 2) || 'schedule';
 });
 console.log('\n' + '-'.repeat(70));
 if (fails.length) { console.log('FAILURES:'); fails.forEach(f => console.log('  - ' + f)); }

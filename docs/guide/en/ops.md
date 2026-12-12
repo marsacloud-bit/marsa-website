@@ -61,7 +61,7 @@ Issuing a tracking code gives a secret code shown once; hand it to the client so
 
 ## How do I follow alerts, the schedule and exceptions?
 
-- "Alerts": detected automatically (missing documents, appointment soon or missed, container return due or overdue, open exception, stalled declaration). Refreshing recomputes them (at most once a minute). Acknowledging does not close an alert; a manual resolve needs a note.
+- "Alerts": detected automatically (missing documents, appointment soon or missed, container return due or overdue, open exception, stalled declaration). The small refresh button (the arrows icon) recomputes them (at most once a minute). "Seen it" does not close an alert, it marks it "In follow-up"; "Resolved" needs a note. Each alert has a button that opens the part of the transaction that fixes it ("Complete the documents", "Check the appointment"…).
 - "Daily schedule": port appointments and transport trips for today or the week, with status changes. Creating and rescheduling happen on the transaction page.
 - "Exceptions": demurrage, extensions, customs rejection, inspection, extra fees; start handling, then close with an outcome and a note.
 - "Parties & carriers": shipping agents, terminal operators, carriers and yards, with each carrier's drivers and trucks (only the last 4 digits of a driver's ID are stored).
@@ -78,7 +78,7 @@ Issuing a tracking code gives a secret code shown once; hand it to the client so
 2. Pick an Excel or CSV file. The setup team can give you the shipments template (`transactions.xlsx` from the repository folder `docs/import-templates`; not published on the site); its headers map automatically.
 3. Check the column mapping, the errors and warnings, and correct them.
 4. Upload and commit: every valid row becomes an **incoming request**, reviewed and converted as above. Duplicate rows wait for a human decision.
-5. Uploading the same file again is refused as a duplicate. Follow batches in "Import history".
+5. Uploading the same file again is refused as a duplicate. Follow batches in "File upload history".
 
 "Document reader" (`ocr.html`) reads an invoice or document inside the browser and suggests fields; check them before saving.
 

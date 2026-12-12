@@ -90,6 +90,23 @@ check('plat-chrome.js: inbox_today in the msg group after inbox; its badge paint
   (/\{ id: 'msg', items: \['inbox', 'inbox_today', 'messages'/.test(SRC.chrome) && /\['alerts', 'inbox', 'inbox_today', 'requests'\]/.test(SRC.chrome)) || 'chrome');
 check('msg/inbox.js: the list head mounts the phase 8 bar (MarsaOps.inboxIntake.mount) — a small edit only', () =>
   (/Ops\.inboxIntake\.mount\(intakeHost, api, root\)/.test(SRC.inbox) && (SRC.inbox.match(/inboxIntake/g) || []).length === 3) || 'inbox');
+// UI/UX quick wins (owner-approved 2026-12-12) in the conversation page and the messaging texts
+check('msg/inbox.js: «ربط بمعاملة…» opens a transaction search (globalSearch), not a pasted UUID; the UUID field only when that hidden choice is offered', () =>
+  (/acts\.push\(U\.btn\(t\('link_other'\), 'btn-secondary msg-link-other', function \(\) \{ txSearch\(th, cands, searchPanel\); \}\)\)/.test(SRC.inbox)
+    && /U\.call\(api, 'globalSearch', q, \{ limit: 8, orgId: api && api\.orgId \}\)/.test(SRC.inbox)
+    && /linkDialog\(th, cands, x\.id, true, \{ id: x\.id, ref: ref \}\)/.test(SRC.inbox)
+    && /if \(byId \|\| !opts\.length\) opts\.push\(\['__other', t\('other_tx'\)\]\);/.test(SRC.inbox)
+    && /if \(opts\.some\(function \(o\) \{ return o\[0\] === '__other'; \}\)\) fields\.push\(\{ name: 'tx_id'/.test(SRC.inbox)) || 'link search');
+check('msg/inbox.js + channels.js: the simulation warning follows the channel mode (mock), in any environment', () => {
+  const ch = rd('assets/js/msg/channels.js');
+  return (/if \(mode === 'mock'\) body\.appendChild\(K\.mockBanner\(\)\);/.test(SRC.inbox) && /c && c\.mode === 'mock'/.test(SRC.inbox)
+    && !/isProd\(\) && \(/.test(SRC.inbox) && /items\.some\(function \(c\) \{ return c && c\.mode === 'mock'; \}\)\) chanBox\.appendChild/.test(ch)) || 'mock';
+});
+check('i18n/msg.js: Western digits only (no ٠-٩) and the search words in ar + en; i18n/inbx.js: no server jargon (Supabase / JWT) on the owner\'s screen', () => {
+  const m = rd('assets/i18n/msg.js');
+  return (!/[\u0660-\u0669]/.test(m) && /انتهت نافذة الـ 24 ساعة/.test(m) && (m.match(/search_tx: /g) || []).length === 2 && (m.match(/choose_this: /g) || []).length === 2
+    && !/Supabase|JWT|tx-mail-intake/.test(SRC.dict) && /NO_POLL/.test(D.ar.mail_no_poll)) || 'texts';
+});
 check('sw.js: VERSION 2026-12-10.1 or newer (later than phase 7 2026-12-09.1), comment starts with "owner: ", the phase 8 note kept (a later phase may come first), phase 7 + 6 kept; the inbox files precached; the header names the share-target exception', () => {
   const m = SW.match(/var VERSION = '([^']+)';\s+\/\/ (.{7})/) || [];
   return ((m[1] || '').localeCompare('2026-12-10.1', undefined, { numeric: true }) >= 0 && m[1] > '2026-12-09.1' && m[2] === 'owner: '
@@ -396,6 +413,14 @@ const btnIn = (n, cls) => n && n.querySelector('button.' + cls);
   rowOf(v, I(3)).querySelectorAll('button.inbx-cand-btn')[1].click(); await settle();
   check('a candidate click only CHOOSES (no write); «تأكيد» then enabled', () =>
     (v.writes().length === 0 && rowOf(v, I(3)).querySelector('.inbx-tx').textContent.indexOf('MRS-2026-000033') !== -1 && !btnIn(rowOf(v, I(3)), 'inbx-confirm').disabled) || J(v.writes()));
+  // UI/UX quick win: the button says what «تأكيد» does — a declaration is also approved — and the line under it says so before the click
+  check('a customs declaration: «حفظ واعتماد البيان» + the note naming the transaction; another kind: «تأكيد» + «سيُحفظ في المعاملة …»', () => {
+    const b3 = btnIn(rowOf(v, I(3)), 'inbx-confirm'), n3 = rowOf(v, I(3)).querySelector('.inbx-confirm-note');
+    const b1 = btnIn(rowOf(v, I(1)), 'inbx-confirm'), n1 = rowOf(v, I(1)).querySelector('.inbx-confirm-note');
+    return (b3.textContent === D.ar.confirm_decl && D.ar.confirm_decl === 'حفظ واعتماد البيان' && n3 && n3.textContent === D.ar.confirm_note_decl.replace('{ref}', 'MRS-2026-000033')
+      && b1.textContent === D.ar.confirm && n1 && n1.textContent === D.ar.confirm_note.replace('{ref}', 'MRS-2026-000011')
+      && !rowOf(v, I(4)).querySelector('.inbx-confirm-note')) || J([b3.textContent, n3 && n3.textContent, b1.textContent, n1 && n1.textContent]);
+  });
   btnIn(rowOf(v, I(3)), 'inbx-confirm').click(); await settle(20);
   check('… and the click confirms on the chosen transaction', () => {
     const c = v.writes();

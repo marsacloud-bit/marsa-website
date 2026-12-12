@@ -1131,14 +1131,18 @@
       var plan = planOf(o, rv.comparison || {});
       var sep = lang() === 'en' ? ', ' : '، ';
       var body = el('div');
-      [T('cf_action', { a: T('act_' + plan.action) }), T('cf_no', { n: o.declarationNo || '' }),
-        T('cf_status', { s: stLabel(o.status) }),
-        plan.direction !== 'unknown' && plan.direction !== 'initial' ? T('dir_' + plan.direction, { from: stLabel(plan.current), to: stLabel(plan.status) }) : null,
-        T('cf_date', { d: o.declarationDate || '', h: o.declarationDateHijri || T('none') }),
+      // UI/UX audit: three short lines (what · number · status, containers, items); the warnings below them, in red, only
+      // when they apply (the accounting-setting and field-filling rules are no longer repeated here: cf_tx_rule / cf_daftra kept)
+      var stLine = plan.direction === 'forward' || plan.direction === 'same' ? T('dir_' + plan.direction, { from: stLabel(plan.current), to: stLabel(plan.status) })
+        : T('cf_status', { s: stLabel(o.status) });
+      [T('cf_action', { a: T('act_' + plan.action) }) + ' · ' + T('cf_no', { n: o.declarationNo || '' }) + ' · ' + stLine,
+        T('cf_containers', { a: pv.added, u: pv.onTx }), T('cf_items', { n: o.items.length })].forEach(function (ln) {
+        body.appendChild(el('p', 'decl-confirm-line', ln));
+      });
+      [plan.direction === 'backward' ? T('dir_backward', { from: stLabel(plan.current), to: stLabel(plan.status) }) : null,
         plan.replaced.length ? T('cf_replace', { list: plan.replaced.map(function (f) { return T('tf_' + f); }).join(sep) }) : null,
-        T('cf_containers', { a: pv.added, u: pv.onTx }), T('cf_items', { n: o.items.length }),
-        T('cf_bl', { s: T(v.status === 'mismatch' ? 'bl_mismatch_confirmed' : 'bl_' + v.status) }), T('cf_tx_rule'), T('cf_daftra')].forEach(function (ln) {
-        if (ln) body.appendChild(el('p', 'decl-confirm-line', ln));
+        v.status !== 'match' ? T('cf_bl', { s: T(v.status === 'mismatch' ? 'bl_mismatch_confirmed' : 'bl_' + v.status) }) : null].forEach(function (ln) {
+        if (ln) body.appendChild(el('p', 'decl-confirm-line decl-danger', '! ' + ln));
       });
       askConfirm({ title: T('cf_title'), body: body, text: body.textContent, okText: T('approve') }).then(function (yes) {
         if (!yes) return;

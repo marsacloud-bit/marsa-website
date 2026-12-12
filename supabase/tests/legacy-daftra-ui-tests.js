@@ -648,6 +648,34 @@ async function txFlow() {
     const p1 = h.querySelector('tr[data-intent="i1"] [data-act="bill-push"]'), p2 = h.querySelector('tr[data-intent="i2"] [data-act="bill-push"]');
     return (p1 && p1.disabled && /وتعديلها ممنوع/.test(p1.getAttribute('title')) && p2 && p2.disabled && /ليس سعوديًا/.test(p2.getAttribute('title'))) || [p1 && p1.getAttribute('title'), p2 && p2.getAttribute('title')];
   });
+  check('a disabled push says why as visible text under the buttons (not only in the tooltip)', () => {
+    const w1 = h.querySelector('tr[data-intent="i1"] [data-bill="push-why"]'), w2 = h.querySelector('tr[data-intent="i2"] [data-bill="push-why"]');
+    return (w1 && /لا يمكن الإرسال الآن: .*وتعديلها ممنوع/.test(w1.textContent) && w2 && /ليس سعوديًا/.test(w2.textContent)) || [w1 && w1.textContent, w2 && w2.textContent];
+  });
+  check('«تجهيز فاتورة»: a secondary button (not the primary colour), enabled once the section is read; the card title names the program', () => {
+    const b = h.querySelector('[data-act="bill-create"]');
+    return (b && b.textContent === 'تجهيز فاتورة' && /btn-ghost/.test(b.className) && !/btn-primary/.test(b.className) && !b.disabled
+      && h.querySelector('.bill-tx-invoices .app-card-title').textContent === 'الفواتير ودفترة') || (b && [b.textContent, b.className]);
+  });
+  {
+    let opts = null; const gone = [], cr = [];
+    const A2 = Object.assign({}, A, { createBillingIntent: p => { cr.push(p); return ok({ id: 'new-1' }); },
+      txBilling: () => ok(txData({ eligible_charges: [{ id: 'ch1', currency: 'USD', total_amount: 10, kind: 'service' }] })) });
+    const M2 = makeApi(c, A2, { modal: o => { opts = o; }, go: x => gone.push(x) });
+    const hc = Dc.createElement('div'); Dc.body.appendChild(hc);
+    await sec.render(hc, tx, M2.api); await settle(20);
+    hc.querySelector('[data-act="bill-create"]').click(); await settle(5);
+    const cur = opts && [].concat(opts.body).filter(Boolean).map(n => n.querySelector ? n.querySelector('select[name="currency"]') : null).filter(Boolean)[0];
+    check('the create dialog offers only the currencies of approved charges, then SAR (no USD / EUR / AED by default)', () =>
+      (cur && J(cur.options.map(o => o.value)) === J(['USD', 'SAR'])) || (cur ? J(cur.options.map(o => o.value)) : 'no select'));
+    const form = Dc.createElement('form');
+    [['purpose', 'final'], ['currency', 'USD'], ['note', '']].forEach(([n, v]) => { const i = Dc.createElement('input'); i.setAttribute('name', n); i.value = v; form.appendChild(i); });
+    form.elements = { purpose: { value: 'final' }, currency: { value: 'USD' }, note: { value: '' }, add_eligible: { checked: true } };
+    const before = M2.log.refresh;
+    await opts.onSubmit(form); await settle(5);
+    check('after «تجهيز فاتورة» the page stays on the transaction (a refresh, never #billing/<id>)', () =>
+      (cr.length === 1 && !gone.length && M2.log.refresh === before + 1 && M2.log.toasts.some(t => t[0] === 'success' && /جُهّزت الفاتورة/.test(t[1]))) || J([cr, gone, M2.log.toasts]));
+  }
   check('the worker error code is shown from the dictionary with the field names', () =>
     /خطأ دفترة: حقول دفترة الإضافية المطلوبة ناقصة: رقم البيان، رقم البوليصة/.test(h.querySelector('tr[data-intent="i2"]').textContent) || h.querySelector('tr[data-intent="i2"]').textContent);
   check('stale → ONE read-only refresh_tx_daftra on open, with a note', () =>

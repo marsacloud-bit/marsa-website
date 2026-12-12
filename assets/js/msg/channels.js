@@ -41,7 +41,8 @@
         U.doneLoading(chanBox);
         if (r.error) { chanBox.appendChild(U.errorState(api, r.error, loadChannels)); return; }
         var d = K.dataOf(r), items = K.itemsOf(r);
-        if (!K.isProd() && (d.mock !== false || items.some(function (c) { return !c.mode || c.mode === 'mock'; }))) chanBox.appendChild(K.mockBanner());
+        // the simulation warning only when a channel really is in mock mode, in any environment (as msg/inbox.js)
+        if (d.mock === true || items.some(function (c) { return c && c.mode === 'mock'; })) chanBox.appendChild(K.mockBanner());
         var acts = admin ? [U.btn([U.icon('plus'), el('span', { text: t('add_channel') })], 'btn-primary msg-add-channel', function () { channelDialog(null); })] : [];
         var content;
         if (!items.length) content = U.emptyState('inbox', t('channels_empty_title'), t('channels_empty_text'), null, true);

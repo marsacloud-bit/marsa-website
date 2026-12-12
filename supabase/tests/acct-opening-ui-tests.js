@@ -268,10 +268,10 @@ async function settingsFlow() {
       && /برنامج الحسابات يحفظ/.test(root.querySelector('.dft-proof').textContent)) || root.querySelector('.dft-proof').textContent);
   root.querySelector('[data-act="dft-opening-mode"]').click(); await settle(10);
   let f = modalForm(Dc);
-  check('the change dialog: a select with off / search_only / on (current preselected) and a required reason', () =>
+  check('the change dialog: a select with off / search_only / on (the riskiest «on» is never preselected: search_only stays) and a required reason', () =>
     (J(f.querySelector('select[name="mode"]').options.map(o => o.value)) === J(['off', 'search_only', 'on']) && f.querySelector('select[name="mode"]').value === 'search_only'
       && !!f.querySelector('[name="reason"]')) || f.textContent);
-  setField(f, 'reason', 'بلا تغيير'); await submit(f);
+  setField(f, 'mode', 'search_only'); setField(f, 'reason', 'بلا تغيير'); await submit(f);
   check('choosing the current mode again is refused before any call', () => (!calls.some(x => x[0] === 'mode') && /اختر وضعًا غير الوضع الحالي/.test(f.textContent)) || J(calls));
   setField(f, 'mode', 'on'); setField(f, 'reason', 'x'); await submit(f);
   check('a too short reason is refused', () => !calls.some(x => x[0] === 'mode') || J(calls));
@@ -381,8 +381,8 @@ async function txFlow() {
   const candData = over => txData(Object.assign({ invoice_candidates: cands, review_items: [{ id: 'rv', kind: 'opening_check', status: 'open', details: { reason: 'candidates' } }],
     opening: Object.assign(txData().opening, { search: SRCH('candidates', { candidate_count: 3, decision: { reason: 'multiple_ref' } }), check: { reason: 'candidates' } }) }, over || {}));
   v = await show(candData());
-  check('candidates: a yellow pill «تحقق من الفاتورة» with the count; the check hint; no draft button while candidates are open (the wait hint)', () =>
-    (v.op.getAttribute('data-opening') === 'candidates' && v.op.querySelector('[data-tone="warning"]') && /تحقق من الفاتورة/.test(v.op.querySelector('[data-tone="warning"]').textContent)
+  check('candidates: a yellow descriptive pill «بانتظار تأكيد الفاتورة»; the count; the check hint; no draft button while candidates are open (the wait hint)', () =>
+    (v.op.getAttribute('data-opening') === 'candidates' && v.op.querySelector('[data-tone="warning"]') && v.op.querySelector('[data-tone="warning"]').textContent === 'بانتظار تأكيد الفاتورة'
       && /فواتير محتملة في برنامج الحسابات \(3\)/.test(v.op.textContent) && v.op.querySelector('[data-dft="opening-check-hint"]')
       && !v.op.querySelector('[data-act="dft-opening-create"]') && !!v.op.querySelector('[data-dft="opening-create-wait"]')) || v.op.textContent);
   check('each candidate says why: old reference / container in the invoice notes / same client and a near date — a suggestion', () => {
@@ -391,7 +391,17 @@ async function txFlow() {
       && r('2').textContent === 'برقم الحاوية MSKU1234565 في ملاحظات الفاتورة' && r('3').textContent === 'العميل نفسه وتاريخ قريب من البيان — اقتراح فقط'
       && /بحث المسودة التلقائية/.test(v.h.querySelector('tr[data-cand="2"]').textContent) && !!v.h.querySelector('tr[data-cand="2"] [data-act="dft-cand-confirm"]')) || v.h.querySelector('.dft-cands-table').textContent;
   });
+  check('nothing failed: no static «فشل … لا يلغي اعتماد البيان» line under the state', () => (!v.op.querySelector('[data-dft="opening-never-undo"]') && !/لا يلغي اعتماد البيان/.test(v.op.textContent)) || v.op.textContent);
   check('the «تحقق من الفاتورة» review item is not repeated in the G5 review list', () => !v.h.querySelector('.bill-tx-review [data-review="rv"]') || 'repeated');
+  const toC = v.op.querySelector('[data-act="dft-opening-to-cands"]');
+  check('«راجع الفواتير المحتملة (3)» next to the pill; it moves the focus to the first action of the candidates table', () => {
+    if (!toC || toC.textContent !== 'راجع الفواتير المحتملة (3)') return toC ? toC.textContent : 'no button';
+    const first = v.h.querySelector('.dft-cands-table button');
+    let focused = null;
+    if (first) first.focus = () => { focused = first; };
+    toC.click();
+    return (!!first && focused === first) || 'focus';
+  });
   // every candidate rejected (only a partial hint left) → an approver may open the draft
   v = await show(candData({ invoice_candidates: [CAND('4', 'partial', { step: 3, by: 'client_date' })] }));
   const cb = v.op.querySelector('[data-act="dft-opening-create"]');
@@ -412,8 +422,8 @@ async function txFlow() {
   // incomplete — yellow, the open steps, «إعادة البحث»
   v = await show(txData({ opening: Object.assign(txData().opening, { search: SRCH('incomplete', { steps: { 1: { complete: false, error: 'reference_lookup_incomplete' }, 2: { complete: true }, 3: { complete: true } },
     decision: { reason: 'search_incomplete' } }), check: { reason: 'search_incomplete' } }) }));
-  check('incomplete: yellow «تحقق من الفاتورة», no draft was opened, which step did not complete, «إعادة البحث» for a writer', () =>
-    (v.op.getAttribute('data-opening') === 'incomplete' && /تحقق من الفاتورة/.test(v.op.querySelector('[data-tone="warning"]').textContent)
+  check('incomplete: yellow «البحث لم يكتمل», no draft was opened, which step did not complete, «إعادة البحث» for a writer; no candidates button', () =>
+    (v.op.getAttribute('data-opening') === 'incomplete' && v.op.querySelector('[data-tone="warning"]').textContent === 'البحث لم يكتمل' && !v.op.querySelector('[data-act="dft-opening-to-cands"]')
       && /لم يكتمل البحث في برنامج الحسابات، فلم تُفتح مسودة/.test(v.op.textContent) && /لم يكتمل: المرجع\./.test(v.op.querySelector('[data-dft="opening-steps"]').textContent)
       && /إعادة البحث/.test(v.op.querySelector('[data-act="dft-opening-retry"]').textContent)) || v.op.textContent);
   v.op.querySelector('[data-act="dft-opening-retry"]').click(); await settle(10);

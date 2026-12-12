@@ -186,7 +186,7 @@
           meta(t('container'), ctr ? U.ltr(ctr) : null),
           meta(t('sc_appt_no'), a.appointment_no ? U.ltr(a.appointment_no) : null),
           meta(t('sc_driver'), drv), meta(t('sc_truck'), plate ? U.ltr(plate) : null),
-          a.window_minutes ? meta(t('sc_range'), t('sc_window', { n: a.window_minutes })) : null,
+          a.window_minutes ? meta(t('sc_window_lbl'), t('sc_window', { n: a.window_minutes })) : null,
           a.status_reason ? meta(t('reason'), a.status_reason) : null
         ]),
         actions('appt', a)
@@ -218,9 +218,12 @@
       var next = (kind === 'appt' ? APPT_NEXT : TRIP_NEXT)[row.status] || [];
       if (!writer || !next.length) return null;
       var wrap = el('div', { class: 'ops-item-actions' });
-      // the main forward move as a one-click button, everything else in the dialog
+      // the main forward move as a one-click button, everything else in the dialog; the button says what it does
+      // («تأكيد الموعد», «تم التنفيذ»…), not the status it leads to («مؤكد» read like the current state)
       var primary = next[0];
-      wrap.appendChild(U.btn(U.lab(kind === 'appt' ? 'appt_status' : 'trip_status', primary), 'btn-secondary', function () { changeStatus(kind, row, primary); }));
+      var verbKey = 'sc_do_' + kind + '_' + primary, verb = t(verbKey);
+      if (!verb || verb === verbKey || verb === 'ops.' + verbKey) verb = U.lab(kind === 'appt' ? 'appt_status' : 'trip_status', primary);
+      wrap.appendChild(U.btn(verb, 'btn-secondary', function () { changeStatus(kind, row, primary); }, { 'data-act': 'sc-next' }));
       wrap.appendChild(U.btn(t('sc_set_status'), 'btn-subtle', function () { changeStatus(kind, row, null); }));
       return wrap;
     }

@@ -20,6 +20,7 @@
       m_tx: 'المعاملة', m_tx_bl: 'بوليصة المعاملة', m_client: 'العميل', m_batch: 'حزمة المستندات', m_batch_link: 'فتح حزمة المستندات',
       // the transaction page: draft + approval (ops/tx-draft.js, 20261127000100)
       txd_badge_approved: 'معتمدة', txd_badge_await_decl: 'مسودة — بانتظار البيان التحضيري', txd_badge_await_match: 'مسودة — بانتظار المطابقة والاعتماد',
+      txd_badge_ready: 'مسودة — جاهزة للاعتماد', txd_cnt_match: '{n} مطابق', txd_cnt_partial: '{n} جزئي', txd_cnt_mismatch: '{n} مختلف', txd_cnt_missing: '{n} ناقص',
       txd_approved_on: 'اعتُمدت المعاملة بتاريخ {d} ({who}).', txd_note_saved: 'ملاحظة الاعتماد', txd_upload: 'قراءة البيان التحضيري',
       txd_steps_label: 'خطوات المعاملة', txd_step_client: 'العميل', txd_step_docs: 'البوليصة والفاتورة التجارية وبيان التعبئة', txd_step_decl: 'البيان التحضيري',
       txd_step_appt: 'بطاقة الموعد والنقل', txd_step_state_done: 'تمت', txd_step_state_active: 'الخطوة الحالية', txd_step_state_locked: 'لم يحن وقتها',
@@ -204,6 +205,7 @@
       m_tx: 'Transaction', m_tx_bl: 'Transaction B/L', m_client: 'Client', m_batch: 'Document batch', m_batch_link: 'Open the document batch',
       // the transaction page: draft + approval (ops/tx-draft.js, 20261127000100)
       txd_badge_approved: 'Approved', txd_badge_await_decl: 'Draft — waiting for the preliminary declaration', txd_badge_await_match: 'Draft — waiting for the match and approval',
+      txd_badge_ready: 'Draft — ready for approval', txd_cnt_match: '{n} matching', txd_cnt_partial: '{n} partial', txd_cnt_mismatch: '{n} different', txd_cnt_missing: '{n} missing',
       txd_approved_on: 'The transaction was approved on {d} ({who}).', txd_note_saved: 'Approval note', txd_upload: 'Read the preliminary declaration',
       txd_steps_label: 'Transaction steps', txd_step_client: 'Client', txd_step_docs: 'B/L, commercial invoice and packing list', txd_step_decl: 'Preliminary declaration',
       txd_step_appt: 'Appointment card and transport', txd_step_state_done: 'done', txd_step_state_active: 'current step', txd_step_state_locked: 'not yet',

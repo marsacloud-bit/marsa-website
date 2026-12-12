@@ -123,8 +123,16 @@
     sel.value = keep && Array.prototype.some.call(sel.options, function (o) { return o.value === keep; }) ? keep : '';
   }
   function showSubMsg(text) { if (!subMsg) return; subMsg.textContent = text || ''; subMsg.hidden = !text; }
-  function openSubscribe(plan) {
+  // contact: the footer «تواصل معنا» opens the same form with its own heading and lead (a question, not a subscription)
+  function setSubMode(contact) {
+    [['#h-sub-title', contact ? 'contactTitle' : 'subTitle'], ['.h-sub-lead', contact ? 'contactLead' : 'subLead']].forEach(function (x) {
+      var n = dlg.querySelector(x[0]);
+      if (n) { n.setAttribute('data-i18n', 'home.' + x[1]); n.textContent = t(x[1]); }
+    });
+  }
+  function openSubscribe(plan, contact) {
     if (!dlg || !form) return;
+    setSubMode(!!contact);
     form.querySelector('[data-h-sub-body]').hidden = false;
     form.querySelector('[data-h-sub-done]').hidden = true;
     showSubMsg('');
@@ -218,7 +226,7 @@
     var a = e.target && e.target.closest ? e.target.closest('[data-h-subscribe]') : null;
     if (!a || !dlg) return;
     e.preventDefault();
-    openSubscribe(a.getAttribute('data-plan') || '');
+    openSubscribe(a.getAttribute('data-plan') || '', a.hasAttribute('data-h-contact'));
   });
   if (location.hash === '#subscribe') setTimeout(function () { openSubscribe(''); }, 0);
 

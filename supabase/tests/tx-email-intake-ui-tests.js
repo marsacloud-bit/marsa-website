@@ -111,7 +111,7 @@ check('i18n inbx: when the migration exists, every tx_mail_skip / tx_mail_msg_st
 });
 check('i18n inbx: the owner\'s words («إيميل المعاملات», «من الإيميل», «لم يُتحقق من هوية المرسل», «تشغيل الاستلام», «إيقاف الاستلام فورًا», the fixed note, the hold_unknown explanation)', () =>
   (D.ar.mail_badge === 'إيميل المعاملات' && D.ar.mail_chip === 'من الإيميل' && D.ar.mail_unverified === 'لم يُتحقق من هوية المرسل' && D.ar.mail_start === 'تشغيل الاستلام'
-    && D.ar.mail_stop === 'إيقاف الاستلام فورًا' && D.ar.mail_note === 'لا يُرسل أي بريد من النظام. كلمة المرور تُدخل في Supabase فقط ولا تظهر هنا.'
+    && D.ar.mail_stop === 'إيقاف الاستلام فورًا' && D.ar.mail_note === 'لا يُرسل أي بريد من النظام. كلمة مرور البريد يضبطها الدعم الفني، ولا تظهر هنا.'
     && D.ar.mail_policy_hold_unknown_hint === 'المرسل غير المعروف يُحجز حتى تسمح به' && D.ar.mail_release === 'استلام' && D.ar.mail_ignore === 'تجاهل'
     && D.ar.mail_err_MRS_TXMAIL_FORBIDDEN === 'هذا العنوان لا يمكن ربطه (بريد مشترك أو مستخدم في مكان آخر)') || 'words');
 check('MarsaApi calls of mailbox.js are the contract wrappers only (no service RPC); once supa.js has them, each is defined and exported', () => {
@@ -216,7 +216,7 @@ eq('mailWhen: Asia/Riyadh DD/MM/YYYY HH:MM, digits 0-9; bad / empty → ""', [P.
   ['10/12/2026 09:05', '10/12/2026 01:30', '', '']);
 eq('mailOf: meta.mail of an e-mail row only', [!!P.mailOf(items()[0]), P.mailOf(items()[2]), P.mailOf(items()[3])], [true, null, null]);
 eq('errorWord: the owner\'s words per code; unknown → «خطأ (code)»', ['not_configured', 'imap_login', 'imap_tls', 'imap_timeout', 'off', 'zzz'].map(MP.errorWord),
-  ['كلمة مرور البريد لم تُدخل في إعدادات Supabase بعد', 'اسم الدخول أو كلمة المرور غير صحيحة', 'تعذر الاتصال بخادم البريد', 'تعذر الاتصال بخادم البريد', 'الاستلام متوقف', 'خطأ (zzz)']);
+  ['كلمة مرور البريد لم تُضبط بعد — أبلغ الدعم الفني', 'اسم الدخول أو كلمة المرور غير صحيحة', 'تعذر الاتصال بخادم البريد', 'تعذر الاتصال بخادم البريد', 'الاستلام متوقف', 'خطأ (zzz)']);
 eq('codeWord: the i18n word, else the server label, else the code', [MP.codeWord(null, 'skip', 'tx_mail_skip', 'tnef'), MP.codeWord({ label: () => 'من الخادم' }, 'skip', 'tx_mail_skip', 'new_code'), MP.codeWord(null, 'skip', 'tx_mail_skip', 'new_code')],
   [D.ar.mail_skip_tnef, 'من الخادم', 'new_code']);
 eq('typeWord / typesLine: PDF, image, spreadsheet, other (each type once)', [MP.typeWord('application/pdf'), MP.typeWord('image/heic'), MP.typeWord('text/csv'), MP.typeWord('application/zip'),
@@ -398,8 +398,8 @@ const noPassword = v => !v.root.querySelectorAll('input').some(i => /password/i.
       && c.querySelector('.inbx-mail-policy').textContent.indexOf('المرسل غير المعروف يُحجز حتى تسمح به') !== -1 && c.querySelector('input.inbx-mail-cap').value === '300'
       && c.querySelectorAll('li.inbx-mail-sender').map(x => x.querySelector('bdi').textContent).join('|') === '@example.com|spam@example.net' && noPassword(v)) || J(dbg);
   });
-  check('the last error code in plain words: not_configured → «كلمة مرور البريد لم تُدخل في إعدادات Supabase بعد»', () =>
-    v.root.querySelector('.inbx-mail-err').textContent === 'آخر خطأ: كلمة مرور البريد لم تُدخل في إعدادات Supabase بعد' || v.root.querySelector('.inbx-mail-err').textContent);
+  check('the last error code in plain words: not_configured → «كلمة مرور البريد لم تُضبط بعد — أبلغ الدعم الفني»', () =>
+    v.root.querySelector('.inbx-mail-err').textContent === 'آخر خطأ: كلمة مرور البريد لم تُضبط بعد — أبلغ الدعم الفني' || v.root.querySelector('.inbx-mail-err').textContent);
   v.root.querySelector('button.inbx-mail-start').click(); await settle(30);
   check('«تشغيل الاستلام»: txMailSetEnabled {orgId, on:true}; then the stop button', () =>
     (J(v.calls('txMailSetEnabled').map(x => x[1])) === J([{ orgId: ORG, on: true }]) && !!v.root.querySelector('button.inbx-mail-stop')) || J(v.rc));

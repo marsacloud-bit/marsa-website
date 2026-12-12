@@ -904,7 +904,17 @@ check('tx-draft draftView: a clean match can be approved without confirmation; r
   const clean = TD.pure.draftView(Object.assign({ last_three_way_match: { id: U2, declaration_extraction_id: U1, overall: 'match', counts: { match: 5 } } }, base));
   const miss = TD.pure.draftView(Object.assign({ last_three_way_match: { id: U2, declaration_extraction_id: U1, overall: 'match', counts: { match: 4, missing: 1 } } }, base));
   const rev = TD.pure.draftView(Object.assign({ last_three_way_match: { id: U2, declaration_extraction_id: U1, overall: 'review', counts: { match: 4, partial: 1 } } }, base));
-  return (clean.stage === 'ready' && clean.canApprove && !clean.needConfirm && miss.needConfirm && rev.needConfirm) || J({ clean, miss, rev });
+  return (clean.stage === 'ready' && clean.canApprove && !clean.needConfirm && miss.needConfirm && rev.needConfirm
+    // UI/UX audit: a saved match turns the badge to «جاهزة للاعتماد» (green when clean, yellow when it needs confirmation)
+    && clean.badgeKey === 'txd_badge_ready' && clean.tone === 'success' && rev.badgeKey === 'txd_badge_ready' && rev.tone === 'warning') || J({ clean, miss, rev });
+});
+check('tx-draft countWords: the match counts in words with a colour each («5 مطابق · 1 جزئي · 2 مختلف · 0 ناقص»), no symbols', () => {
+  const doc = { createElement: tag => ({ tag, attrs: {}, kids: [], setAttribute(k, v) { this.attrs[k] = v; }, appendChild(c) { this.kids.push(c); } }) };
+  const el = (tag, a, kids) => { const n = doc.createElement(tag); Object.assign(n.attrs, a || {}); n.kids = [].concat(kids || []); return n; };
+  const n = TD.pure.countWords(el, { match: 5, partial: 1, mismatch: 2, missing: 0 });
+  const words = n.kids.map(k => k.attrs.text), cls = n.kids.map(k => k.attrs.class);
+  return (J(words) === J(['5 مطابق', '1 جزئي', '2 مختلف', '0 ناقص']) && /badge-success/.test(cls[0]) && /badge-danger/.test(cls[2]) && /badge-muted/.test(cls[3])
+    && !/[✓≈✗]/.test(rd('assets/js/ops/tx-draft.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/'✓' : String\(n\)/, ''))) || J({ words, cls });
 });
 eq('tx-draft approvePayload: no match / no confirm / no note refused; a clean match → {matchId}; a confirmed mismatch → {matchId, confirmMismatch, note}',
   (function () {
@@ -924,7 +934,7 @@ check('strings: every txd_* / mx_draft_* / mx_mt_* key exists in ar and en (decl
   const declD = { ar: {}, en: {} };
   const c3 = { window: { MarsaI18n: { register(ns, d) { ['ar', 'en'].forEach(l => Object.assign(declD[l], d[l] || {})); } } } };
   vm.createContext(c3); vm.runInContext(rd('assets/i18n/decl.js'), c3);
-  const fam = ['txd_badge_approved', 'txd_badge_await_decl', 'txd_badge_await_match', 'txd_lead_await_decl', 'txd_lead_await_match', 'txd_lead_ready',
+  const fam = ['txd_badge_approved', 'txd_badge_await_decl', 'txd_badge_await_match', 'txd_badge_ready', 'txd_cnt_match', 'txd_cnt_partial', 'txd_cnt_mismatch', 'txd_cnt_missing', 'txd_lead_await_decl', 'txd_lead_await_match', 'txd_lead_ready',
     'txd_overall_match', 'txd_overall_review', 'txd_overall_mismatch', 'txd_err_match', 'txd_err_confirm', 'txd_err_note', 'match_tx', 'approved_draft_next', 'rd_draft_tx'];
   const missD = usedDecl.concat(fam).filter(k => !/_$/.test(k) && (declD.ar[k] == null || declD.en[k] == null));
   const fam2 = ['mx_draft_match_suggested', 'mx_draft_match_review', 'mx_draft_match_conflict', 'mx_draft_match_none', 'mx_draft_mode_sea', 'mx_draft_mode_air',

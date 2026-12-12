@@ -96,7 +96,9 @@
       if (!sc.alive() || r.error) return;
       var d = K.dataOf(r);
       channels = K.itemsOf(r);
-      if (!K.isProd() && (d.mock === true || channels.some(function (c) { return !c.mode || c.mode === 'mock'; }))) banners.insertBefore(K.mockBanner(), banners.firstChild);
+      // the simulation warning follows the channels' real mode, in production too (a mock channel there reaches nobody),
+      // and only when a channel IS in mock mode (UI/UX quick win)
+      if (d.mock === true || channels.some(function (c) { return c && c.mode === 'mock'; })) banners.insertBefore(K.mockBanner(), banners.firstChild);
       if (!channels.length) banners.appendChild(K.note('info', null, t('no_channels_hint')));
       drawBar();
     });
@@ -270,7 +272,7 @@
       body.appendChild(U.head(th.subject ? K.preview(th.subject, 200) : (chanKind === 'whatsapp' ? t('wa_conversation') : t('no_subject')),
         [chanName, K.lab('msg_channel_kind', chanKind), K.branchName(api, br)].filter(Boolean).join(' · '),
         [el('a', { class: 'btn btn-sm btn-secondary', href: '#inbox', text: t('back_inbox') })]));
-      if (!K.isProd() && (!mode || mode === 'mock')) body.appendChild(K.mockBanner());
+      if (mode === 'mock') body.appendChild(K.mockBanner());   // this thread's channel is simulated (any environment)
       K.riskBanners(th.risk_flags).forEach(function (n) { body.appendChild(n); });
 
       body.appendChild(triageCard(th, can));
@@ -576,13 +578,16 @@
           ]);
         }), { caption: t('candidates_title') }));
       } else box.appendChild(el('p', { class: 'ops-muted msg-none', text: t('no_candidates') }));
-      var acts = [];
+      var acts = [], searchPanel = null;
       if (can.link) {
-        acts.push(U.btn(t('link_other'), 'btn-secondary msg-link-other', function () { linkDialog(th, cands, null, true); }));
+        // «ربط بمعاملة…»: a search by transaction / container / B/L / client number (the «الوارد اليوم» picker), not a pasted id
+        searchPanel = el('div', { class: 'msg-tx-search', hidden: true });
+        acts.push(U.btn(t('link_other'), 'btn-secondary msg-link-other', function () { txSearch(th, cands, searchPanel); }));
         if (th.transaction_id) acts.push(U.btn(t('unlink'), 'btn-ghost msg-unlink', function () { reasonDialog('unlinkMsgThread', th.id, t('unlink_title'), t('unlinked')); }));
         if (th.match_status !== 'not_related') acts.push(U.btn(t('not_related'), 'btn-ghost msg-not-related', function () { reasonDialog('markMsgNotRelated', th.id, t('not_related_title'), t('marked_not_related')); }));
       }
       if (acts.length) box.appendChild(el('div', { class: 'msg-acts' }, acts));
+      if (searchPanel) box.appendChild(searchPanel);
       if (links.length) box.appendChild(el('details', { class: 'msg-links-hist' }, [el('summary', { text: t('links_history_n', { n: links.length }) }),
         el('ul', { class: 'msg-hist' }, links.slice().reverse().map(function (l) {
           return el('li', { 'data-link-action': l.action }, [U.pill(l.action === 'unlink' || l.action === 'not_related' ? 'neutral' : l.action === 'review' ? 'warning' : 'success', K.lab('msg_link_action', l.action)),
@@ -610,17 +615,50 @@
         !compact && K.list(b.candidates).length > 1 ? el('p', { class: 'text-xs text-muted', text: t('basis_other_candidates', { n: K.list(b.candidates).length - 1 }) }) : null
       ]);
     }
-    function linkDialog(th, cands, preset, needNote) {
-      var opts = cands.filter(function (c) { return !c.hidden && c.transaction_id; }).map(function (c) { return [c.transaction_id, (c.ref || c.transaction_ref || String(c.transaction_id).slice(0, 8)) + ' — ' + t('col_score') + ' ' + (c.score != null ? c.score : '?')]; });
-      opts.push(['__other', t('other_tx')]);
+    // the transaction search under «ربط بمعاملة…»: globalSearch (by transaction, container, B/L or client number, RLS-scoped);
+    // «اختر» opens the link dialog with that transaction chosen
+    function txSearch(th, cands, panel) {
+      U.clear(panel); panel.hidden = false;
+      var input = el('input', { type: 'search', class: 'form-control is-sm msg-tx-q', name: 'q', 'aria-label': t('search_tx'), placeholder: t('search_tx') });
+      var res = el('ul', { class: 'msg-tx-results', 'aria-live': 'polite' });
+      var seq = 0, timer = null;
+      function run() {
+        var q = String(input.value || '').trim(), my = ++seq;
+        U.clear(res);
+        if (q.length < 2) { res.appendChild(el('li', { class: 'text-xs text-muted', text: t('search_short') })); return; }
+        U.call(api, 'globalSearch', q, { limit: 8, orgId: api && api.orgId }).then(function (r) {
+          if (my !== seq || !sc.alive()) return;
+          U.clear(res);
+          var txs = r.error ? [] : U.rowsOf(r.data && r.data.transactions);
+          if (!txs.length) { res.appendChild(el('li', { class: 'text-xs text-muted', text: r.error ? U.errMsg(r.error, api) : t('search_none') })); return; }
+          txs.forEach(function (x) {
+            if (!x || !x.id) return;
+            var client = x.clients ? (x.clients.name_ar || x.clients.name_en) : null, ref = x.ref || String(x.id).slice(0, 8);
+            var b = U.btn(t('choose_this'), 'btn-secondary msg-tx-choose', function () { linkDialog(th, cands, x.id, true, { id: x.id, ref: ref }); }, { 'data-tx': x.id });
+            res.appendChild(el('li', { class: 'msg-tx-result' }, [K.ref(ref), client ? el('span', { dir: 'auto', text: ' ' + client }) : null,
+              x.container_no ? ' ' : null, x.container_no ? K.ref(x.container_no) : null, ' ', b]));
+          });
+        });
+      }
+      input.addEventListener('input', function () { if (timer) clearTimeout(timer); timer = setTimeout(run, 250); });
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (timer) clearTimeout(timer); run(); } });
+      panel.appendChild(el('div', { class: 'msg-acts' }, [input, U.btn(t('cancel'), 'btn-ghost msg-tx-cancel', function () { U.clear(panel); panel.hidden = true; })]));
+      panel.appendChild(res);
+      try { input.focus(); } catch (e) { /* ignore */ }
+    }
+    // picked = { id, ref } from the search above (listed first). The old «معاملة أخرى (بالمعرّف)» choice (a pasted UUID)
+    // is hidden, not removed: it shows only when a caller passes byId, or when there is nothing else to choose
+    function linkDialog(th, cands, preset, needNote, picked, byId) {
+      var opts = cands.filter(function (c) { return !c.hidden && c.transaction_id && !(picked && c.transaction_id === picked.id); }).map(function (c) { return [c.transaction_id, (c.ref || c.transaction_ref || String(c.transaction_id).slice(0, 8)) + ' — ' + t('col_score') + ' ' + (c.score != null ? c.score : '?')]; });
+      if (picked && picked.id) opts.unshift([picked.id, picked.ref]);
+      if (byId || !opts.length) opts.push(['__other', t('other_tx')]);
       var noteReq = needNote || th.match_status === 'review';
+      var fields = [{ name: 'tx', label: t('col_tx'), type: 'select', options: opts, value: preset || opts[0][0], required: true }];
+      if (opts.some(function (o) { return o[0] === '__other'; })) fields.push({ name: 'tx_id', label: t('other_tx_id'), ltr: true, max: 36, hint: t('other_tx_hint') });
+      fields.push({ name: 'note', label: t('note'), type: 'textarea', max: 2000, required: noteReq });
       U.formModal({
         title: t('link_title'), intro: noteReq ? t('link_note_required') : t('link_intro'),
-        fields: [
-          { name: 'tx', label: t('col_tx'), type: 'select', options: opts, value: preset || (opts.length > 1 ? opts[0][0] : '__other'), required: true },
-          { name: 'tx_id', label: t('other_tx_id'), ltr: true, max: 36, hint: t('other_tx_hint') },
-          { name: 'note', label: t('note'), type: 'textarea', max: 2000, required: noteReq }
-        ],
+        fields: fields,
         validate: function (v) {
           if (v.tx === '__other' && !UUID_RE.test(v.tx_id)) return { tx_id: t('uuid_invalid') };
           if (v.tx !== '__other' && cands[0] && v.tx !== cands[0].transaction_id && !v.note) return { note: t('note_required_not_top') };

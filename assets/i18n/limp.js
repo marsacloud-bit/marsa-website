@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   var ar = {
-    nav_legacy_import: 'استيراد النظام القديم',
+    nav_legacy_import: 'نقل بيانات النظام القديم',
     title: 'استيراد بيانات النظام القديم', sub: 'استيراد لمرة واحدة من ملفات Google Sheets التي صدّرتها المؤسسة بنفسها (‎.xlsx‎ أو ‎.csv‎): فحص على الخادم، مراجعة، ثم ترحيل على دفعات.',
     owner_only: 'هذه الصفحة لمالك المؤسسة فقط (مدير على مستوى المؤسسة كلها، مع التحقق بخطوتين).',
     api_missing: 'واجهة الاستيراد غير متاحة في هذه النسخة (legacyImport*).',
@@ -120,7 +120,7 @@
     msg_invalid_date: 'تاريخ غير مفهوم (مثال صحيح: 03/11/2026)', msg_invalid_datetime: 'تاريخ ووقت غير مفهوم (مثال صحيح: 03/11/2026 08:30)'
   };
   var en = {
-    nav_legacy_import: 'Legacy import',
+    nav_legacy_import: 'Move data from the old system',
     title: 'Legacy data import', sub: 'A one-off import of the Google Sheets your organization exported itself (.xlsx or .csv): server check, review, then commit in chunks.',
     owner_only: 'This page is for the organization owner only (an organization-wide admin with two-step verification).',
     api_missing: 'The import interface is not available in this version (legacyImport*).',

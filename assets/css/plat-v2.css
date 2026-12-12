@@ -163,11 +163,11 @@
 .pl-user-btn .pl-uname { min-width: 0; }
 @media (max-width: 1440px) {
   .pl-top { gap: 8px; padding-inline: 16px; }
-  .pl-search kbd { display: none; }
   .pl-user-btn { max-width: 170px; }
   .plat-v2 main .container { padding-inline: 16px; }
 }
-@media (max-width: 1180px) { .pl-dates span:first-child { display: none; } .pl-dates span + span::before { display: none; } }
+@media (max-width: 1180px) { .pl-dates span:first-child { display: none; } .pl-dates span + span::before { display: none; } .pl-search kbd { display: none; } }
+.pl-drawer-close { display: none; }
 @media (max-width: 900px) { .pl-dates { display: none; } }
 @media (max-width: 767px) {
   /* on a phone the menu is a drawer, never folded: closed groups stay closed */
@@ -180,11 +180,16 @@
   .pl-mini .pl-grp-btn { display: flex; }
   .pl-mini .pl-link { justify-content: flex-start; }
   .pl-fold { display: none !important; }
+  /* phones: a ✕ inside the drawer, and 44 px touch targets (menu button, top-bar buttons, menu rows) */
+  .pl-drawer-close { display: inline-grid; margin-inline-start: auto; }
+  .pl-iconbtn { width: 44px; height: 44px; }
+  .pl-tbtn { min-width: 44px; height: 44px; }
+  .pl-link, .pl-grp-btn { min-height: 44px; }
   .pl-backdrop { position: fixed; inset: 0; background: rgba(31, 28, 36, .35); z-index: 55; }
   .pl-menu-btn { display: inline-flex; }
   .pl-top { padding: 8px 12px; gap: 8px; }
   .pl-search kbd, .pl-search span, .pl-user-btn .pl-uname { display: none; }
-  .pl-search { flex: 0 0 auto; width: 40px; padding: 0; justify-content: center; }
+  .pl-search { flex: 0 0 auto; width: 44px; min-height: 44px; padding: 0; justify-content: center; }
   .plat-v2 main .container { padding-inline: 14px; }
 }
 .pl-backdrop[hidden] { display: none; }

@@ -41,6 +41,7 @@ const ORG = 'd7c40000-0000-4000-8000-0000000000aa';
 const TX = 'd7c40000-0000-4000-8000-0000000000b1';
 const EX = { invoice: 'd7c40000-0000-4000-8000-000000000101', bl: 'd7c40000-0000-4000-8000-000000000102' };
 const OLD = 'd7c40000-0000-4000-8000-000000000201';
+const DECL = 'd7c40000-0000-4000-8000-000000000103';
 let matchSeq = 0;
 
 /* ------------------------------------------------------------------ page */
@@ -80,8 +81,9 @@ function page(opts) {
     voidDocumentMatch: (id, reason) => { rec('voidDocumentMatch', { id, reason }); return ok({ id }); },
     listDocumentMatches: () => { rec('listDocumentMatches'); return ok(opts.recent || []); },
     getDocumentMatch: id => { rec('getDocumentMatch', id); return ok(saved); },
-    getExtraction: id => { rec('getExtraction', id); return ok(extRow(id, id === EX.bl ? 'bl' : 'invoice')); },
-    listExtractions: () => ok([]),
+    getExtraction: id => { rec('getExtraction', id); if (id === DECL) return ok(Object.assign(extRow(id, 'invoice'), { doc_type: 'customs_declaration', source_name: 'decl.pdf', transaction_id: TX })); return ok(extRow(id, id === EX.bl ? 'bl' : 'invoice')); },
+    listExtractions: () => ok(opts.mt ? [Object.assign(extRow(EX.invoice, 'invoice'), { transaction_id: TX }), Object.assign(extRow(EX.bl, 'bl'), { transaction_id: TX })] : []),
+    ...(opts.mt ? { getTransactionApproval: id => { rec('getTransactionApproval', id); return ok({ ref: 'MRS-2026-000009', is_draft: true, declaration_approval: { extraction_id: DECL } }); } } : {}),
     listTransactions: () => ok([{ id: TX, ref: 'MRS-2026-000009', bl_number: 'MEDU1234567', clients: { name_ar: 'عميل تجريبي' } }]),
     util: { uuid: () => 'd7c40000-0000-4000-8000-0000000005' + String(calls.length).padStart(2, '0') }
   };
@@ -297,6 +299,32 @@ async function main() {
     const r = P.n('reviewExtraction').filter(c => c.a.id === 'd7c40000-0000-4000-8000-000000000901' && c.a.p.reviewed_fields);
     return r.length === 1 || J(P.n('reviewExtraction').map(c => [c.a.id, Object.keys(c.a.p)]));
   });
+
+  /* #match-tx focused mode (UI/UX audit, Top-10 #5): the transaction is known — no upload slots, AI / quota note, transaction
+     picker, JSON export or recent list; the title names the transaction, a link goes back to it; leaving the link restores all */
+  P = page({ hash: '#match-tx=' + TX, mt: true });
+  await sleep(400);
+  {
+    const vis = id => { const n = P.$(id); return !!n && !n.hidden; };
+    const h1 = P.$('page-title'), back = P.w.document.querySelector('.ocr-mt-back');
+    const form = P.w.document.querySelector('#ocr-match-save .ocr-save-form'), lead = P.w.document.querySelector('.page-hero .lead');
+    await check('#match-tx: slots, AI / quota note, transaction picker, JSON and the recent list hidden; the report shown', () =>
+      (!vis('ocr-match-slots') && !vis('ocr-match-note') && !vis('ocr-match-json') && !vis('ocr-match-recent-block') && form.hidden && lead.hidden
+        && vis('ocr-match-result') && P.n('getTransactionApproval').length === 1) || J({ slots: vis('ocr-match-slots'), note: vis('ocr-match-note'), json: vis('ocr-match-json'), form: form.hidden, res: vis('ocr-match-result'), err: (P.$('ocr-match-error') || {}).textContent }));
+    await check('#match-tx: title «مطابقة المعاملة MRS-2026-000009» (ref left-to-right), a «رجوع إلى المعاملة» link to the transaction, the save button «احفظ المطابقة»', () =>
+      (/مطابقة المعاملة/.test(h1.textContent) && /MRS-2026-000009/.test(h1.textContent) && h1.querySelector('bdi[dir="ltr"]') && back && /رجوع إلى المعاملة/.test(back.textContent)
+        && back.getAttribute('href') === 'admin.html#tx/' + TX && /احفظ المطابقة/.test(P.$('ocr-match-save-label').textContent)) || J({ h1: h1.textContent, back: back && back.outerHTML, l: P.$('ocr-match-save-label').textContent }));
+    P.$('ocr-match-save-btn').click();
+    await sleep(600);
+    const link = P.w.document.querySelector('#ocr-match-save-msg .ocr-mx-save-link');
+    await check('#match-tx save: the message names no reading ids and links back «ارجع إلى المعاملة لاعتمادها»', () =>
+      (link && /ارجع إلى المعاملة لاعتمادها/.test(link.textContent) && link.getAttribute('href') === 'admin.html#tx/' + TX && !/\(رقم [0-9a-f]{8}\)/.test(msg(P))) || J({ m: msg(P), l: link && link.outerHTML }));
+    P.w.location.hash = '';
+    P.w.dispatchEvent(new P.w.HashChangeEvent('hashchange'));
+    await sleep(50);
+    await check('leaving #match-tx restores the page (slots, picker, title, no back link)', () =>
+      (vis('ocr-match-slots') && !form.hidden && !lead.hidden && !P.w.document.querySelector('.ocr-mt-back') && !/مطابقة المعاملة/.test(h1.textContent)) || J({ s: vis('ocr-match-slots'), h1: h1.textContent }));
+  }
 
   console.log('\n' + '-'.repeat(70));
   if (fetchCalls) fail('no network', fetchCalls + ' fetch call(s)');

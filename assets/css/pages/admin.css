@@ -98,6 +98,8 @@
 .adm-big { font-size: var(--fs-xl); font-weight: 800; color: var(--navy); margin: 0; }
 .adm-message { margin-top: 16px; padding: 16px; border-radius: var(--r); background: var(--bg); border: 1px solid var(--border); line-height: 1.9; }
 .adm-text-danger { color: var(--danger) !important; }
+/* the documents table «إبطال المستند» (UI/UX audit): a destructive action, set apart from the other row buttons */
+.adm-row-actions .adm-btn-void { border: 1px solid var(--danger); margin-inline-start: 6px; }
 .adm-btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
 .adm-btn-danger:hover { background: #A0252E; border-color: #A0252E; color: #fff; }
 .btn-link { background: none; border: 0; padding: 0; color: var(--blue); font-weight: 700; text-decoration: underline; cursor: pointer; text-align: start; overflow-wrap: anywhere; }
@@ -288,6 +290,8 @@ a.adm-mini-row:focus-visible { outline: none; box-shadow: var(--ring); }
 .ops-view { display: grid; gap: 20px; min-width: 0; }
 .ops-tx-sections, .ops-tx-section { display: grid; gap: 20px; min-width: 0; }
 .ops-tx-section:empty { display: none; }
+/* an alert's action opened this section (MarsaOps.pendingFocus): a short outline so the eye finds it */
+.ops-tx-section.is-focus-target { outline: 2px solid var(--brand, #0f766e); outline-offset: 6px; border-radius: 12px; transition: outline-color .4s; }
 
 @media (max-width: 640px) {
   .adm-list-card > .toolbar { padding: 12px 14px; }

@@ -755,7 +755,7 @@
             h('bdi', { text: d.original_name }),
             h('span', { class: 'text-xs text-muted d-block' }, [
               label('document_kind', d.classification || d.kind) + (d.classification ? '' : msg('byUploader')) +
-              ' · ' + fmtDate(d.uploaded_at) + (d.version > 1 ? ' · ' + msg('docVersion', { n: d.version }) : '') + ' · SHA-256 ',
+              ' · ' + fmtDate(d.uploaded_at) + (d.version > 1 ? ' · ' + msg('docVersion', { n: d.version }) : '') + ' · ' + msg('docCheckCode') + ' ',
               h('span', { class: 'num', dir: 'ltr', title: d.sha256, text: String(d.sha256 || '').slice(0, 12) + '…' })
             ])
           ]),

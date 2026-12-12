@@ -37,7 +37,7 @@ For accountants and accounts managers (and branch managers in their branch, and 
 
 ## How do I prepare the client invoice in Daftra?
 
-1. On the transaction page, section "Invoices & Daftra" → "New billing intent" (one final invoice per transaction and currency; a supplementary one only after the final is issued).
+1. On the transaction page, section "Invoices & Daftra" → "Prepare invoice" (one final invoice per transaction and currency; a supplementary one only after the final is issued).
 2. "Add unbilled" adds the approved, not yet billed charges in the same currency.
 3. Check the "Invoice intent" page: anything that blocks the push is shown in red.
 4. "Push to Daftra" requests a **draft** in Daftra. Clicking twice does not create a second job.
@@ -50,7 +50,7 @@ For accountants and accounts managers (and branch managers in their branch, and 
 
 Accounts manager and organization admin, from "Accounting link" (the program connected today: Daftra) with tabs "Connection", "Clients" and "Items":
 
-1. "Connection": mode, subdomain, sync on / off, tax settings. Then "Probe capabilities".
+1. "Connection": mode, subdomain, sync on / off, tax settings. Then "Check connection".
 2. "Clients": link a Blue Sea client to a Daftra client (optional; the push searches by reference, then creates). Differences are shown for review and never overwritten automatically on either side.
 3. "Items": one item key per Daftra product.
 

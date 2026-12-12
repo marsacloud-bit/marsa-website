@@ -107,6 +107,8 @@
   // ISO 6346 shape: 'ABCU1234567' → 'ABCU 1234567' (the stored comparison form has no space)
   function fmtCtr(c) { var s = String(c || '').toUpperCase().replace(/\s+/g, ''); return /^[A-Z]{4}\d{7}$/.test(s) ? s.slice(0, 4) + ' ' + s.slice(4) : String(c || ''); }
   // the transaction a click «تأكيد» saves to: the staff choice, else the single visible suggestion; null = nothing to confirm
+  // the kinds whose «تأكيد» also approves something on the transaction: their own button label / note ('confirm' + suffix)
+  var CONFIRM_KIND = { customs_declaration: '_decl', appointment: '_appt' };
   function targetOf(it, chosen) {
     if (chosen && chosen.id) return { id: chosen.id, ref: chosen.ref || null, by: 'staff' };
     var s = it && it.suggestion;
@@ -675,10 +677,14 @@
       var d = it.display, out = [];
       var target = targetOf(it, chosen);
       if (triage && (d === 'ready' || d === 'check' || d === 'choose' || (d === 'new_tx' && chosen))) {
-        var c = u.btn(T('confirm'), 'btn-primary inbx-confirm', function () { confirmIt(it, target, 'apply', c); });
+        // the button says what «تأكيد» really does: a customs declaration / an appointment card is also approved on the
+        // transaction (inbox_confirm), so its label and the line under it say so BEFORE the click (UI/UX quick win)
+        var ck = it.kind === 'customs_declaration' && it.declaration_stage === 'final' ? '' : (CONFIRM_KIND[it.kind] || '');   // a final declaration is only saved
+        var c = u.btn(T('confirm' + ck), 'btn-primary inbx-confirm', function () { confirmIt(it, target, 'apply', c); });
         c.disabled = !target;
         if (target) c.setAttribute('title', T('confirm_title', { ref: target.ref || '' }));
         out.push(c);
+        if (target) out.push(el('span', { class: 'text-xs text-muted inbx-confirm-note', text: T('confirm_note' + ck, { ref: target.ref || '' }) }));
       }
       // «معاملة جديدة»: whenever the server allows it (also when a closed / importer-only match is shown: a new shipment
       // may reuse a container number, DEC-02); the main button only when nothing was found
