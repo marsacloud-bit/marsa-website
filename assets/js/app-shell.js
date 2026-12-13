@@ -178,6 +178,8 @@
       { id: 'alerts', key: 'ops.nav_alerts', href: 'admin.html#alerts', icon: 'bell', allow: R.staff, badge: 'alerts' },
       { id: 'schedule', key: 'ops.nav_schedule', href: 'admin.html#schedule', icon: 'calendar', allow: R.staff },
       { id: 'exceptions', key: 'ops.nav_exceptions', href: 'admin.html#exceptions', icon: 'flag', allow: R.staff },
+      // owner ج8 phase 1: «سجل الحاويات» — read only (assets/js/ops/containers-register.js), right after the exceptions (as plat-chrome.js)
+      { id: 'containers_register', key: 'ops.nav_containers_register', href: 'admin.html#containers_register', icon: 'container', allow: R.staff },
       { id: 'parties', key: 'ops.nav_parties', href: 'admin.html#parties', icon: 'truck', allow: R.staff },
       { id: 'drivers', key: 'ops.nav_drivers', href: 'admin.html#drivers', icon: 'users', allow: R.staff }
     ] },
@@ -251,7 +253,7 @@
   var PAGE_NAV = { platform: 'platform', ocr: 'ocr', bulk: 'bulk', portal: 'portal', help: 'help', offline: null };
   var OPS_NAV = {
     ar: { 'ops.nav_group': 'العمليات', 'ops.nav_alerts': 'التنبيهات', 'ops.nav_schedule': 'الجدول اليومي', 'ops.nav_exceptions': 'الاستثناءات',
-      'ops.nav_parties': 'الجهات والناقلون', 'ops.nav_drivers': 'السائقون', 'ops.nav_requirements': 'قواعد المستندات', 'ops.nav_alerts_badge': 'التنبيهات المفتوحة: {n}',
+      'ops.nav_parties': 'الجهات والناقلون', 'ops.nav_drivers': 'السائقون', 'ops.nav_containers_register': 'سجل الحاويات', 'ops.nav_requirements': 'قواعد المستندات', 'ops.nav_alerts_badge': 'التنبيهات المفتوحة: {n}',
       'fin.nav_group': 'المالية التشغيلية', 'fin.nav_costs': 'فواتير الموردين', 'fin.nav_payables': 'المستحقات والمدفوعات',
       'fin.nav_margins': 'الهامش والتكاليف', 'fin.nav_demurrage': 'الأرضيات والغرامات',
       'pay.nav_payments': 'السدادات والمصروفات', 'pay.nav_custody': 'عهدة العملاء', 'fee.nav_title': 'فواتير المعاملات وسداداتها',
@@ -266,7 +268,7 @@
       'inbx.nav_today': 'الوارد اليوم', 'inbx.nav_today_badge': 'بانتظارك في الوارد اليوم: {n}',
       'app.grp_support': 'المساعدة', 'app.nav_help': 'دليل الاستخدام' },
     en: { 'ops.nav_group': 'Operations', 'ops.nav_alerts': 'Alerts', 'ops.nav_schedule': 'Daily schedule', 'ops.nav_exceptions': 'Exceptions',
-      'ops.nav_parties': 'Parties & carriers', 'ops.nav_drivers': 'Drivers', 'ops.nav_requirements': 'Document rules', 'ops.nav_alerts_badge': 'Open alerts: {n}',
+      'ops.nav_parties': 'Parties & carriers', 'ops.nav_drivers': 'Drivers', 'ops.nav_containers_register': 'Containers register', 'ops.nav_requirements': 'Document rules', 'ops.nav_alerts_badge': 'Open alerts: {n}',
       'fin.nav_group': 'Operating finance', 'fin.nav_costs': 'Supplier invoices', 'fin.nav_payables': 'Payables & payments',
       'fin.nav_margins': 'Margins & costs', 'fin.nav_demurrage': 'Storage & demurrage',
       'pay.nav_payments': 'Payments & disbursements', 'pay.nav_custody': 'Client custody', 'fee.nav_title': 'Transaction fee invoices',

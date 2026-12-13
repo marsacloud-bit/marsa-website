@@ -1134,7 +1134,7 @@
   var NAV_EXTERNAL = ['bulk', 'ocr', 'platform', 'help'];  // G7: help = the user guide (help.html), the "link from admin"
   // daily work → G3 operations → G6a reports & search → G6b messaging → G4 operating finance → G5 billing → management (unknown module views go last, stable)
   // owner message 2026-12-12 (2): «الوارد اليوم» (inbox_today) is daily work, right after «المعاملات»
-  var NAV_ORDER = ['dashboard', 'requests', 'transactions', 'register', 'inbox_today', 'clients', 'messages', 'imports', 'archive_entry', 'alerts', 'schedule', 'exceptions', 'parties', 'drivers',
+  var NAV_ORDER = ['dashboard', 'requests', 'transactions', 'register', 'inbox_today', 'clients', 'messages', 'imports', 'archive_entry', 'alerts', 'schedule', 'exceptions', 'containers_register', 'parties', 'drivers',
     'search', 'reports', 'transport_sheet', 'fasah_recon',
     'inbox', 'contacts', 'templates', 'channels',
     'costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra',
@@ -1148,7 +1148,7 @@
   // #transactions still works and opens the register, see route()).
   var NAV_GROUPS = [
     { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'inbox_today', 'clients', 'messages', 'imports', 'archive_entry'] },
-    { id: 'ops', items: ['alerts', 'schedule', 'exceptions', 'parties', 'drivers'] },
+    { id: 'ops', items: ['alerts', 'schedule', 'exceptions', 'containers_register', 'parties', 'drivers'] },
     { id: 'reports', items: ['search', 'reports', 'transport_sheet', 'fasah_recon'] },
     { id: 'msg', items: ['inbox', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },

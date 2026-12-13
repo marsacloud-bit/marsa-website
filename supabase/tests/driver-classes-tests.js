@@ -284,7 +284,7 @@ async function secUi() {
   await check('wiring: nav item in «التشغيل» after «الجهات والناقلون» (admin.js + app-shell.js); admin.html loads drivers.js before admin.js; sw.js precaches it; supa.js exports the two calls', () => {
     const ad = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8'), sh = fs.readFileSync(path.join(ROOT, 'assets/js/app-shell.js'), 'utf8');
     const h = fs.readFileSync(path.join(ROOT, 'admin.html'), 'utf8'), sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), su = fs.readFileSync(path.join(ROOT, 'assets/js/supa.js'), 'utf8');
-    return (/\{ id: 'ops', items: \['alerts', 'schedule', 'exceptions', 'parties', 'drivers'\] \}/.test(ad) && /'parties', 'drivers',\n    'search'/.test(ad)
+    return (/\{ id: 'ops', items: \['alerts', 'schedule', 'exceptions', 'containers_register', 'parties', 'drivers'\] \}/.test(ad) && /'containers_register', 'parties', 'drivers',\n    'search'/.test(ad)
       && /\{ id: 'drivers', key: 'ops\.nav_drivers', href: 'admin\.html#drivers', icon: 'users', allow: R\.staff \}/.test(sh)
       && h.indexOf('assets/js/ops/drivers.js') > h.indexOf('assets/js/ops/parties.js') && h.indexOf('assets/js/ops/drivers.js') < h.indexOf('assets/js/admin.js')
       && sw.includes("'assets/js/ops/drivers.js'") && /listDriversDirectory: listDriversDirectory, saveDriverEntry: saveDriverEntry/.test(su)

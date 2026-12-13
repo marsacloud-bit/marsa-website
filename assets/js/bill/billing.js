@@ -357,7 +357,7 @@
   }
 
   /* ==================================================================
-     New billing intent «غرض فوترة جديد»: find tx → purpose → currency → add eligible
+     Prepare invoice «تجهيز فاتورة» (a new billing intent): find tx → purpose → currency → add eligible
      ================================================================== */
   function newIntentDialog(B, api, presetTx) {
     var U = B.U, F = B.F, el = B.el, t = B.t;

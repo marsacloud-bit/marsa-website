@@ -359,7 +359,7 @@
       already_sent: 'أُرسل هذا الرد من قبل؛ لا يُرسل مرة ثانية.',
       send_unknown: 'نتيجة إرسال سابق غير معروفة؛ لا يُعاد الإرسال قبل حسمها بالمطابقة أو بقرار مسؤول.',
       not_retryable: 'لا تُعاد هذه المحاولة: ربما استلم المزود الطلب، أو أن الخطأ نهائي.',
-      wa_window_closed: 'انتهت نافذة الـ ٢٤ ساعة في واتساب منذ آخر رسالة من هذا الرقم؛ لا يُرسل رد حر.',
+      wa_window_closed: 'انتهت نافذة الـ 24 ساعة في واتساب منذ آخر رسالة من هذا الرقم؛ لا يُرسل رد حر.',
       channel_not_connected: 'القناة غير متصلة. افحص القناة من «القنوات والإعدادات» أولًا.',
       channel_disabled: 'الإرسال موقوف على هذه القناة.',
       auto_reply_disabled_v1: 'الردود الآلية غير مفعلة في الإصدار الأول.',
@@ -3452,6 +3452,43 @@
   function listContainers(txId) {
     return online(function (c) { return c.from('containers').select('*').eq('transaction_id', txId).order('container_no'); });
   }
+  // owner ج8 phase 1 «سجل الحاويات» (assets/js/ops/containers-register.js): READ ONLY, a plain RLS read (containers_select →
+  // can_read_transaction, i.e. the caller's branches; transactions_select the same). The org's containers of live sea
+  // transactions (not drafts, not cancelled, not Ro-Ro) with the transaction (+ client), the return yard and the empty-return
+  // proofs. Pages of 500 up to f.cap (default 2000, ≤ 5000). The house B/L is an optional column (OPT_COLS).
+  // f = { status: 'open' (default) | 'closed' | 'all', cap, orgId } → { data: { items, total, truncated } }
+  var CREG_OPEN = ['pending', 'evidence_submitted', 'disputed'], CREG_CLOSED = ['returned_verified', 'waived'];
+  var CREG_COLS = 'id,transaction_id,container_no,container_type,size_type,bl_id,operational_state,gate_out_at,delivered_at,' +
+    'return_deadline,return_location,return_yard_party_id,return_status,returned_at,evidence_received_at,updated_at,created_at,';
+  var CREG_TX = 'id,ref,branch_id,client_id,mode,operation,cargo_unit_type,bl_number,is_draft,cancelled_at,operational_status,status_changed_at';
+  var CREG_EMBEDS = 'parties!containers_return_yard_fk(name_ar,name_en),empty_return_proofs!empty_return_proofs_container_fk(id,status,created_at)';
+  function listContainersRegister(f) {
+    f = f || {};
+    var st = f.status === 'closed' || f.status === 'all' ? f.status : 'open';
+    var cap = Math.min(Math.max(parseInt(f.cap, 10) || 2000, 1), 5000);
+    return inActiveOrg(f.orgId, function (oid) {
+      var items = [];
+      function page(offset) {
+        return optRead('transactions', function (c, oc) {
+          var q = c.from('containers').select(CREG_COLS + 'transactions!inner(' + CREG_TX + oc + ',clients(name_ar,name_en)),' + CREG_EMBEDS, { count: 'exact' })
+            .eq('org_id', oid).eq('transactions.mode', 'sea').eq('transactions.is_draft', false).is('transactions.cancelled_at', null)
+            .neq('transactions.cargo_unit_type', 'roro');
+          if (st === 'open') q = q.in('return_status', CREG_OPEN);
+          else if (st === 'closed') q = q.in('return_status', CREG_CLOSED);
+          q = st === 'closed' ? q.order('returned_at', { ascending: false, nullsFirst: false }) : q.order('return_deadline', { ascending: true, nullsFirst: true });
+          return range(q.order('container_no').order('id'), { limit: Math.min(500, cap - offset), offset: offset });
+        }).then(function (r) {
+          if (r.error) return r;
+          var got = Array.isArray(r.data) ? r.data : [];
+          items = items.concat(got);
+          var total = r.count != null ? r.count : items.length;
+          if (got.length && items.length < total && items.length < cap) return page(items.length);
+          return ok({ items: items, total: total, truncated: total > items.length });
+        });
+      }
+      return page(0);
+    });
+  }
   function addContainer(txId, row) {
     return getTransaction(txId).then(function (r) {
       if (r.error) return r;
@@ -5997,7 +6034,7 @@
     listDaftraSupplierLinks: listDaftraSupplierLinks, unlinkDaftraSupplier: unlinkDaftraSupplier, requestDaftraPurchaseDraft: requestDaftraPurchaseDraft,
     // G6a portal, dashboards, advanced search, reports & export log (docs/online/G6A_SPEC.md §8)
     searchRecords: searchRecords, dashOps: dashOps, dashFinance: dashFinance, dashManagement: dashManagement,
-    reportTransactions: reportTransactions, reportContainers: reportContainers, reportTrips: reportTrips,
+    reportTransactions: reportTransactions, reportContainers: reportContainers, listContainersRegister: listContainersRegister, reportTrips: reportTrips,
     logReportExport: logReportExport, listReportExports: listReportExports,
     listMyContainers: listMyContainers, portalInvoices: portalInvoices,
     // legacy step 8: reports, dashboards, alerts, audit trail, e-mail code login (docs/online/LEGACY_REPORTS_AR.md)

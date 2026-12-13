@@ -28,9 +28,10 @@
 
   // the owner's order (2026-11-23); ids of app-shell.js NAV
   // owner message 2026-12-12 (2): «الوارد اليوم» (inbox_today, the one upload place) in «daily» right after «المعاملات»
+  // owner ج8 phase 1 (2026-12-13): «سجل الحاويات» (containers_register) in «ops» right after the exceptions
   var GROUPS = [
     { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'inbox_today', 'clients', 'ocr', 'alerts', 'schedule'] },
-    { id: 'ops', items: ['exceptions', 'parties', 'drivers', 'bulk', 'imports', 'archive_entry'] },
+    { id: 'ops', items: ['exceptions', 'containers_register', 'parties', 'drivers', 'bulk', 'imports', 'archive_entry'] },
     { id: 'msg', items: ['inbox', 'messages', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'reports', items: ['reports', 'transport_sheet', 'fasah_recon', 'changes'] },

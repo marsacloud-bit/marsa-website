@@ -255,3 +255,38 @@ button.ops-kpi { font: inherit; color: inherit; width: 100%; cursor: pointer; }
 .txd-step-remind { display: block; padding: 10px 12px; border: 1px solid #E8B900; border-inline-start: 5px solid #E8B900; font-weight: 700; color: #5A4500; animation: marsa-remind-glow2 2.4s ease-in-out infinite; }
 @keyframes marsa-remind-glow2 { 0%, 100% { box-shadow: 0 0 0 0 rgba(232, 185, 0, 0); background: #FEF6D8; } 50% { box-shadow: 0 0 0 5px rgba(232, 185, 0, .28); background: #FDEDB0; } }
 @media (prefers-reduced-motion: reduce) { .txd-step-remind { animation: none; } }
+
+/* ---- owner ج8 phase 1 (2026-12-13): «سجل الحاويات» #containers_register (ops/containers-register.js), read only ---- */
+.ops-creg .ops-creg-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
+.ops-creg-today .app-card-body { display: flex; flex-direction: column; gap: 10px; }
+.ops-creg-today-empty { margin: 0; font-weight: 600; color: #15803d; }
+.ops-creg-bucket { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; min-width: 0; }
+.ops-creg-bucket-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: var(--fs-sm, .95rem); }
+.ops-creg-parts { display: flex; flex-direction: column; gap: 6px; }
+.ops-creg-part { margin: 0; font-weight: 600; }
+.ops-creg-na { margin: 0; color: var(--text-muted, #6b7280); font-size: var(--fs-sm, .9rem); }
+.ops-creg-na .ops-creg-part { font-weight: 600; }
+.ops-creg-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ops-creg-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2, #f7f7f5); min-width: 0; }
+.ops-creg-why { font-weight: 600; }
+.ops-creg-why.is-danger, .ops-creg-next.is-danger .cell-main { color: #b91c1c; }
+.ops-creg-why.is-warning, .ops-creg-next.is-warning .cell-main { color: #8a6500; }
+.ops-creg-next.is-success .cell-main { color: #15803d; }
+.ops-creg-next { display: inline-flex; flex-direction: column; }
+.ops-creg tr.is-late td:first-child { box-shadow: inset -4px 0 0 #b91c1c; }
+[dir="ltr"] .ops-creg tr.is-late td:first-child { box-shadow: inset 4px 0 0 #b91c1c; }
+.ops-creg-exmsg { display: block; min-height: 1.2em; font-size: var(--fs-sm, .9rem); }
+.ops-creg-exmsg.is-error { color: #b91c1c; }
+/* phones (375 px): no horizontal scroll — each row becomes a card, the column name before each value */
+@media (max-width: 640px) {
+  .ops-creg .ops-table-wrap { overflow-x: visible; }
+  .ops-creg .ops-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ops-creg .ops-table, .ops-creg .ops-table tbody, .ops-creg .ops-table tr, .ops-creg .ops-table td { display: block; width: 100%; }
+  .ops-creg .ops-table tr { border: 1px solid var(--border); border-radius: 10px; margin-block-end: 10px; padding: 6px 10px; }
+  .ops-creg .ops-table td { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px; padding: 4px 0; border: 0; white-space: normal; }
+  .ops-creg .ops-table td.is-nowrap { white-space: normal; }
+  .ops-creg .ops-table td::before { content: attr(data-label); font-weight: 600; color: var(--text-muted, #6b7280); }
+  .ops-creg .ops-toolbar { flex-wrap: wrap; }
+  .ops-creg .ops-toolbar .toolbar-search, .ops-creg .ops-toolbar select { min-width: 0; max-width: 100%; }
+  .ops-creg .ops-creg-item { flex-direction: column; }
+}
