@@ -780,6 +780,14 @@
       .map(function (id) { return { id: id, allow: opsRoleSet(OPS.views[id].allow), ops: OPS.views[id] }; });
   }
   function allowedViews() { return VIEWS.concat(opsViewList()).filter(function (v) { return canAny(v.allow); }); }
+  // owner message 2026-12-12 (1), design §أ: «معاملة جديدة» opens «الوارد اليوم» (#inbox_today), the one upload place.
+  // Only when this user may upload there: the view is loaded and allowed, and a msgTriage role (inbox/today.js shows the
+  // drop zone to triage roles only — e.g. a supervisor may create a transaction but not upload there). Else null: the
+  // old reading page (ocr.html#new-tx) stays the primary «معاملة جديدة» action, as before.
+  function intakeHref() {
+    var v = opsView('inbox_today');
+    return v && canAny(opsRoleSet(v.allow)) && canAny(R.msgTriage) ? '#inbox_today' : null;
+  }
   function activeOrgName() {
     var o = (S.orgs || []).filter(function (x) { return x && x.org_id === S.orgId; })[0];
     return o ? ((isEn() && o.name_en) || o.name_ar || o.name_en || null) : null;
@@ -824,7 +832,9 @@
       query: parseHash().query, hashQuery: hashQuery,
       // owner decision 2026-11-18: the register (the merged «المعاملات») offers «معاملة جديدة» like the old list did;
       // null when the user may not create one (the same rule as the old list's button)
-      newTx: branchesFor(R.opsWriter).length > 0 ? function () { txNew(); } : null
+      newTx: branchesFor(R.opsWriter).length > 0 ? function () { txNew(); } : null,
+      // owner message 2026-12-12 (1): where the primary «معاملة جديدة» goes (null → the old reading page stays primary)
+      intakeHref: branchesFor(R.opsWriter).length > 0 ? intakeHref() : null
     };
   }
   // '#search?container_no=MSCU1&status=transport&status=appointment' → { container_no: 'MSCU1', status: ['transport', 'appointment'] }
@@ -1123,9 +1133,10 @@
   // Each link carries data-nav-id so MarsaShell.setActive / setBadge('alerts') find it.
   var NAV_EXTERNAL = ['bulk', 'ocr', 'platform', 'help'];  // G7: help = the user guide (help.html), the "link from admin"
   // daily work → G3 operations → G6a reports & search → G6b messaging → G4 operating finance → G5 billing → management (unknown module views go last, stable)
-  var NAV_ORDER = ['dashboard', 'requests', 'transactions', 'register', 'clients', 'messages', 'imports', 'archive_entry', 'alerts', 'schedule', 'exceptions', 'parties', 'drivers',
+  // owner message 2026-12-12 (2): «الوارد اليوم» (inbox_today) is daily work, right after «المعاملات»
+  var NAV_ORDER = ['dashboard', 'requests', 'transactions', 'register', 'inbox_today', 'clients', 'messages', 'imports', 'archive_entry', 'alerts', 'schedule', 'exceptions', 'parties', 'drivers',
     'search', 'reports', 'transport_sheet', 'fasah_recon',
-    'inbox', 'inbox_today', 'contacts', 'templates', 'channels',
+    'inbox', 'contacts', 'templates', 'channels',
     'costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra',
     'team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'];
   // Owner decision 2026-11-19 (docs/owner/sections-decisions.md, the nine headings of the sections list): the nav is
@@ -1136,10 +1147,10 @@
   // 'transactions' only shows when the register module is missing (the owner merged the old list into the register;
   // #transactions still works and opens the register, see route()).
   var NAV_GROUPS = [
-    { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'clients', 'messages', 'imports', 'archive_entry'] },
+    { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'inbox_today', 'clients', 'messages', 'imports', 'archive_entry'] },
     { id: 'ops', items: ['alerts', 'schedule', 'exceptions', 'parties', 'drivers'] },
     { id: 'reports', items: ['search', 'reports', 'transport_sheet', 'fasah_recon'] },
-    { id: 'msg', items: ['inbox', 'inbox_today', 'contacts', 'templates', 'channels'] },
+    { id: 'msg', items: ['inbox', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'] },
     { id: 'pages', items: ['ext:bulk', 'ext:ocr', 'ext:help', 'ext:platform'] },
@@ -1856,7 +1867,12 @@
       var actions = [];
       if (ops) {
         actions.push(el('a', { class: 'btn btn-ghost', href: '#requests', text: t('tdy_requests') }));
-        actions.push(el('a', { class: 'btn btn-primary', href: 'ocr.html#new-tx', 'data-act': 'new-tx-read' }, [svgIcon('plus'), t('tdy_new_read')]));
+        // owner message 2026-12-12 (1): ONE «معاملة جديدة» → «الوارد اليوم»; the old reading page stays as a small link
+        var inHref = intakeHref();
+        // (no inHref: the user cannot upload there → the old reading page stays the one main action, as before)
+        if (inHref) actions.push(el('a', { class: 'btn btn-sm btn-ghost', href: 'ocr.html#new-tx', 'data-act': 'new-tx-read', text: t('tdy_new_read_old') }));
+        actions.push(el('a', { class: 'btn btn-primary', href: inHref || 'ocr.html#new-tx', 'data-act': inHref ? 'new-tx-intake' : 'new-tx-read' },
+          [svgIcon('plus'), t(inHref ? 'tdy_new' : 'tdy_new_read')]));
       }
       out.appendChild(el('div', { class: 'tdy-head' }, [
         el('div', null, [el('h1', { class: 'tdy-title', text: t('tdy_title') }), el('p', { class: 'tdy-sub', text: hello + t('tdy_sub_sep') + t('tdy_sub') })]),
@@ -2766,7 +2782,13 @@
       var canNew = branchesFor(R.opsWriter).length > 0;
       // legacy step 8: the full register (advanced + column filters, attention, follow-up export) when its module is loaded
       var regLink = opsView('register') ? el('a', { class: 'btn btn-sm btn-ghost', href: '#register', 'data-act': 'open-register', text: opsT('lrpt.open_register', null, 'كشف المعاملات') }) : null;
-      var acts = [regLink, canNew ? dBtn([svgIcon('plus'), t('txnew_btn')], 'btn-primary', function () { txNew(); }) : null].filter(Boolean);
+      // owner message 2026-12-12 (1): the primary «معاملة جديدة» opens «الوارد اليوم» when this user may upload there;
+      // the manual form stays as a small secondary «إدخال يدوي» (nothing removed)
+      var inHref = canNew ? intakeHref() : null;
+      var acts = [regLink,
+        inHref ? el('a', { class: 'btn btn-sm btn-primary', href: inHref, 'data-act': 'new-tx-intake' }, [svgIcon('plus'), t('txnew_btn')]) : null,
+        canNew ? (inHref ? dBtn(t('txnew_manual'), 'btn-ghost', function () { txNew(); })
+          : dBtn([svgIcon('plus'), t('txnew_btn')], 'btn-primary', function () { txNew(); })) : null].filter(Boolean);
       var out = frag(dHead(viewLabel('transactions'), t('transactions_sub'), acts.length ? acts : null));
       var multi = S.branches.length > 1;
       var tools = [filterSelect('transactions', 'status', t('col_op_status'), ownerStatusOptions(f.status))];

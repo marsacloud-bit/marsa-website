@@ -142,6 +142,9 @@
       mail_unverified: 'لم يُتحقق من هوية المرسل',
       mail_chip: 'من الإيميل',
       mail_card_title: 'إيميل المعاملات',
+      // owner message 2026-12-12 (3): the small button that stands for the card while the mailbox is not on
+      mail_off_link: 'إيميل المعاملات (متوقف) — الإعدادات', mail_off_link_view: 'إيميل المعاملات (متوقف) — التفاصيل',
+      mail_unset_link: 'إيميل المعاملات (غير مُعدّ) — الإعدادات',
       mail_card_sub: 'صندوق بريد مخصص لاستلام مستندات المعاملات. الملفات تدخل «الوارد اليوم» ولا تُحفظ في معاملة قبل تأكيدك.',
       mail_note: 'لا يُرسل أي بريد من النظام. كلمة مرور البريد يضبطها الدعم الفني، ولا تظهر هنا.',
       mail_on: 'الاستلام يعمل', mail_off: 'الاستلام متوقف', mail_not_set: 'لم يُضبط بعد',
@@ -336,6 +339,8 @@
       mail_unverified: "The sender's identity was not verified",
       mail_chip: 'From e-mail',
       mail_card_title: 'Transactions mailbox',
+      mail_off_link: 'Transactions mailbox (off) — settings', mail_off_link_view: 'Transactions mailbox (off) — details',
+      mail_unset_link: 'Transactions mailbox (not set up) — settings',
       mail_card_sub: 'A mailbox only for transaction documents. The files go to Today\'s inbox and are saved to a transaction only after you confirm.',
       mail_note: 'The system never sends e-mail. The mailbox password is set by technical support and is never shown here.',
       mail_on: 'Intake is on', mail_off: 'Intake is off', mail_not_set: 'Not set up yet',

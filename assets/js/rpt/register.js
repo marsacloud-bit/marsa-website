@@ -149,11 +149,20 @@
     // owner note 2026-11-20 (3أ): a new transaction starts by reading its documents — «معاملة جديدة بالقراءة» (the one
     // prominent action) opens ocr.html#new-tx (client first, then B/L + invoice + packing list); the manual form stays as a
     // quieter «إدخال يدوي» (hidden, not removed)
-    var newTxBtn = typeof api.newTx === 'function'
+    // owner message 2026-12-12 (1), design §أ: ONE «معاملة جديدة» opens «الوارد اليوم» (#inbox_today: drop the files, the
+    // system sorts them) when opsApi.intakeHref says this user may upload there; the old reading page and the manual form
+    // stay as small secondary links («الطريقة القديمة (بالقراءة)», «إدخال يدوي»). No intakeHref (the view is missing or
+    // the user has no upload role there) → the old reading page stays the primary action, as before.
+    var canNew = typeof api.newTx === 'function';
+    var intakeHref = canNew && typeof api.intakeHref === 'string' && api.intakeHref ? api.intakeHref : null;
+    var newTxBtn = canNew
       ? U.btn(lt('new_tx_manual'), 'btn-ghost', function () { api.newTx(); }, { 'data-act': 'new-tx' }) : null;
-    var readTxBtn = typeof api.newTx === 'function'
-      ? el('a', { class: 'btn btn-sm btn-primary', href: 'ocr.html#new-tx', 'data-act': 'new-tx-read', text: lt('new_tx_read') }) : null;
-    root.appendChild(U.head(lt('reg_title'), lt('reg_sub'), [el('a', { class: 'btn btn-sm btn-ghost', href: '#attention_rules', text: lt('rules_link') }), newTxBtn, readTxBtn].filter(Boolean)));
+    var readTxBtn = canNew
+      ? el('a', { class: intakeHref ? 'btn btn-sm btn-ghost' : 'btn btn-sm btn-primary', href: 'ocr.html#new-tx', 'data-act': 'new-tx-read',
+        text: lt(intakeHref ? 'new_tx_read_old' : 'new_tx_read') }) : null;
+    var intakeBtn = intakeHref
+      ? el('a', { class: 'btn btn-sm btn-primary', href: intakeHref, 'data-act': 'new-tx-intake', text: lt('new_tx') }) : null;
+    root.appendChild(U.head(lt('reg_title'), lt('reg_sub'), [el('a', { class: 'btn btn-sm btn-ghost', href: '#attention_rules', text: lt('rules_link') }), newTxBtn, readTxBtn, intakeBtn].filter(Boolean)));
     if (!K.hasFn(api, 'reportTransactions')) { root.appendChild(U.alertBox('warning', t('api_missing', { fn: 'reportTransactions' }))); return; }
     var bannerBox = el('div', { class: 'lrpt-banner-box', 'aria-live': 'polite' });
     var dftBox = el('div', { class: 'lrpt-dft-banner-box', 'aria-live': 'polite' });

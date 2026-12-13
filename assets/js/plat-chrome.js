@@ -27,10 +27,11 @@
   var GRP_KEY = 'marsa_plat_groups';     // per device: {groupId: true (open) | false (closed)}
 
   // the owner's order (2026-11-23); ids of app-shell.js NAV
+  // owner message 2026-12-12 (2): «الوارد اليوم» (inbox_today, the one upload place) in «daily» right after «المعاملات»
   var GROUPS = [
-    { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'clients', 'ocr', 'alerts', 'schedule'] },
+    { id: 'daily', items: ['dashboard', 'requests', 'register', 'transactions', 'inbox_today', 'clients', 'ocr', 'alerts', 'schedule'] },
     { id: 'ops', items: ['exceptions', 'parties', 'drivers', 'bulk', 'imports', 'archive_entry'] },
-    { id: 'msg', items: ['inbox', 'inbox_today', 'messages', 'contacts', 'templates', 'channels'] },
+    { id: 'msg', items: ['inbox', 'messages', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'reports', items: ['reports', 'transport_sheet', 'fasah_recon', 'changes'] },
     { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'errors', 'legacy_import'] },

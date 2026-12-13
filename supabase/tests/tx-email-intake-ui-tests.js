@@ -274,6 +274,8 @@ async function show(o) {
 }
 const rowOf = (v, id) => v.root.querySelector('li.inbx-row[data-item="' + id + '"]');
 const allEls = (n, out) => { out = out || []; n.children.forEach(c => { out.push(c); allEls(c, out); }); return out; };
+// owner message 2026-12-12 (3): while the mailbox is not on, only a small button stands for the card; this opens it
+const openOff = async v => { const b = v.root.querySelector('button.inbx-mail-open'); if (b) { b.click(); await settle(5); } return !!b; };
 const noPassword = v => !v.root.querySelectorAll('input').some(i => /password/i.test(i.getAttribute('type') || '') || /password/i.test(i.getAttribute('name') || ''));
 
 (async () => {
@@ -382,13 +384,29 @@ const noPassword = v => !v.root.querySelectorAll('input').some(i => /password/i.
   check('stop without a reason: refused on the screen, nothing sent', () => (!v.calls('txMailSetEnabled').length && !v.root.querySelector('.inbx-mail-stop-err').hidden) || 'reason');
   v.root.querySelector('textarea.inbx-mail-stop-reason').value = 'تجريبي — رسائل غريبة';
   v.root.querySelector('button.inbx-mail-stop-do').click(); await settle(30);
-  check('… with a reason: txMailSetEnabled {orgId, on:false, reason}; the card redrawn off (no start for non-admin)', () =>
+  check('… with a reason: txMailSetEnabled {orgId, on:false, reason}; the card folds to the small «(متوقف) — التفاصيل» button (no start for non-admin)', () =>
     (J(v.calls('txMailSetEnabled').map(x => x[1])) === J([{ orgId: ORG, on: false, reason: 'تجريبي — رسائل غريبة' }])
-      && v.root.querySelector('.inbx-mail-sum').textContent.indexOf(D.ar.mail_off) !== -1 && !v.root.querySelector('button.inbx-mail-start')
-      && !v.root.querySelector('button.inbx-mail-stop')) || J(v.rc));
+      && !v.root.querySelector('.inbx-mail-card') && v.root.querySelector('button.inbx-mail-open').textContent === D.ar.mail_off_link_view
+      && !v.root.querySelector('button.inbx-mail-start') && !v.root.querySelector('button.inbx-mail-stop')) || J(v.rc));
+  await openOff(v);
+  check('… the small button opens the same card, off (no start for non-admin, no stop)', () =>
+    (v.root.querySelector('.inbx-mail-card').open === true && v.root.querySelector('.inbx-mail-sum').textContent.indexOf(D.ar.mail_off) !== -1
+      && !v.root.querySelector('button.inbx-mail-start') && !v.root.querySelector('button.inbx-mail-stop') && !v.root.querySelector('button.inbx-mail-open')) || 'open');
   v = await show({ box: box({ enabled: false }) });
-  check('triage, intake off: no «تشغيل الاستلام» (admins only)', () => (!v.root.querySelector('button.inbx-mail-start') && !v.root.querySelector('button.inbx-mail-stop')) || 'start');
+  check('owner 2026-12-12 (3), intake off: no big card, one small button «إيميل المعاملات (متوقف) — التفاصيل»; the upload area comes before the mailbox', () => {
+    const kids = v.root.children, iUp = kids.findIndex(n => /\binbx-intake\b/.test(n.className || '')), iMail = kids.findIndex(n => /\binbx-mail-host\b/.test(n.className || ''));
+    return (!v.root.querySelector('.inbx-mail-card') && v.root.querySelector('button.inbx-mail-open').textContent === D.ar.mail_off_link_view
+      && iUp !== -1 && iMail !== -1 && iUp < iMail) || J([iUp, iMail]);
+  });
+  await openOff(v);
+  check('triage, intake off (card opened): no «تشغيل الاستلام» (admins only)', () => (!!v.root.querySelector('.inbx-mail-card') && !v.root.querySelector('button.inbx-mail-start') && !v.root.querySelector('button.inbx-mail-stop')) || 'start');
+  { const c = v.root.querySelector('.inbx-mail-card'); c.open = false; c.dispatch('toggle'); await settle(5); }
+  check('closing the card of a mailbox that is not on folds it back to the small button', () =>
+    (!v.root.querySelector('.inbx-mail-card') && !!v.root.querySelector('button.inbx-mail-open')) || 'fold');
   v = await show({ admin: true, roles: ['admin'], box: box({ enabled: false, last_error: 'not_configured' }), senders: [{ id: 's1', kind: 'domain', value: 'example.com', rule: 'allow', note: 'تجريبي — وكيل' }, { id: 's2', kind: 'address', value: 'spam@example.net', rule: 'deny', note: null }] });
+  check('admin, off: only the small «إيميل المعاملات (متوقف) — الإعدادات» button until clicked', () =>
+    (!v.root.querySelector('.inbx-mail-card') && v.root.querySelector('button.inbx-mail-open').textContent === D.ar.mail_off_link) || 'small');
+  await openOff(v);
   check('admin, off: «تشغيل الاستلام» enabled; the settings (address, branch, 3 policies with words, daily limit) and the senders; no password field', () => {
     const c = v.root.querySelector('.inbx-mail-card');
     const pols = c.querySelectorAll('input.inbx-mail-pol').map(r => [r.value, r.checked]);
@@ -406,6 +424,7 @@ const noPassword = v => !v.root.querySelectorAll('input').some(i => /password/i.
   check('… while on, the address is locked (disabled with the words)', () =>
     (v.root.querySelector('input.inbx-mail-address').disabled === true && v.root.querySelector('.inbx-mail-settings').textContent.indexOf(D.ar.mail_address_locked) !== -1) || 'lock');
   v = await show({ admin: true, roles: ['admin'], box: box({ enabled: false }) });
+  await openOff(v);
   { const c = v.root.querySelector('.inbx-mail-card');
     c.querySelector('select.inbx-mail-branch').value = 'b2';
     { const r = c.querySelectorAll('input.inbx-mail-pol')[2]; r.checked = true; r.dispatch('change'); }
@@ -415,7 +434,10 @@ const noPassword = v => !v.root.querySelectorAll('input').some(i => /password/i.
   check('save: txMailBoxSave {orgId, payload} with the changed fields only', () =>
     J(v.calls('txMailBoxSave').map(x => x[1])) === J([{ orgId: ORG, payload: { branch_id: 'b2', policy: 'allowlist_only', daily_cap: 120 } }]) || J(v.rc));
   v = await show({ admin: true, roles: ['admin'], box: null, saveErr: 'MRS_TXMAIL_FORBIDDEN' });
-  check('admin without a box: the card open, «لم يُضبط بعد», start disabled with the words', () => {
+  check('admin without a box: only the small «إيميل المعاملات (غير مُعدّ) — الإعدادات» button until clicked', () =>
+    (!v.root.querySelector('.inbx-mail-card') && v.root.querySelector('button.inbx-mail-open').textContent === D.ar.mail_unset_link) || 'small');
+  await openOff(v);
+  check('admin without a box (button clicked): the card open, «لم يُضبط بعد», start disabled with the words', () => {
     const c = v.root.querySelector('.inbx-mail-card');
     return (c.open === true && c.querySelector('.inbx-mail-sum').textContent.indexOf(D.ar.mail_not_set) !== -1 && c.querySelector('button.inbx-mail-start').disabled === true
       && c.querySelector('.inbx-mail-start-need').textContent === D.ar.mail_start_need) || c.textContent;
@@ -429,6 +451,7 @@ const noPassword = v => !v.root.querySelectorAll('input').some(i => /password/i.
     (v.calls('txMailBoxSave').length === 1 && v.calls('txMailBoxSave')[0][1].payload.address === 'no-reply@example.com'
       && v.log.toasts.some(t => t[0] === 'هذا العنوان لا يمكن ربطه (بريد مشترك أو مستخدم في مكان آخر)' && t[1] === 'danger')) || J(v.log.toasts));
   v = await show({ admin: true, roles: ['admin'], box: box({ enabled: false }), senders: [{ id: 's1', kind: 'domain', value: 'example.com', rule: 'allow', note: null }] });
+  await openOff(v);
   { const c = v.root.querySelector('.inbx-mail-card');
     c.querySelector('input.inbx-mail-sender-value').value = 'not an address';
     c.querySelector('button.inbx-mail-sender-add').click(); }
@@ -445,7 +468,7 @@ const noPassword = v => !v.root.querySelectorAll('input').some(i => /password/i.
   v.root.querySelector('button.inbx-mail-sender-hide').click(); await settle(30);
   check('… «إخفاء» of a rule: txMailSenderHide {orgId, id}', () => J(v.calls('txMailSenderHide').map(x => x[1])) === J([{ orgId: ORG, id: 's1' }]) || J(v.rc));
   v = await show({ box: null });
-  check('triage, no box and not admin: no card at all', () => (!v.root.querySelector('.inbx-mail-card') && v.mail().hidden === true) || 'nocard');
+  check('triage, no box and not admin: no card at all (nor the small button)', () => (!v.root.querySelector('.inbx-mail-card') && !v.root.querySelector('button.inbx-mail-open') && v.mail().hidden === true) || 'nocard');
 
   console.log('\n' + (fail ? 'FAILED' : 'OK') + ' — tx-email-intake-ui-tests: ' + pass + ' passed, ' + fail + ' failed');
   if (fail) { fails.forEach(f => console.log('  - ' + f)); process.exit(1); }

@@ -77,17 +77,22 @@ check('admin.html: inbox-today.css after arc.css; i18n/inbx.js after i18n/msg.js
     && order.every((x, k) => x > 0 && (!k || x > order[k - 1]))
     && ['assets/css/pages/inbox-today.css', 'assets/i18n/inbx.js', 'assets/js/inbox/share-stash.js', 'assets/js/inbox/intake.js', 'assets/js/inbox/inbox-queue.js', 'assets/js/inbox/today.js'].every(s => n(s) === 1)) || J(order);
 });
-check('admin.js: inbox_today after inbox in NAV_ORDER and in the msg group; its badge painted with the nav', () =>
-  ((SRC.admin.match(/'inbox', 'inbox_today', 'contacts'/g) || []).length === 2 && /SH\.setBadge\('inbox_today'\)/.test(SRC.admin)) || 'nav');
-check('app-shell.js: the nav item #inbox_today in the comms group (msgRead, inbox icon, badge inbox_today) + ar / en labels + the badge from inboxCounts', () =>
+// owner message 2026-12-12 (2): «الوارد اليوم» moved from the messaging group to daily work, right after «المعاملات»
+check('admin.js: inbox_today right after the transactions in NAV_ORDER and in the daily group (no longer in msg); its badge painted with the nav', () =>
+  (/'transactions', 'register', 'inbox_today', 'clients'/.test(SRC.admin) && /\{ id: 'daily', items: \[[^\]]*'register', 'transactions', 'inbox_today', 'clients'/.test(SRC.admin)
+    && /\{ id: 'msg', items: \['inbox', 'contacts', 'templates', 'channels'\] \}/.test(SRC.admin)
+    && (SRC.admin.match(/'inbox_today'/g) || []).length >= 3 && /SH\.setBadge\('inbox_today'\)/.test(SRC.admin)) || 'nav');
+check('app-shell.js: the nav item #inbox_today in the work group right after transactions (msgRead unchanged, inbox icon, badge inbox_today) + ar / en labels + the badge from inboxCounts', () =>
   (/\{ id: 'inbox_today', key: 'inbx\.nav_today', href: 'admin\.html#inbox_today', icon: 'inbox', allow: R\.msgRead, badge: 'inbox_today' \}/.test(SRC.shell)
-    && SRC.shell.indexOf("{ id: 'inbox', key: 'msg.nav_inbox'") < SRC.shell.indexOf("{ id: 'inbox_today'")
-    && SRC.shell.indexOf("{ id: 'inbox_today'") < SRC.shell.indexOf("{ id: 'contacts'")
+    && SRC.shell.indexOf("{ id: 'transactions', href: 'admin.html#transactions'") < SRC.shell.indexOf("{ id: 'inbox_today'")
+    && SRC.shell.indexOf("{ id: 'inbox_today'") < SRC.shell.indexOf("{ id: 'clients', href:")
+    && SRC.shell.indexOf("{ id: 'inbox_today'") < SRC.shell.indexOf("{ id: 'comms'")
     && SRC.shell.indexOf("'inbx.nav_today': '" + D.ar.nav_today + "'") !== -1 && SRC.shell.indexOf("'inbx.nav_today': \"" + D.en.nav_today + '"') !== -1
     && /api\.inboxCounts\(org\)/.test(SRC.shell) && /setBadge\('inbox_today', n, org\)/.test(SRC.shell) && /refreshTodayBadge\(\)/.test(SRC.shell)
     && /setBadge\('inbox_today', null\)/.test(SRC.shell)) || 'shell');
-check('plat-chrome.js: inbox_today in the msg group after inbox; its badge painted', () =>
-  (/\{ id: 'msg', items: \['inbox', 'inbox_today', 'messages'/.test(SRC.chrome) && /\['alerts', 'inbox', 'inbox_today', 'requests'\]/.test(SRC.chrome)) || 'chrome');
+check('plat-chrome.js: inbox_today in the daily group right after transactions (no longer in msg); its badge painted', () =>
+  (/\{ id: 'daily', items: \['dashboard', 'requests', 'register', 'transactions', 'inbox_today', 'clients'/.test(SRC.chrome)
+    && /\{ id: 'msg', items: \['inbox', 'messages', 'contacts'/.test(SRC.chrome) && /\['alerts', 'inbox', 'inbox_today', 'requests'\]/.test(SRC.chrome)) || 'chrome');
 check('msg/inbox.js: the list head mounts the phase 8 bar (MarsaOps.inboxIntake.mount) — a small edit only', () =>
   (/Ops\.inboxIntake\.mount\(intakeHost, api, root\)/.test(SRC.inbox) && (SRC.inbox.match(/inboxIntake/g) || []).length === 3) || 'inbox');
 // UI/UX quick wins (owner-approved 2026-12-12) in the conversation page and the messaging texts

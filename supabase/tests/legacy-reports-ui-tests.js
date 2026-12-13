@@ -766,9 +766,21 @@ function rtApi(calls, rows) {
       return (nb && nb.textContent === 'إدخال يدوي' && !/btn-primary/.test(nb.className) && opened === 1
         && rb && rb.getAttribute('href') === 'ocr.html#new-tx' && /btn-primary/.test(rb.className) && rb.textContent === 'معاملة جديدة بالقراءة') || (nb ? nb.outerHTML + (rb ? rb.outerHTML : ' no read button') : 'no button');
     });
+    check('… no opsApi.intakeHref (cannot upload in «الوارد اليوم»): no «معاملة جديدة» to #inbox_today', () => !r4.querySelector('[data-act="new-tx-intake"]') || 'intake shown');
+    // owner message 2026-12-12 (1): ONE «معاملة جديدة» → «الوارد اليوم»; the old reading page and the manual form become small links
+    let opened2 = 0;
+    const r6 = ctx.document.createElement('div'); ctx.document.body.appendChild(r6);
+    await R.render(r6, mkApi(ctx, rtApi(calls), ['clearance_staff'], { newTx: () => { opened2++; }, intakeHref: '#inbox_today' })); await settle(20);
+    const ib = r6.querySelector('[data-act="new-tx-intake"]'), ob = r6.querySelector('[data-act="new-tx-read"]'), mb = r6.querySelector('[data-act="new-tx"]');
+    if (mb) mb.click();
+    check('owner 2026-12-12 (1): the one primary «معاملة جديدة» opens #inbox_today; «الطريقة القديمة (بالقراءة)» (ocr.html#new-tx) and «إدخال يدوي» stay as quiet links', () =>
+      (ib && ib.getAttribute('href') === '#inbox_today' && /btn-primary/.test(ib.className) && ib.textContent === 'معاملة جديدة'
+        && ob && ob.getAttribute('href') === 'ocr.html#new-tx' && !/btn-primary/.test(ob.className) && ob.textContent === 'الطريقة القديمة (بالقراءة)'
+        && mb && !/btn-primary/.test(mb.className) && mb.textContent === 'إدخال يدوي' && opened2 === 1
+        && ib.parentNode === ob.parentNode && ib.parentNode.querySelectorAll('.btn-primary').length === 1) || J([ib, ob, mb].map(x => x ? [x.className, x.getAttribute('href'), x.textContent] : 'none').concat([opened2, ib && ib.parentNode ? ib.parentNode.querySelectorAll('.btn-primary').length : -1])));
     const r5 = ctx.document.createElement('div'); ctx.document.body.appendChild(r5);
-    await R.render(r5, mkApi(ctx, rtApi(calls), ['accountant'], { newTx: null })); await settle(20);
-    check('no «معاملة جديدة» when opsApi.newTx is null (no right to create)', () => (!r5.querySelector('[data-act="new-tx"]') && !r5.querySelector('[data-act="new-tx-read"]')) || 'button shown');
+    await R.render(r5, mkApi(ctx, rtApi(calls), ['accountant'], { newTx: null, intakeHref: '#inbox_today' })); await settle(20);
+    check('no «معاملة جديدة» when opsApi.newTx is null (no right to create), even with an intakeHref', () => (!r5.querySelector('[data-act="new-tx"]') && !r5.querySelector('[data-act="new-tx-read"]') && !r5.querySelector('[data-act="new-tx-intake"]')) || 'button shown');
   }
   {
     const ctx = context(), calls = [];

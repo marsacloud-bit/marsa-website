@@ -37,9 +37,20 @@ const M = rd('assets/js/ocr-match.js');
 const REG = rd('assets/js/rpt/register.js');
 const fnBody = name => { const a = M.indexOf('function ' + name + '('); if (a < 0) return ''; const b = M.indexOf('\n    }\n', a); return M.slice(a, b); };
 
-check('register: «معاملة جديدة بالقراءة» is the primary link to ocr.html#new-tx; the manual form is a ghost «إدخال يدوي»', () =>
-  /href: 'ocr\.html#new-tx', 'data-act': 'new-tx-read'/.test(REG) && /btn btn-sm btn-primary', href: 'ocr\.html#new-tx'/.test(REG)
+// owner message 2026-12-12 (1): the one primary «معاملة جديدة» opens «الوارد اليوم» (opsApi.intakeHref); the reading page
+// (ocr.html#new-tx) stays — primary only when the user cannot upload there, else the small «الطريقة القديمة (بالقراءة)»
+check('register: «معاملة جديدة» → opsApi.intakeHref (#inbox_today); ocr.html#new-tx kept (primary only without intakeHref, else «new_tx_read_old»); the manual form a ghost «إدخال يدوي»', () =>
+  /href: 'ocr\.html#new-tx', 'data-act': 'new-tx-read'/.test(REG) && /class: intakeHref \? 'btn btn-sm btn-ghost' : 'btn btn-sm btn-primary', href: 'ocr\.html#new-tx'/.test(REG)
+  && /lt\(intakeHref \? 'new_tx_read_old' : 'new_tx_read'\)/.test(REG)
+  && /el\('a', \{ class: 'btn btn-sm btn-primary', href: intakeHref, 'data-act': 'new-tx-intake', text: lt\('new_tx'\) \}\)/.test(REG)
   && /U\.btn\(lt\('new_tx_manual'\), 'btn-ghost'/.test(REG) || 'buttons');
+const ADM = rd('assets/js/admin.js');
+check('admin.js: intakeHref() = #inbox_today only for a user who may open the view AND upload there (msgTriage); opsApi.intakeHref only with the right to create; «اليوم» shows ONE primary «معاملة جديدة» and the old page as a small link', () =>
+  /function intakeHref\(\) \{\s*var v = opsView\('inbox_today'\);\s*return v && canAny\(opsRoleSet\(v\.allow\)\) && canAny\(R\.msgTriage\) \? '#inbox_today' : null;/.test(ADM)
+  && /intakeHref: branchesFor\(R\.opsWriter\)\.length > 0 \? intakeHref\(\) : null/.test(ADM)
+  && /'btn btn-sm btn-ghost', href: 'ocr\.html#new-tx', 'data-act': 'new-tx-read', text: t\('tdy_new_read_old'\)/.test(ADM)
+  && /if \(inHref\) actions\.push\(el\('a', \{ class: 'btn btn-sm btn-ghost', href: 'ocr\.html#new-tx'/.test(ADM)
+  && /'btn btn-primary', href: inHref \|\| 'ocr\.html#new-tx', 'data-act': inHref \? 'new-tx-intake' : 'new-tx-read' \},\s*\[svgIcon\('plus'\), t\(inHref \? 'tdy_new' : 'tdy_new_read'\)\]/.test(ADM) || 'admin');
 
 const route = fnBody('routeHash');
 check('routeHash: #new-tx first (opens the mode), any other hash leaves it', () =>
@@ -108,8 +119,10 @@ check('i18n/ocr.js: every nt_* label in Arabic and English', () => {
   const miss = keys.filter(k => (I.match(new RegExp('\\b' + k + ': \'', 'g')) || []).length !== 2);
   return !miss.length || 'missing ' + J(miss);
 });
-check('i18n/lrpt.js: new_tx_read / new_tx_manual in Arabic and English', () =>
-  /new_tx_read: 'معاملة جديدة بالقراءة', new_tx_manual: 'إدخال يدوي'/.test(L) && /new_tx_read: 'New transaction from documents', new_tx_manual: 'Manual entry'/.test(L) || 'labels');
+check('i18n/lrpt.js: new_tx / new_tx_read_old / new_tx_read / new_tx_manual in Arabic and English; i18n/admin.js tdy_new / tdy_new_read_old', () =>
+  /new_tx: 'معاملة جديدة', new_tx_read_old: 'الطريقة القديمة \(بالقراءة\)', new_tx_read: 'معاملة جديدة بالقراءة', new_tx_manual: 'إدخال يدوي'/.test(L)
+  && /new_tx: 'New transaction', new_tx_read_old: 'Old way \(read documents\)', new_tx_read: 'New transaction from documents', new_tx_manual: 'Manual entry'/.test(L)
+  && /tdy_new: 'معاملة جديدة', tdy_new_read_old: 'الطريقة القديمة \(بالقراءة\)'/.test(rd('assets/i18n/admin.js')) && /tdy_new: 'New transaction', tdy_new_read_old: 'Old way \(read documents\)'/.test(rd('assets/i18n/admin.js')) || 'labels');
 check('ocr.css: the steps box styles (.ocr-nt, numbered circles, done / locked)', () => {
   const css = rd('assets/css/pages/ocr.css');
   return /\.ocr-nt \{/.test(css) && /\.ocr-nt-step\.is-done \.ocr-nt-num/.test(css) && /\.ocr-nt-step\.is-locked/.test(css) || 'css';

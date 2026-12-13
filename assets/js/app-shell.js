@@ -162,6 +162,10 @@
       { id: 'dashboard', href: 'admin.html#dashboard', icon: 'home', allow: R.staff },
       { id: 'requests', href: 'admin.html#requests', icon: 'inbox', allow: R.opsWriter },
       { id: 'transactions', href: 'admin.html#transactions', icon: 'layers', allow: R.staff },
+      // phase 8 (20261221000100): «الوارد اليوم» — the manual intake into the inbox and the one-click confirmation
+      // (assets/js/inbox/today.js); badge 'inbox_today' = documents waiting for confirmation (MarsaApi.inboxCounts).
+      // Owner message 2026-12-12 (2): daily work, right after «المعاملات» (was in the comms group); allow unchanged.
+      { id: 'inbox_today', key: 'inbx.nav_today', href: 'admin.html#inbox_today', icon: 'inbox', allow: R.msgRead, badge: 'inbox_today' },
       { id: 'clients', href: 'admin.html#clients', icon: 'users', allow: R.staff },
       { id: 'messages', href: 'admin.html#messages', icon: 'mail', allow: R.contact },
       { id: 'bulk', href: 'bulk-upload.html', icon: 'upload', allow: R.opsWriter },     // bulk-upload.js: ops writer
@@ -191,9 +195,6 @@
     // badge 'inbox' = unassigned + link-review threads (one listMsgThreads count read; hidden when it fails)
     { id: 'comms', key: 'msg.nav_group', items: [
       { id: 'inbox', key: 'msg.nav_inbox', href: 'admin.html#inbox', icon: 'chat', allow: R.msgRead, badge: 'inbox' },
-      // phase 8 (20261221000100): «الوارد اليوم» — the manual intake into the inbox and the one-click confirmation
-      // (assets/js/inbox/today.js); badge 'inbox_today' = documents waiting for confirmation (MarsaApi.inboxCounts)
-      { id: 'inbox_today', key: 'inbx.nav_today', href: 'admin.html#inbox_today', icon: 'inbox', allow: R.msgRead, badge: 'inbox_today' },
       { id: 'contacts', key: 'msg.nav_contacts', href: 'admin.html#contacts', icon: 'book', allow: R.msgRead },
       { id: 'templates', key: 'msg.nav_templates', href: 'admin.html#templates', icon: 'template', allow: R.msgRead },
       { id: 'channels', key: 'msg.nav_channels', href: 'admin.html#channels', icon: 'antenna', allow: R.msgRead }

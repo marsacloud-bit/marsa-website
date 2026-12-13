@@ -91,6 +91,9 @@
 .inbx-view .inbx-mail { display: grid; gap: 10px; margin-bottom: 12px; }
 .inbx-view .inbx-mail[hidden] { display: none; }
 .inbx-view .inbx-mail-held:empty, .inbx-view .inbx-mail-problems:empty, .inbx-view .inbx-mail-cardhost:empty { display: none; }
+/* owner message 2026-12-12 (3): the small button standing for the card while the mailbox is not on */
+.inbx-view .inbx-mail-offline { display: flex; flex-wrap: wrap; }
+.inbx-view .inbx-mail-offline .btn { white-space: normal; max-inline-size: 100%; }
 .inbx-view .inbx-mail-held, .inbx-view .inbx-mail-prob, .inbx-view .inbx-mail-card {
   border: 1px solid var(--border); border-radius: var(--r-lg, 10px); padding: 10px 14px; background: var(--surface, #fff);
 }

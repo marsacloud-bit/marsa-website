@@ -29,7 +29,7 @@
      subject / received time of item.meta.mail (dates LTR mono), «لم يُتحقق من هوية المرسل» unless meta.mail.dmarc is
      'pass', and «أُضيف بواسطة: إيميل المعاملات» when no person added them; the chip «من الإيميل» (source 'email'); the
      held mail, the files not added and the mailbox card come from assets/js/inbox/mailbox.js (MarsaOps.inboxMailbox),
-     mounted under the notes. The reading queue (inbox-queue.js / inbox_claim) reads e-mail rows like any other.
+     mounted AFTER the upload area (owner message 2026-12-12 (3): upload first). The reading queue (inbox-queue.js / inbox_claim) reads e-mail rows like any other.
    Every name, number and value is DATA: textContent / createElement only (MarsaOps.ui). Strings: 'inbx.<k>'
    (assets/i18n/inbx.js). ES5.
 
@@ -297,7 +297,9 @@
     var bar = el('div', { class: 'inbx-filters' });
     var selBar = el('div', { class: 'inbx-selbar' });
     var body = el('div', { class: 'inbx-list-body' });
-    [head, notes, mailHost, intake, upBox, tiles, bar, selBar, body].forEach(function (n) { if (n) root.appendChild(n); });
+    // owner message 2026-12-12 (3): the upload place is the first thing staff see — «إيميل المعاملات» comes after it
+    // (mailbox.js shows only a small «… (متوقف) — الإعدادات» link while the mailbox is not on)
+    [head, notes, intake, upBox, mailHost, tiles, bar, selBar, body].forEach(function (n) { if (n) root.appendChild(n); });
     if (!triage) notes.appendChild(u.alertBox('info', T('no_intake_role')));
     branchState.onChange = function () {
       if (!branchState.id || !PENDING.length) return;

@@ -10,7 +10,9 @@
        the next tick), «استلام دائمًا من هذا المرسل» (admins only: always_allow adds an allow rule), «تجاهل» (txMailIgnore:
        hidden, never deleted).
    (b) «ملفات لم تُضف (N)» (triage roles): today's parts that were skipped or failed, with the reason in words.
-   (c) The card «إيميل المعاملات»: the status (on / off, last check, last success, the last error code in plain words),
+   (c) The card «إيميل المعاملات» (owner message 2026-12-12 (3): while the mailbox is not on — not set up, or off — only a
+       small «إيميل المعاملات (متوقف) — الإعدادات» button shows; it opens the same card; closing the card folds it back):
+       the status (on / off, last check, last success, the last error code in plain words),
        today's counts, the big «تشغيل الاستلام» (admins) / «إيقاف الاستلام فورًا» (any triage role, a reason required),
        and for admins the settings (address, branch, policy, daily limit) and the allowed / blocked senders.
    There is NO password field: the mailbox password is a Supabase Edge secret only. The system never sends mail.
@@ -141,7 +143,8 @@
     root.appendChild(heldBox); root.appendChild(probBox); root.appendChild(cardBox);
     u.clear(host);
     host.appendChild(root);
-    var state = { box: null, today: {}, senders: [], can_admin: false, held: [], problems: [], open: false };
+    // showOff: the card of a mailbox that is not on was opened by its small button (owner message 2026-12-12 (3))
+    var state = { box: null, today: {}, senders: [], can_admin: false, held: [], problems: [], open: false, showOff: false };
 
     function mono(v) { return el('bdi', { class: 'inbx-mono', dir: 'ltr', text: String(v) }); }
     function changed() { emitChange(); if (typeof opts.onChange === 'function') opts.onChange(); }
@@ -263,9 +266,28 @@
       var box = state.box;
       if (!box && !state.can_admin) return;
       var on = !!(box && box.enabled);
+      // once on, the small-button state is over: a later stop folds the card back to the button
+      if (on) state.showOff = false;
+      // owner message 2026-12-12 (3): the feature is postponed → no big card above the work, one small button instead
+      if (!on && !state.showOff) {
+        cardBox.appendChild(el('div', { class: 'inbx-mail-offline' }, [
+          u.btn(T(!box ? 'mail_unset_link' : (state.can_admin ? 'mail_off_link' : 'mail_off_link_view')), 'btn-ghost inbx-mail-open', function () {
+            state.showOff = true; state.open = true; drawCard();
+            var s0 = cardBox.querySelector('summary'); if (s0 && typeof s0.focus === 'function') s0.focus();
+          })
+        ]));
+        return;
+      }
       var det = el('details', { class: 'inbx-mail-card' + (on ? ' is-on' : ' is-off') });
       if (state.open || (!box && state.can_admin)) det.open = true;
-      det.addEventListener('toggle', function () { state.open = !!det.open; });
+      det.addEventListener('toggle', function () {
+        state.open = !!det.open;
+        // closing the card of a mailbox that is not on folds it back to the small button
+        if (!det.open && !(state.box && state.box.enabled)) {
+          state.showOff = false; drawCard();
+          var b0 = cardBox.querySelector('button.inbx-mail-open'); if (b0 && typeof b0.focus === 'function') b0.focus();
+        }
+      });
       det.appendChild(el('summary', { class: 'inbx-mail-sum' }, [
         el('span', { class: 'inbx-mail-title', text: T('mail_card_title') }), ' ',
         u.pill(on ? 'success' : 'neutral', box ? (on ? T('mail_on') : T('mail_off')) : T('mail_not_set'))
