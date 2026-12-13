@@ -141,12 +141,13 @@
     root.appendChild(el('p', { class: 'form-hint', text: T('rule_note') }));
     root.appendChild(tabBox); root.appendChild(bar); root.appendChild(body);
     var clients = null, seq = 0, barTab = null;
+    var picked = {};   // id -> row picked in a client box (clients outside the preloaded 500 keep their name across redraws)
 
     function clientsP() {
       if (clients) return Promise.resolve(clients);
       return U.call(api, 'listClients', { orgId: api.orgId, limit: 500 }).then(function (r) { clients = r.error ? [] : U.rowsOf(r.data); return clients; });
     }
-    function clientName(id) { var c = (clients || []).filter(function (x) { return x.id === id; })[0]; return c ? ((U.lang() === 'en' && c.name_en) || c.name_ar) : ''; }
+    function clientName(id) { var c = picked[id] || (clients || []).filter(function (x) { return x.id === id; })[0]; return c ? ((U.lang() === 'en' && c.name_en) || c.name_ar) : ''; }
     function drawTabs() {
       U.clear(tabBox);
       tabBox.appendChild(F.tabs([['balances', T('tab_balances')], ['ledger', T('tab_ledger')]], CF.tab, function (v) { CF.tab = v; CF.offset = 0; load(); }, T('title')));
@@ -200,6 +201,10 @@
       }
       var s2 = U.searchBox(CF.lq, T('search_ledger'), function (v) { CF.lq = v; CF.offset = 0; load(); });
       var fl = [
+        // owner 2026-12-13: the client filter is one typing box (empty = all clients); a <select> without client-combo.js
+        (U.clientCombo && U.clientCombo(api, { name: 'client_id', inputClass: 'is-sm', allowEmpty: T('f_client') + ': ' + T('all'), placeholder: T('f_client') + ': ' + T('all'),
+          ariaLabel: T('f_client'), value: CF.client_id || null, valueLabel: clientName(CF.client_id) || (CF.client_id ? String(CF.client_id).slice(0, 8) : ''),
+          onChange: function (row) { if (row && row.id) picked[row.id] = row; CF.client_id = row ? row.id : ''; CF.offset = 0; load(); } }) || { node: null }).node ||
         U.select('client_id', T('f_client'), [['', T('f_client') + ': ' + T('all')]].concat((clients || []).map(function (c) { return [c.id, (U.lang() === 'en' && c.name_en) || c.name_ar]; })), CF.client_id, function (v) { CF.client_id = v; CF.offset = 0; load(); }),
         U.select('kind', T('f_kind'), [['', T('f_kind') + ': ' + T('all')]].concat(KINDS.map(function (k) { return [k, T('kind_' + k)]; })), CF.kind, function (v) { CF.kind = v; CF.offset = 0; load(); }),
         U.select('status', T('f_status'), [['all', T('f_status') + ': ' + T('all')]].concat(ENTRY_STATUS.map(function (k) { return [k, T('st_' + k)]; })), CF.status, function (v) { CF.status = v; CF.offset = 0; load(); }),
@@ -291,7 +296,7 @@
       var st = Object.assign(emptyEntry(), dr && dr.data && dr.data.entry ? dr.data.entry : {}, preset || {});
       var saver = D ? D.autosave(scope, uid, function () { return { entry: st }; }, 400) : null;
       var ctx = { balance: null, share: null, txs: [], pays: [], deducted: {} };
-      var errs = {}, busy = false;
+      var errs = {}, busy = false, refocusClient = false;
       var wb = F.branchesFor(api, 'finWrite');
       if (!st.branch_id && wb.length === 1) st.branch_id = wb[0].id;
       var box = el('section', { class: 'app-card ops-card cu-form', 'aria-label': T('form_title') });
@@ -300,9 +305,10 @@
       function changed() { if (saver) saver.schedule(); }
       function fieldNode(name, label, control, o) {
         o = o || {};
-        var id = 'cu-f-' + name;
-        control.setAttribute('id', id);
-        control.setAttribute('data-name', name);
+        var id = 'cu-f-' + name, cc = control.__marsaCombo;
+        // the client box: the label points at its typing input, data-name sits on the hidden input carrying the id
+        (cc ? cc.input : control).setAttribute('id', id);
+        (cc ? cc.hidden : control).setAttribute('data-name', name);
         var e = el('span', { class: 'form-error', hidden: true });
         errs[name] = e;
         return el('div', { class: 'form-group pay-field' + (o.full ? ' is-full' : '') }, [
@@ -366,7 +372,15 @@
         var kids = [];
         if (dr) kids.push(el('div', { class: 'alert alert-info', role: 'status' }, [el('div', { class: 'ops-alert-text', text: T('draft_restored') }),
           U.btn(T('draft_discard'), 'btn-ghost', function () { if (D) D.clear(scope, uid); dr = null; st = emptyEntry(); if (wb.length === 1) st.branch_id = wb[0].id; loadClient(); }, { 'data-act': 'cu-discard' })]));
-        kids.push(fieldNode('client_id', T('f_client'), sel('client_id', [['', T('choose')]].concat((clients || []).map(function (c) { return [c.id, (U.lang() === 'en' && c.name_en) || c.name_ar]; })), function () {
+        var ccC = U.clientCombo ? U.clientCombo(api, { id: 'cu-f-client_id', value: st.client_id || null, required: true, placeholder: T('choose'),
+          valueLabel: st.client_id ? clientName(st.client_id) || String(st.client_id).slice(0, 8) : '',
+          onChange: function (row) {
+            if (row && row.id) picked[row.id] = row;
+            st.client_id = row ? row.id : ''; st.transaction_id = ''; st.disbursement_id = ''; changed();
+            refocusClient = true; loadClient();
+          } }) : null;
+        if (ccC) kids.push(fieldNode('client_id', T('f_client'), ccC.node, { req: true }));
+        else kids.push(fieldNode('client_id', T('f_client'), sel('client_id', [['', T('choose')]].concat((clients || []).map(function (c) { return [c.id, (U.lang() === 'en' && c.name_en) || c.name_ar]; })), function () {
           st.transaction_id = ''; st.disbursement_id = ''; loadClient();
         }), { req: true }));
         kids.push(fieldNode('kind', T('f_kind'), sel('kind', KINDS.map(function (k) { return [k, T('kind_' + k)]; }), function () {
@@ -401,6 +415,8 @@
           el('p', { class: 'form-hint text-xs', text: T('never_negative') }), formErr,
           el('div', { class: 'pay-actions' }, [saveB, U.btn(T('cancel'), 'btn-ghost', function () { if (saver) saver.cancel(); U.clear(formHost); })])]));
         drawMax();
+        // draw() rebuilt the form after a client pick: the focus goes back to the client box (list closed)
+        if (refocusClient && ccC) { refocusClient = false; ccC.focus(true); }
       }
       function save(saveB) {
         if (busy) return;

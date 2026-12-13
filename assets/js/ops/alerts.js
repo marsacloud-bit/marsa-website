@@ -379,6 +379,30 @@
     if (onChange) s.addEventListener('change', function () { onChange(s.value); });
     return s;
   }
+  // owner 2026-12-13 «بحث العميل في خانة واحدة»: ONE typing box listing the matching clients while typing
+  // (assets/js/client-combo.js; MarsaApi.listClients scoped to o.orgId, else api.orgId). o: {id, name (hidden input),
+  // value, valueLabel, allowEmpty, placeholder, ariaLabel, textName, text, dataName, onChange(row), onRows(rows), limit,
+  // required, className}. null when the component is missing (the caller keeps its old control then).
+  function clientCombo(api, o) {
+    var CC = window.MarsaClientCombo;
+    if (!CC || typeof CC.create !== 'function') return null;
+    o = o || {};
+    return CC.create({
+      id: o.id, inputName: o.name, value: o.value || null, valueLabel: o.valueLabel, allowEmpty: o.allowEmpty || null,
+      placeholder: o.placeholder, ariaLabel: o.ariaLabel, textName: o.textName, text: o.text, dataName: o.dataName,
+      onChange: o.onChange, limit: o.limit || 20, required: !!o.required, className: o.className, labelFor: o.labelFor, inputClass: o.inputClass,
+      label: function (c) { return (lang() === 'en' && c.name_en) || c.name_ar || c.name_en || String(c.id || ''); },
+      search: function (term, limit) {
+        var oid = o.orgId !== undefined ? o.orgId : (api && api.orgId);
+        return call(api, 'listClients', { orgId: oid || undefined, search: term, limit: limit || o.limit || 20 }).then(function (r) {
+          if (r.error) return r;
+          var rows = rowsOf(r.data);
+          if (o.onRows) o.onRows(rows);
+          return rows;
+        });
+      }
+    });
+  }
   function searchBox(value, label, onInput) {
     var inp = el('input', { class: 'form-control is-sm', type: 'search', value: value || '', placeholder: t('search_ph'), 'aria-label': label || t('search'), autocomplete: 'off' });
     var timer = null;
@@ -468,7 +492,11 @@
       }
       function onKey(e) {
         if (done) return;
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); return; }
+        if (e.key === 'Escape') {
+          // an open list (client box) closes first; the modal stays
+          if (e.target && e.target.getAttribute && e.target.getAttribute('aria-expanded') === 'true') return;
+          e.preventDefault(); e.stopPropagation(); dismiss(); return;
+        }
         if (e.key !== 'Tab') return;
         var list = focusables(); if (!list.length) return;
         var first = list[0], last = list[list.length - 1], a = doc.activeElement;
@@ -502,6 +530,20 @@
           ctl[f.name] = set;
           return el('div', { class: 'form-group ops-field' + (f.full ? ' is-full' : '') }, [set, f.hint ? el('span', { class: 'form-hint', id: hintId, text: f.hint }) : null, err]);
         }
+        if (f.type === 'client') {
+          // one typing box (client-combo.js): the id in a hidden input named f.name; else a <select> of f.options
+          var ccm = clientCombo(f.api, { id: fid, name: f.name, value: f.value, valueLabel: f.valueLabel, allowEmpty: f.allowEmpty,
+            placeholder: f.placeholder, ariaLabel: f.label, required: f.required, onChange: f.onChange });
+          if (ccm) {
+            ccm.input.setAttribute('aria-describedby', describedBy);
+            ctl[f.name] = ccm.hidden;
+            return el('div', { class: 'form-group ops-field' + (f.full ? ' is-full' : '') }, [
+              el('label', { class: 'form-label', for: fid }, [f.label, f.required ? el('span', { class: 'ops-req', 'aria-hidden': 'true', text: ' *' }) : null]),
+              ccm.node, f.hint ? el('span', { class: 'form-hint', id: hintId, text: f.hint }) : null, err
+            ]);
+          }
+          f = Object.assign({}, f, { type: 'select' });
+        }
         var common = { class: 'form-control', id: fid, name: f.name, required: !!f.required, dir: f.ltr ? 'ltr' : null, placeholder: f.placeholder || null,
           'aria-describedby': describedBy, autocomplete: f.autocomplete || 'off' };
         if (f.type === 'select') {
@@ -533,11 +575,13 @@
         });
         return v;
       }
+      // a client box keeps its value in a hidden input: focus / aria-invalid go to its visible typing box
+      function visCtl(c) { return c && c.__marsaCombo ? c.__marsaCombo.input : c; }
       function setErr(name, msg) {
-        var e = errs[name], c = ctl[name];
+        var e = errs[name], c = ctl[name], vc = visCtl(c);
         if (!e) return false;
         e.textContent = msg || ''; e.hidden = !msg;
-        if (c) { if (msg) c.setAttribute('aria-invalid', 'true'); else c.removeAttribute('aria-invalid'); }
+        if (vc) { if (msg) vc.setAttribute('aria-invalid', 'true'); else vc.removeAttribute('aria-invalid'); }
         if (c && c.parentNode) c.closest('.form-group').classList.toggle('has-error', !!msg);
         return true;
       }
@@ -577,7 +621,7 @@
         if (names.length) {
           names.forEach(function (k) { if (!setErr(k, bad[k])) showFormErr(bad[k]); });
           if (names.length > 1) showFormErr(t('form_errors'));
-          var first = ctl[names[0]];
+          var first = visCtl(ctl[names[0]]);
           if (first) { var fc = first.tagName === 'FIELDSET' ? first.querySelector('input') : first; if (fc && fc.focus) fc.focus(); }
           return;
         }
@@ -608,7 +652,7 @@
           showFormErr(errMsg(err));
         });
       });
-      function focusField(name) { var c = ctl[name]; if (c && c.focus) { try { c.focus(); } catch (e) { /* ignore */ } } }
+      function focusField(name) { var c = visCtl(ctl[name]); if (c && c.focus) { try { c.focus(); } catch (e) { /* ignore */ } } }
 
       doc.body.appendChild(backdrop);
       Array.prototype.forEach.call(doc.body.children, function (n) {
@@ -636,7 +680,7 @@
     idemKey: idemKey, idemSettle: idemSettle, toast: toast, confirm: confirmAsk, can: can, go: go, scope: scope,
     head: head, card: card, emptyState: emptyState, alertBox: alertBox, errorState: errorState, skeleton: skeleton,
     loadingInto: loadingInto, doneLoading: doneLoading, table: table, td: td, twoLine: twoLine, txLink: txLink,
-    select: select, searchBox: searchBox, toolbar: toolbar, kpi: kpi, formModal: formModal, kitMissing: kitMissing
+    select: select, clientCombo: clientCombo, searchBox: searchBox, toolbar: toolbar, kpi: kpi, formModal: formModal, kitMissing: kitMissing
   };
   // tells the shell badge (and anything else listening) that alert counts may have changed
   Ops.alertsChanged = function () { try { window.dispatchEvent(new CustomEvent('marsa:alertschange')); } catch (e) { /* old browsers */ } };

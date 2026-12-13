@@ -227,13 +227,13 @@
     function drawForm() {
       U.clear(formBox);
       var F = [];
-      var cl = [['', t('all')]].concat(ctx.clients.map(function (c) { return [c.id, nameOf(c)]; }));
       F.push(K.field(t('f_q'), K.input('q', S.q, { placeholder: lt('f_q_reg_ph') }), 'is-wide'),
         K.field(t('f_declaration_no'), K.input('declaration_no', S.declaration_no, { ltr: true })),
         K.field(t('f_bl_number'), K.input('bl_number', S.bl_number, { ltr: true })),
         K.field(t('f_container_no'), K.input('container_no', S.container_no, { ltr: true })),
-        K.field(t('f_client'), K.select('client_id', cl, S.client_id)),
-        K.field(t('f_client_q'), K.input('client_q', S.client_q)),
+        // owner 2026-12-13: one typing box for the client (client_id when picked, client_q for typed text)
+        K.clientField(api, ctx.clients, S.client_id, { withQ: true, q: S.client_q }),
+        K.clientQField(K.field(t('f_client_q'), K.input('client_q', S.client_q))),
         K.field(lt('f_client_code'), K.input('client_code', S.client_code, { ltr: true })),
         K.field(lt('f_client_category'), K.select('client_category', [['', t('all')]].concat(opt(CATEGORIES, function (c) { return lt('cat_' + c); })), S.client_category)),
         K.field(lt('f_port_code'), K.select('port_code', [['', t('all')]].concat(opt(PORTS, function (c) { return lt('port_' + c.replace('-', '_')); })), S.port_code)),

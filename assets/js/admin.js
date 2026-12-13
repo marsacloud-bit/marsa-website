@@ -2185,27 +2185,36 @@
         title: 'تحويل الطلب ' + q.ref + ' إلى معاملة', submit: 'إنشاء المعاملة', wide: true,
         body: grid(
           field({ name: 'branch', label: 'الفرع المسؤول', type: 'select', options: (branches.length > 1 && !q.branch_id ? '<option value="">اختر الفرع</option>' : '') + bOpts, req: true }) +
-          field({ name: 'client', label: 'ملف العميل', type: 'select', options: '<option value="">تلقائي: مطابقة بالسجل التجاري / الرقم الضريبي، أو إنشاء ملف عميل جديد</option>', full: true, hint: 'اختر عميلًا موجودًا لتجنب تكرار ملف العميل.' }) +
-          '<div class="form-group adm-full adm-inline"><label class="form-label" for="adf-csearch">بحث في العملاء</label><div class="adm-inline-row"><input class="form-control" id="adf-csearch" type="search" value="' + esc(hint) + '"><button class="btn btn-ghost btn-sm" type="button" data-dlg="client-search">' + T.common.search + '</button></div></div>'
+          field({ name: 'client', label: 'ملف العميل', type: 'select', options: '<option value="">' + esc(clientAuto()) + '</option>', full: true, hint: 'اختر عميلًا موجودًا لتجنب تكرار ملف العميل.' })
         ) + '<p class="form-hint">تُنقل الحاويات والمستندات المرفوعة على الطلب إلى المعاملة، ويُسجَّل التحويل في سجل الأحداث.</p>',
         onOpen: function (body) {
           var sel = body.querySelector('[name=client]');
-          var input = body.querySelector('#adf-csearch');
-          function load() {
-            api.listClients({ orgId: S.orgId, search: input.value, limit: 20 }).then(function (cr) {
-              var first = '<option value="">تلقائي: مطابقة بالسجل التجاري / الرقم الضريبي، أو إنشاء ملف عميل جديد</option>';
-              if (cr.error) { sel.innerHTML = first; return; }
-              sel.innerHTML = first + (cr.data || []).map(function (c) {
-                return '<option value="' + esc(c.id) + '"' + (c.id === q.client_id ? ' selected' : '') + '>' + esc(c.name_ar) + (c.cr_number ? ' — س.ت ' + esc(c.cr_number) : '') + (c.vat_number ? ' — ض ' + esc(c.vat_number) : '') + '</option>';
-              }).join('');
+          // owner 2026-12-13: one typing box (the «automatic» choice first; empty value = automatic). The clients found by
+          // the request's CR / VAT / company are listed first while the box is empty, as the old first search did.
+          var hintRows = [];
+          var cc = clientCombo({ id: 'adf-client', name: 'client', allowEmpty: clientAuto(), placeholder: clientAuto(),
+            pinned: function (term) { return term ? [] : hintRows; } });
+          if (cc) sel.parentNode.replaceChild(cc.node, sel);
+          if (hint) api.listClients({ orgId: S.orgId, search: hint, limit: 20 }).then(function (cr) {
+            if (cr.error) return;
+            var rows = cr.data || [];
+            if (cc) { hintRows = rows; cc.remember(rows); if (cc.repaint) cc.repaint(); return; }
+            rows.forEach(function (c) {
+              sel.appendChild(el('option', { value: c.id, text: c.name_ar + (c.cr_number ? ' — س.ت ' + c.cr_number : '') + (c.vat_number ? ' — ض ' + c.vat_number : '') }));
             });
-          }
-          body.querySelector('[data-dlg=client-search]').addEventListener('click', load);
-          input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); load(); } });
-          load();
+            if (q.client_id) sel.value = q.client_id;
+          });
+          // the request's client (when set) is chosen at open
+          if (q.client_id) api.getClient(q.client_id).then(function (r) {
+            var c = r && !r.error ? r.data : null;
+            if (!c) return;
+            if (cc) { if (!cc.getValue()) cc.setValue(c.id, null, c); return; }
+            if (!Array.prototype.some.call(sel.options, function (o) { return o.value === c.id; })) sel.appendChild(el('option', { value: c.id, text: c.name_ar }));
+            sel.value = c.id;
+          });
           // G3.2: ranked candidates (VAT / CR / alias / similar name) shown for a human choice; nothing is linked automatically
-          var mp = matchPanel(function (cand) { pickClientOption(sel, cand); });
-          var grp = sel.closest('.form-group');
+          var mp = matchPanel(function (cand) { pickClientOption(cc ? cc.hidden : sel, cand); });
+          var grp = (cc ? cc.node : sel).closest('.form-group');
           if (grp && grp.parentNode) grp.parentNode.insertBefore(mp.node, grp);
           mp.run({ name: q.company || q.full_name || '', vat_number: q.vat_number || null, cr_number: q.cr_number || null });
         },
@@ -2301,8 +2310,33 @@
     function clear() { seq++; list.textContent = ''; }
     return { node: node, run: run, clear: clear };
   }
-  // put a candidate into a client <select> (adding the option when the list does not hold it) and select it
+  // the «automatic» client choice of the convert dialog (app.cc_auto; the Arabic text when the shared strings are missing)
+  function clientAuto() {
+    var CC = window.MarsaClientCombo, s = CC && typeof CC.t === 'function' ? CC.t('cc_auto') : '';
+    return s && s !== 'cc_auto' ? s : 'تلقائي: مطابقة بالسجل التجاري / الرقم الضريبي، أو إنشاء ملف عميل جديد';
+  }
+  // owner 2026-12-13 «بحث العميل في خانة واحدة»: ONE typing box that lists the matching clients under it while typing
+  // (assets/js/client-combo.js), instead of a search box + a separate client list. The id travels in a hidden input
+  // named o.name (fval / form.elements keep working) that fires 'change' on a pick. null when the component is missing.
+  // o: {id, name, allowEmpty, placeholder, pinned(term), onChange(row), onRows(rows), sublabel(row), limit, required, ariaLabel}
+  function clientCombo(o) {
+    var CC = window.MarsaClientCombo;
+    if (!CC || typeof CC.create !== 'function') return null;
+    return CC.create({
+      id: o.id, inputName: o.name, allowEmpty: o.allowEmpty || null, placeholder: o.placeholder, pinned: o.pinned,
+      onChange: o.onChange, sublabel: o.sublabel, limit: o.limit || 20, required: !!o.required, ariaLabel: o.ariaLabel,
+      search: function (term, limit) {
+        return api.listClients({ orgId: S.orgId, search: term, limit: limit || 20 }).then(function (r) {
+          if (r && !r.error && o.onRows) o.onRows(r.data || []);
+          return r;
+        });
+      }
+    });
+  }
+  // put a candidate into a client picker (the one-box combobox, or a <select>: the option is added when missing) and select it
   function pickClientOption(sel, x) {
+    var cc = sel && window.MarsaClientCombo && typeof window.MarsaClientCombo.of === 'function' ? window.MarsaClientCombo.of(sel) : null;
+    if (cc) { cc.pick(x); toast(t('match_picked', { n: x.name_ar || x.name_en || '' }), 'info'); return; }
     var has = Array.prototype.some.call(sel.options, function (o) { return o.value === x.id; });
     if (!has) sel.appendChild(el('option', { value: x.id, text: (x.name_ar || x.name_en || '') + (x.cr_number ? ' — ' + t('match_cr', { v: x.cr_number }) : '') }));
     sel.value = x.id;
@@ -2384,9 +2418,15 @@
     openDialog({
       title: t('txnew_title'), submit: t('txnew_submit'), wide: true, body: '',
       onOpen: function (b) {
-        clientSel = el('select', { class: 'form-control', id: 'adg-client_id', name: 'client_id' }, [el('option', { value: '', text: t('txnew_client_choose') })]);
         var nameIn, vatIn, crIn;
         var known = {};   // client id → { daftra_client_code, port_category } (matches / client list / getClient)
+        // owner 2026-12-13: one typing box; clientSel is its hidden input (name=client_id, 'change' on a pick)
+        var ccTx = clientCombo({ id: 'adg-client_id', name: 'client_id', placeholder: t('txnew_client_choose'), onRows: function (rows) {
+          rows.forEach(function (c) {
+            if (c && ('port_category' in c || 'daftra_client_code' in c) && !known[c.id]) known[c.id] = { daftra_client_code: c.daftra_client_code || null, port_category: c.port_category || null };
+          });
+        } });
+        clientSel = ccTx ? ccTx.hidden : el('select', { class: 'form-control', id: 'adg-client_id', name: 'client_id' }, [el('option', { value: '', text: t('txnew_client_choose') })]);
         mp = matchPanel(function (x) { known[x.id] = { daftra_client_code: x.daftra_client_code, port_category: x.port_category }; pickClientOption(clientSel, x); });
         // the picked client's Daftra code (read-only) and category (prefilled; a change is saved to the client after the create)
         var codeOut = el('input', { class: 'form-control', id: 'adg-client_daftra_code', type: 'text', dir: 'ltr', readOnly: true, placeholder: t('txnew_code_none') });
@@ -2482,7 +2522,7 @@
             grpName, grpVat, grpCr,
             el('div', { class: 'form-group adm-full' }, matchBtn),
             mp.node,
-            el('div', { class: 'form-group adm-full' }, [el('label', { class: 'form-label', for: 'adg-client_id', text: t('col_client') }), clientSel]),
+            el('div', { class: 'form-group adm-full' }, [el('label', { class: 'form-label', for: 'adg-client_id', text: t('col_client') }), ccTx ? ccTx.node : clientSel]),
             grpCode, grpCat,
             dField({ name: 'new_client', label: t('txnew_new_client'), type: 'checkbox', full: true, hint: t('txnew_new_client_hint') }),
             dField({ name: 'save_alias', label: t('txnew_save_alias'), type: 'checkbox', value: true, full: true, hint: t('txnew_save_alias_hint') }),
@@ -2539,7 +2579,7 @@
           modeSel.addEventListener('change', relabel);
           relabel();
         }
-        clientSel.addEventListener('focus', function onFirst() {
+        if (!ccTx) clientSel.addEventListener('focus', function onFirst() {
           clientSel.removeEventListener('focus', onFirst);
           api.listClients({ orgId: S.orgId, limit: 100 }).then(function (cr) {
             (cr.data || []).forEach(function (c) {
@@ -4980,9 +5020,12 @@
     openDialog({
       title: t(opts.title || 'invite_title'), submit: t('invite_submit'), body: '',
       onOpen: function (body) {
-        var clientSel = el('select', { class: 'form-control', id: 'adg-client', name: 'client' }, el('option', { value: '', text: t('client_pick') }));
-        var clientQ = el('input', { class: 'form-control', type: 'search', id: 'adg-client-q', placeholder: t('client_search_ph'), maxlength: 60, 'aria-label': t('client_search_ph') });
+        // owner 2026-12-13: one typing box (hidden input name=client); the old search box + list only without client-combo.js
+        var cc = clientCombo({ id: 'adg-client', name: 'client', required: true, placeholder: t('client_search_ph') });
+        var clientSel = cc ? null : el('select', { class: 'form-control', id: 'adg-client', name: 'client' }, el('option', { value: '', text: t('client_pick') }));
+        var clientQ = cc ? null : el('input', { class: 'form-control', type: 'search', id: 'adg-client-q', placeholder: t('client_search_ph'), maxlength: 60, 'aria-label': t('client_search_ph') });
         var loadClients = function () {
+          if (cc) return;
           api.listClients({ orgId: S.orgId, search: clientQ.value.trim().slice(0, 60), limit: 20 }).then(function (cr) {
             var keep = clientSel.value;
             clientSel.textContent = '';
@@ -4991,10 +5034,10 @@
             clientSel.value = keep;
           });
         };
-        clientQ.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); loadClients(); } });
+        if (clientQ) clientQ.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); loadClients(); } });
         var clientBox = el('div', { class: 'form-group adm-full', hidden: true }, [
           el('label', { class: 'form-label', for: 'adg-client' }, [t('f_client'), el('span', { class: 'req', 'aria-hidden': 'true', text: ' *' })]),
-          el('div', { class: 'adm-inline-row' }, [clientQ, dBtn(T.common.search, 'btn-ghost', loadClients)]),
+          cc ? cc.node : el('div', { class: 'adm-inline-row' }, [clientQ, dBtn(T.common.search, 'btn-ghost', loadClients)]),
           clientSel, el('span', { class: 'form-hint', text: t('client_hint') })
         ]);
         body.appendChild(dAlert('info', opts.adminOnly ? t('team_add_admin_info') : (admin ? t('invite_info_admin') : t('invite_info_bm'))));
@@ -5014,7 +5057,7 @@
           else if (!admin && !branchSel.value && branchSel.options.length) branchSel.selectedIndex = 0;
           branchSel.required = !noBranch && (!admin || r === 'branch_manager');
           clientBox.hidden = r !== 'client';
-          if (r === 'client' && clientSel.options.length <= 1) loadClients();
+          if (r === 'client' && clientSel && clientSel.options.length <= 1) loadClients();
         };
         roleSel.addEventListener('change', sync); sync();
       },

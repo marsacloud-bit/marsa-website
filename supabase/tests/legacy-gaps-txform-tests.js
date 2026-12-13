@@ -100,8 +100,9 @@ function page(opts) {
   const errors = [];
   w.addEventListener('error', e => errors.push(String(e.message)));
   // opts.lx: also the legacy transaction module (tx-legacy.js fields + Ro-Ro toggles) as admin.html loads it
-  const files = opts.lx ? ['assets/js/i18n.js', 'assets/i18n/admin.js', 'assets/i18n/ops.js', 'assets/js/legacy-norm.js', 'assets/js/ops/tx-sections.js', 'assets/js/ops/tx-legacy.js', 'assets/js/admin.js']
-    : ['assets/js/i18n.js', 'assets/i18n/admin.js', 'assets/js/admin.js'];
+  // owner 2026-12-13: the one-box client picker (client-combo.js + its app.cc_* strings) as on admin.html
+  const files = opts.lx ? ['assets/js/i18n.js', 'assets/i18n/admin.js', 'assets/i18n/app.js', 'assets/i18n/ops.js', 'assets/js/legacy-norm.js', 'assets/js/client-combo.js', 'assets/js/ops/tx-sections.js', 'assets/js/ops/tx-legacy.js', 'assets/js/admin.js']
+    : ['assets/js/i18n.js', 'assets/i18n/admin.js', 'assets/i18n/app.js', 'assets/js/client-combo.js', 'assets/js/admin.js'];
   files.forEach(f => {
     try { w.eval(rd(f) + '\n//# sourceURL=' + f); } catch (e) { errors.push(f + ': ' + e.message); }
   });
@@ -188,16 +189,19 @@ function submit(P) { P.d.getElementById('adm-dialog-form').dispatchEvent(new P.w
       const sub = q('.adm-match-list .adm-mini-sub').textContent;
       return (J(bd) === J(['C-100', '1010000001']) && /دفترة C-100 · س\.ت 1010000001 — /.test(sub)) || J({ bd, sub });
     });
-    await check('the client select lists a client\'s Daftra code inside Unicode isolates (LRI … PDI)', async () => {
-      const sel = q('[name=client_id]');
-      sel.dispatchEvent(new P.w.Event('focus')); await settle();
-      const o = Array.prototype.find.call(sel.options, x => x.value === CL);
-      return (o && o.text === 'شركة الاختبار للتجارة' + ' — \u2066C-100\u2069') || J(o && o.text);
+    await check('ONE client box (owner 2026-12-13): #adg-client_id is the combobox, no client <select>; focus lists the clients with the Daftra code in its own <bdi>', async () => {
+      const box = q('#adg-client_id'), sels = b.querySelectorAll('select[name=client_id]');
+      box.dispatchEvent(new P.w.Event('focus')); await sleep(10); await settle();
+      const o = Array.prototype.find.call(b.querySelectorAll('[role=option]'), x => x.getAttribute('data-id') === CL);
+      const bd = o ? Array.prototype.map.call(o.querySelectorAll('.mcc-opt-sub bdi'), x => x.textContent) : [];
+      const hid = q('input[type=hidden][name=client_id]');
+      return (box && box.getAttribute('role') === 'combobox' && !sels.length && hid && o && /شركة الاختبار للتجارة/.test(o.querySelector('.mcc-opt-main').textContent)
+        && bd.indexOf('C-100') !== -1 && box.getAttribute('aria-expanded') === 'true') || J({ role: box && box.getAttribute('role'), sels: sels.length, o: o && o.textContent, bd });
     });
     await check('picking the match: client selected, Daftra code shown read-only, category prefilled (port)', async () => {
       const pick = Array.prototype.find.call(q('.adm-match-list').querySelectorAll('button'), x => /اختيار/.test(x.textContent));
       pick.click(); await settle();
-      return (q('[name=client_id]').value === CL && q('#adg-client_daftra_code').value === 'C-100' && q('[name=port_category]').value === 'port')
+      return (q('[name=client_id]').value === CL && /شركة الاختبار للتجارة/.test(q('#adg-client_id').value) && q('#adg-client_daftra_code').value === 'C-100' && q('[name=port_category]').value === 'port')
         || J({ c: q('[name=client_id]').value, code: q('#adg-client_daftra_code').value, cat: q('[name=port_category]').value });
     });
     await check('seal / size rows appear per valid container number', async () => {

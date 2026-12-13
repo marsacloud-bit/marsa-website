@@ -45,7 +45,12 @@
       { name: 'display_name', label: t('display_name'), required: true, max: 160, value: c.display_name || '' },
       { name: 'entity_type', label: t('entity_type'), type: 'select', required: true, options: K.options('msg_entity_type'), value: c.entity_type || 'party' }
     ];
-    if (refs.clients) fields.push({ name: 'client_id', label: t('entity_client'), type: 'select', options: [['', U.NONE]].concat(refs.clients.map(function (x) { return [x.id, nameOf(U, x)]; })), value: c.client_id || '' });
+    // owner 2026-12-13: one typing box for the client (a <select> of the loaded clients without client-combo.js)
+    if (refs.clients) {
+      var cur = c.client_id ? refs.clients.filter(function (x) { return x.id === c.client_id; })[0] : null;
+      fields.push({ name: 'client_id', label: t('entity_client'), type: 'client', api: api, options: [['', U.NONE]].concat(refs.clients.map(function (x) { return [x.id, nameOf(U, x)]; })),
+        value: c.client_id || '', valueLabel: c.client_id ? (cur ? nameOf(U, cur) : String(c.client_id).slice(0, 8)) : '' });
+    }
     else fields.push({ name: 'client_id', label: t('entity_client') + ' (UUID)', ltr: true, max: 36, value: c.client_id || '' });
     if (refs.parties) fields.push({ name: 'party_id', label: t('entity_party'), type: 'select', options: [['', U.NONE]].concat(refs.parties.map(function (x) { return [x.id, nameOf(U, x)]; })), value: c.party_id || '' });
     else fields.push({ name: 'party_id', label: t('entity_party') + ' (UUID)', ltr: true, max: 36, value: c.party_id || '' });

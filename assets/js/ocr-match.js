@@ -495,7 +495,7 @@
       var n = needed();
       b.disabled = !ok || (n === 0 && !!S.result);
       $('ocr-match-reset').disabled = S.running;
-      if (NT) { var nq = $('ocr-nt-q'), ns = $('ocr-nt-client'), lock = !!(S.running || S.saving || (S.draft && S.draft.txId)); if (nq) nq.disabled = lock; if (ns) ns.disabled = lock; }
+      if (NT) { var nq = $('ocr-nt-q'), ns = $('ocr-nt-client'), lock = !!(S.running || S.saving || (S.draft && S.draft.txId)); if (nq) nq.disabled = lock; if (ns) { if (ns.__marsaCombo) ns.__marsaCombo.disable(lock); else ns.disabled = lock; } }
     }
     SLOTS.forEach(function (k) {
       var inp = $('ocr-match-file-' + k), drop = qsa('[data-drop="' + k + '"]')[0];
@@ -2620,6 +2620,35 @@
       var ol = el('ol', 'ocr-nt-steps');
       // 1) the client
       var pick = el('div', 'ocr-nt-pick');
+      var CC = window.MarsaClientCombo, cc = null;
+      var nbusy = !!(S.running || S.saving || made);
+      // owner 2026-12-13 «بحث العميل في خانة واحدة»: one typing box (id ocr-nt-client) listing the matching clients while typing
+      if (CC && typeof CC.create === 'function') {
+        cc = CC.create({
+          id: 'ocr-nt-client', ariaLabel: T('nt_client_label'), placeholder: T('nt_client_search'),
+          value: NT.clientId || null, valueLabel: NT.name || NT.clientId || '', disabled: nbusy,
+          search: function (term, limit) {
+            // offline / no access: null shows the 'search failed' state, not an empty «لا توجد نتائج»
+            if (!(ONLINE && STAFF && has('listClients'))) return null;
+            return activeOrg().then(function (oid) { return API.listClients({ orgId: oid || undefined, search: term || undefined, limit: limit || 20 }); })
+              .then(function (r) { var rows = r && !r.error && Array.isArray(r.data) ? r.data : null; if (NT && rows) NT.rows = rows; return r; });
+          },
+          onChange: function (row) {
+            if (!NT || S.running || S.saving || made) return;
+            NT.clientId = row ? row.id : null;
+            NT.name = row ? (row.name_ar || row.name_en || '') : ''; NT.nameEn = row && row.name_en ? row.name_en : '';
+            NT.q = '';
+            if (S.draft && !S.draft.txId) { S.draft.match = null; S.draft.matchFailed = false; S.draft.open = false; S.draft.autoOpened = false; S.draft.confirmClient = false; S.draft.clientSel = ''; S.draft.clientId = null; }
+            renderNewTx(); syncRun();
+            if (S.result) renderDraftPanel();
+            // renderNewTx rebuilt the step: the focus goes back to the (new) client box, without opening its list
+            var again = $('ocr-nt-client');
+            if (again && !again.disabled) { if (again.__marsaCombo) again.__marsaCombo.focus(true); else try { again.focus(); } catch (x) { /* noop */ } }
+          }
+        });
+        if (!NT.clientId && NT.q) cc.input.value = NT.q;
+        cc.input.addEventListener('input', function () { if (NT) NT.q = cc.input.value; });
+      }
       var q = el('input', 'form-control'); q.type = 'search'; q.id = 'ocr-nt-q'; q.maxLength = 60; q.autocomplete = 'off'; q.dir = 'auto';
       q.placeholder = T('nt_client_search'); q.setAttribute('aria-label', T('nt_client_search'));
       var sel = el('select', 'form-control'); sel.id = 'ocr-nt-client'; sel.setAttribute('aria-label', T('nt_client_label'));
@@ -2658,7 +2687,8 @@
         if (again && !again.disabled) { try { again.focus({ preventScroll: true }); } catch (e) { try { again.focus(); } catch (x) { /* noop */ } } }
       });
       q.disabled = sel.disabled = !!(S.running || S.saving || made);
-      pick.appendChild(q); pick.appendChild(sel);
+      if (cc) pick.appendChild(cc.node);
+      else { pick.appendChild(q); pick.appendChild(sel); }
       if (!NT.clientId) pick.appendChild(el('p', 'form-hint', T('nt_client_first')));
       ol.appendChild(ntStep(1, T('nt_step_client'), NT.clientId ? 'done' : 'active', pick));
       // 2) the B/L + invoice (+ packing list)
@@ -2679,6 +2709,7 @@
       w4.appendChild(r4);
       ol.appendChild(ntStep(4, T('nt_step_appt'), 'locked', w4));
       box.appendChild(ol);
+      if (cc) return;
       fillSel(NT.rows || []);
       if (!NT.rows) load();
     }

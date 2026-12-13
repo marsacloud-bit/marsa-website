@@ -90,6 +90,8 @@ function context(o) {
   const c = { window: w, document, sessionStorage: storage, location: { hash: '' }, FileReader, Intl, Date, Math, String, Object, Array, JSON, Number, RegExp, parseInt, parseFloat,
     isFinite, isNaN, Promise, setTimeout, clearTimeout, encodeURIComponent, decodeURIComponent, Error, Event: function (t) { this.type = t; } };
   vm.createContext(c);
+  // o.combo: the one-box client picker (owner 2026-12-13) as on admin.html, before the modules
+  if (o.combo) ['assets/i18n/app.js', 'assets/js/client-combo.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
   ['dict', 'norm', 'alerts', 'inv', 'payai', 'draft', 'pay', 'cu', 'txfin'].forEach(k => vm.runInContext(SRC[k], c, { filename: k + '.js' }));
   return { document, w, storage };
 }
@@ -728,7 +730,7 @@ function opsEl(document) {
 
 async function custodyFlows() {
   section('DOM: #custody — balances, ledger, deduction with its maximum, void refusal explained');
-  const c = context(), D = c.document;
+  const c = context({ combo: true }), D = c.document;
   const calls = [];
   let voidAnswer = bad('MRS_CUSTODY_NEGATIVE', 'void_deposit', '40.00');
   const A = {
@@ -765,6 +767,10 @@ async function custodyFlows() {
   });
   root.querySelector('[data-new-for="c1"]').click(); await settle(10);
   const form = root.querySelector('.cu-form');
+  check('new entry: the client is ONE typing box (#cu-f-client_id, role=combobox) showing the preset client; no client <select>; data-name=client_id on its hidden value (owner 2026-12-13)', () => {
+    const box = form && form.querySelector('#cu-f-client_id'), hid = form && form.querySelector('input[data-name="client_id"]');
+    return (box && box.getAttribute('role') === 'combobox' && box.value === 'عميل ١' && hid && hid.value === 'c1' && !form.querySelector('select[data-name="client_id"]')) || J({ box: !!box, v: box && box.value, hid: hid && hid.value });
+  });
   check('new entry for the client: current balance shown, deposit by default, today (Riyadh)', () =>
     (form && /رصيد العهدة الحالي/.test(form.textContent) && /400\.00 SAR/.test(form.textContent) && byName(form, 'kind').value === 'deposit' && byName(form, 'entry_date').value === P.riyadhToday()) || (form && form.textContent));
   setVal(form, 'kind', 'deduction'); await settle(5);

@@ -196,15 +196,14 @@
     function drawForm() {
       U.clear(formBox);
       var F = [], extra = [];
-      var cl = [['', t('all')]].concat(ctx.clients.map(function (c) { return [c.id, nameOf(c)]; }));
       var ca = [['', t('all')]].concat(ctx.carriers.map(function (c) { return [c.id, nameOf(c)]; }));
       if (kind === 'transactions') {
         F.push(K.field(t('f_q'), K.input('q', S.q, { placeholder: t('f_q_ph') }), 'is-wide'),
           K.field(t('f_declaration_no'), K.input('declaration_no', S.declaration_no, { ltr: true })),
           K.field(t('f_bl_number'), K.input('bl_number', S.bl_number, { ltr: true })),
           K.field(t('f_container_no'), K.input('container_no', S.container_no, { ltr: true })),
-          K.field(t('f_client'), K.select('client_id', cl, S.client_id)),
-          K.field(t('f_client_q'), K.input('client_q', S.client_q, { placeholder: t('f_client_q_ph') })),
+          K.clientField(api, ctx.clients, S.client_id, { withQ: true, q: S.client_q }),
+          K.clientQField(K.field(t('f_client_q'), K.input('client_q', S.client_q, { placeholder: t('f_client_q_ph') }))),
           K.field(t('f_carrier'), K.select('carrier_id', ca, S.carrier_id)),
           K.field(t('f_carrier_q'), K.input('carrier_q', S.carrier_q, { placeholder: t('f_carrier_q_ph') })),
           K.field(t('f_port'), K.input('port', S.port)),
@@ -214,7 +213,7 @@
           K.checks('operational_status', opt(K.STAGES, function (c) { return K.lab('operational_status', c, api); }), [].concat(S.operational_status || []))]));
       } else if (kind === 'containers') {
         F.push(K.field(t('f_container_no'), K.input('container_no', S.container_no, { ltr: true })),
-          K.field(t('f_client'), K.select('client_id', cl, S.client_id)),
+          K.clientField(api, ctx.clients, S.client_id),
           K.field(t('f_date_field'), K.select('date_field', opt(CT_DATE_FIELDS, function (c) { return t('cdf_' + c); }), S.date_field || 'created')),
           K.field(t('f_sort'), K.select('sort', opt(['deadline_asc', 'deadline_desc', 'container_no', 'created_desc'], function (c) { return t('sort_' + c); }), S.sort || 'deadline_asc')));
         var od = el('input', { type: 'checkbox', name: 'overdue' }); od.checked = !!S.overdue;
@@ -224,7 +223,7 @@
           el('fieldset', { class: 'rpt-fieldset' }, [el('legend', { class: 'form-label', text: t('f_operational_state') }),
             K.checks('operational_state', opt(K.CONTAINER_STATES, function (c) { return K.lab('container_state', c, api); }), [].concat(S.operational_state || []))]));
       } else if (kind === 'trips') {
-        F.push(K.field(t('f_client'), K.select('client_id', cl, S.client_id)),
+        F.push(K.clientField(api, ctx.clients, S.client_id),
           K.field(t('f_carrier'), K.select('carrier_id', ca, S.carrier_id)),
           K.field(t('f_sort'), K.select('sort', opt(['planned_desc', 'planned_asc'], function (c) { return t('sort_' + c); }), S.sort || 'planned_desc')));
         F.push(K.field(K.lt('f_driver_q'), K.input('driver_q', S.driver_q)),
@@ -241,8 +240,8 @@
         }
       } else if (kind === 'movements') {
         F.push(K.field(t('f_q'), K.input('q', S.q, { placeholder: K.lt('f_q_mv_ph') }), 'is-wide'),
-          K.field(t('f_client'), K.select('client_id', cl, S.client_id)),
-          K.field(t('f_client_q'), K.input('client_q', S.client_q)),
+          K.clientField(api, ctx.clients, S.client_id, { withQ: true, q: S.client_q }),
+          K.clientQField(K.field(t('f_client_q'), K.input('client_q', S.client_q))),
           K.field(K.lt('f_driver_q'), K.input('driver_q', S.driver_q)),
           K.field(K.lt('f_truck_q'), K.input('truck_q', S.truck_q, { ltr: true })),
           K.field(t('f_carrier'), K.select('carrier_id', ca, S.carrier_id)),
@@ -271,8 +270,8 @@
       } else if (kind === 'payments') {
         var famOpts = function (list, dom, fam) { return opt(list, function (c) { return K.famLab(dom, 'pay', fam, c); }); };
         F.push(K.field(t('f_q'), K.input('q', S.q, { placeholder: K.lt('f_q_pay_ph') }), 'is-wide'),
-          K.field(t('f_client'), K.select('client_id', cl, S.client_id)),
-          K.field(t('f_client_q'), K.input('client_q', S.client_q)),
+          K.clientField(api, ctx.clients, S.client_id, { withQ: true, q: S.client_q }),
+          K.clientQField(K.field(t('f_client_q'), K.input('client_q', S.client_q))),
           K.field(K.lt('f_service'), K.input('service_code', S.service_code, { ltr: true, placeholder: K.lt('f_service_ph') })),
           K.field(K.lt('f_pay_status'), K.select('status', [['recorded', K.famLab('pay_status', 'pay', 'status', 'recorded')], ['void', K.famLab('pay_status', 'pay', 'status', 'void')], ['all', t('all')]], S.status || 'recorded')),
           K.field(t('f_date_field'), K.select('date_field', opt(['paid', 'created'], function (c) { return K.famLab('payment_date_field', 'lrpt', 'payment_date_field', c); }), S.date_field || 'paid')),
@@ -283,13 +282,13 @@
           el('fieldset', { class: 'rpt-fieldset' }, [el('legend', { class: 'form-label', text: K.lt('f_method') }), K.checks('method', famOpts(PAY_METHODS, 'pay_method', 'method'), [].concat(S.method || []))]),
           el('fieldset', { class: 'rpt-fieldset' }, [el('legend', { class: 'form-label', text: K.lt('f_review_status') }), K.checks('review_status', famOpts(PAY_REVIEW, 'pay_review_status', 'review'), [].concat(S.review_status || []))]));
       } else if (kind === 'margins') {
-        F.push(K.field(t('f_client'), K.select('client_id', cl, S.client_id)),
+        F.push(K.clientField(api, ctx.clients, S.client_id),
           K.field(t('f_status'), K.select('operational_status', [['', t('all')]].concat(opt(K.STAGES, function (c) { return K.lab('operational_status', c, api); })), S.operational_status)),
           K.field(t('f_level'), K.select('level', [['', t('all')]].concat(opt(K.LEVELS, function (c) { return K.lab('fin_level', c, api); })), S.level)),
           K.field(t('f_currency'), K.select('currency', [['', t('all')]].concat(opt(K.CURRENCIES, function (c) { return c; })), S.currency)));
       } else if (kind === 'costs') {
         F.push(K.field(t('f_group_by'), K.select('group_by', opt(K.GROUPS, function (c) { return t('grp_' + c); }), S.group_by || 'transaction')),
-          K.field(t('f_client'), K.select('client_id', cl, S.client_id)),
+          K.clientField(api, ctx.clients, S.client_id),
           K.field(t('f_level'), K.select('level', [['', t('all')]].concat(opt(K.LEVELS, function (c) { return K.lab('fin_level', c, api); })), S.level)),
           K.field(t('f_currency'), K.select('currency', [['', t('all')]].concat(opt(K.CURRENCIES, function (c) { return c; })), S.currency)));
         var ov = el('input', { type: 'checkbox', name: 'include_overhead' }); ov.checked = S.include_overhead !== false;

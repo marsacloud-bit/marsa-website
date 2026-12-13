@@ -930,11 +930,29 @@
       function addMapRow(k, text, value) {
         var ed = editors[k];
         var t = el('input', { class: 'form-control is-sm', type: 'text', maxlength: String(LIMITS.mapKeyChars), value: text || '', 'aria-label': lt('map_text') });
-        var holder = el('span', { class: 'limp-map-target' }, targetCtl(k, value || ''));
-        var row = { k: k, t: t, holder: holder, value: function () { var s = holder.querySelector('select'); return s ? s.value : ''; } };
+        // owner 2026-12-13 «بحث العميل في خانة واحدة»: a client row is ONE typing box listing the matching clients
+        // while typing (client-combo.js); the old search box + list only when the component is missing
+        var CC = typeof window !== 'undefined' ? window.MarsaClientCombo : null, cc = null;
+        if (k === 'clients' && CC && typeof CC.create === 'function') {
+          var known = value ? clientCache.filter(function (c) { return c.id === value; })[0] : null;
+          cc = CC.create({
+            ariaLabel: lt('map_value'), placeholder: lt('map_client_search'), className: 'is-sm',
+            value: value || null, valueLabel: value ? (known ? (known.name_ar || known.name_en || known.id) : lt('map_client_saved')) : '',
+            search: function (q, limit) {
+              return call('listClients', { orgId: api.orgId, search: q, limit: limit || 20 }).then(function (res) {
+                if (res.error) return res;
+                var got = U.rowsOf(res.data);
+                got.forEach(function (c) { if (!clientCache.some(function (x) { return x.id === c.id; })) clientCache.push(c); });
+                return got;
+              });
+            }
+          });
+        }
+        var holder = el('span', { class: 'limp-map-target' }, cc ? cc.node : targetCtl(k, value || ''));
+        var row = { k: k, t: t, holder: holder, value: function () { if (cc) return cc.getValue(); var s = holder.querySelector('select'); return s ? s.value : ''; } };
         var rm = U.btn(lt('map_remove'), 'btn-ghost btn-sm', function () { ed.rows = ed.rows.filter(function (x) { return x !== row; }); if (row.node.parentNode) row.node.parentNode.removeChild(row.node); }, { 'aria-label': lt('map_remove') });
         var search = null;
-        if (k === 'clients') {
+        if (k === 'clients' && !cc) {
           search = el('input', { class: 'form-control is-sm', type: 'search', maxlength: '80', placeholder: lt('map_client_search'), 'aria-label': lt('map_client_search') });
           var tm = null;
           search.addEventListener('input', function () {

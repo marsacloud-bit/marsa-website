@@ -176,7 +176,7 @@ function page(opts) {
   w.Marsa = { toast: (m, t) => toasts.push({ m, t }) };
   const errors = [];
   w.addEventListener('error', e => errors.push(String(e.message)));
-  ['assets/js/i18n.js', 'assets/i18n/admin.js', 'assets/i18n/app.js', 'assets/js/app-shell.js', 'assets/js/admin.js'].forEach(f => {
+  ['assets/js/i18n.js', 'assets/i18n/admin.js', 'assets/i18n/app.js', 'assets/js/app-shell.js', 'assets/js/client-combo.js', 'assets/js/admin.js'].forEach(f => {
     try { w.eval(rd(f) + '\n//# sourceURL=' + f); } catch (e) { errors.push(f + ': ' + e.message); }
   });
   const d = w.document;
@@ -412,6 +412,15 @@ const text = n => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
     P.d.querySelector('#adm-dialog [data-dialog-cancel]').click();
     await settle(30);
     await check('branch manager: client invitations from the clients card', () => !!P.d.querySelector('#adm-view .adm-team-clients [data-team="invite-client"]') || 'no invite-client');
+    P.d.querySelector('#adm-view .adm-team-clients [data-team="invite-client"]').click();
+    await settle(30);
+    await check('client invitation: the client is ONE typing box (#adg-client, role=combobox; hidden name=client); no client <select>, no separate search box (owner 2026-12-13)', () => {
+      const dlg = P.d.querySelector('#adm-dialog'), box = dlg.querySelector('#adg-client');
+      return (box && box.getAttribute('role') === 'combobox' && !!dlg.querySelector('input[type=hidden][name=client]') && !dlg.querySelector('select[name=client]') && !dlg.querySelector('#adg-client-q')
+        && dlg.querySelector('label[for=adg-client]')) ? true : J({ box: !!box, sel: !!dlg.querySelector('select[name=client]') });
+    });
+    P.d.querySelector('#adm-dialog [data-dialog-cancel]').click();
+    await settle(30);
   }
   {
     const P = page({ me: { uid: U_SUP, role: 'supervisor', branch: null, owner: false } });

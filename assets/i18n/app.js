@@ -27,6 +27,11 @@
       cmdk_label: 'لوحة البحث والأوامر', cmdk_input_label: 'ابحث في الأقسام والمعاملات والعملاء والطلبات',
       cmdk_placeholder: 'اكتب قسمًا أو رقمًا مرجعيًا أو بوليصة أو بيانًا أو حاوية أو عميلًا…',
       cmdk_nav: 'انتقال', cmdk_actions: 'إجراءات', cmdk_tx: 'المعاملات', cmdk_clients: 'العملاء', cmdk_requests: 'الطلبات',
+      // one-box client picker (client-combo.js)
+      cc_placeholder: 'اكتب اسم العميل أو السجل التجاري أو الرقم الضريبي', cc_loading: 'جارٍ البحث…', cc_empty: 'لا توجد نتائج',
+      cc_failed: 'تعذّر البحث في العملاء. حاول مرة أخرى.', cc_clear: 'مسح الاختيار', cc_min: 'اكتب {n} حرفًا على الأقل',
+      cc_cr: 'س.ت {v}', cc_vat: 'ض {v}', cc_all: 'كل العملاء', cc_label: 'العميل', cc_count: 'عدد النتائج: {n}',
+      cc_auto: 'تلقائي: مطابقة بالسجل التجاري / الرقم الضريبي، أو إنشاء ملف عميل جديد',
       cmdk_searching: 'جارٍ البحث…', cmdk_empty: 'لا توجد نتائج مطابقة.', cmdk_min: 'اكتب حرفين على الأقل للبحث في البيانات.',
       cmdk_error: 'تعذّر البحث في البيانات: {msg}', cmdk_count: 'عدد النتائج: {n}',
       cmdk_foot_nav: 'للتنقل', cmdk_foot_open: 'للفتح', cmdk_foot_close: 'للإغلاق', cmdk_close: 'إغلاق البحث',
@@ -81,6 +86,11 @@
       cmdk_label: 'Search and commands', cmdk_input_label: 'Search sections, transactions, clients and requests',
       cmdk_placeholder: 'Type a section, reference, B/L, declaration, container or client…',
       cmdk_nav: 'Go to', cmdk_actions: 'Actions', cmdk_tx: 'Transactions', cmdk_clients: 'Clients', cmdk_requests: 'Requests',
+      // one-box client picker (client-combo.js)
+      cc_placeholder: 'Type the client name, CR or VAT number', cc_loading: 'Searching…', cc_empty: 'No results',
+      cc_failed: 'Could not search the clients. Try again.', cc_clear: 'Clear the choice', cc_min: 'Type at least {n} characters',
+      cc_cr: 'CR {v}', cc_vat: 'VAT {v}', cc_all: 'All clients', cc_label: 'Client', cc_count: 'Results: {n}',
+      cc_auto: 'Automatic: match by CR / VAT number, or create a new client file',
       cmdk_searching: 'Searching…', cmdk_empty: 'No matching results.', cmdk_min: 'Type at least 2 characters to search records.',
       cmdk_error: 'Could not search records: {msg}', cmdk_count: '{n} results',
       cmdk_foot_nav: 'to navigate', cmdk_foot_open: 'to open', cmdk_foot_close: 'to close', cmdk_close: 'Close search',

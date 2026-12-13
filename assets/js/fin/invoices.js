@@ -359,7 +359,8 @@
             { name: 'paid_at', label: t('f_paid_at'), type: 'date', required: true, value: U.isoDay(new Date()) },
             { name: 'method', label: t('f_method'), type: 'select', required: true, value: 'bank_transfer', options: METHODS.map(function (m) { return [m, lab('fin_payment_method', m)]; }) },
             { name: 'payer', label: t('f_payer'), type: 'select', required: true, value: 'company', options: [['company', lab('fin_payer', 'company')], ['client', lab('fin_payer', 'client')]], hint: t('payer_hint') },
-            { name: 'client_id', label: t('f_client'), type: 'select', options: clientOpts, hint: t('client_payer_hint') },
+            // owner 2026-12-13: one typing box for the client (a <select> of clientOpts without client-combo.js)
+            { name: 'client_id', label: t('f_client'), type: 'client', api: api, options: clientOpts, hint: t('client_payer_hint') },
             { name: 'reference', label: t('f_reference'), max: 120, ltr: true }
           ],
           validate: function (v) {

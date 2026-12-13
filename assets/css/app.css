@@ -24,6 +24,7 @@
      == 13 TOAST EXTRAS      .toast-text .toast-action .toast-close (style.css .toast)
      == 14 COMMAND PALETTE   .cmdk-backdrop > .cmdk
      == 15 MOTION / PRINT
+     == 16 CLIENT COMBOBOX   .mcc > .mcc-box(.mcc-input .mcc-clear) + .mcc-panel > ul.mcc-list > li.mcc-opt (client-combo.js)
    Tones: success | warning | danger | info | brand | neutral.
    ===================================================================== */
 
@@ -512,3 +513,48 @@ a.chart-bar:focus-visible { box-shadow: var(--ring); }
   .app-card, .kpi, .data-table-wrap { box-shadow: none !important; }
   .data-table thead th { position: static; }
 }
+
+/* == 16 CLIENT COMBOBOX =============================================== */
+/* one typing box that lists the matching clients under it (assets/js/client-combo.js) */
+.mcc { position: relative; min-width: 0; flex: 1 1 220px; }
+.mcc-box { position: relative; }
+/* the always-present live region for result counts (visually hidden; .sr-only may be absent on a page) */
+.mcc-live { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* an empty box inherits the page direction; typed text gets dir=auto from the script */
+.mcc-input:not([dir]) { text-align: start; }
+.mcc-input.form-control, .mcc-input { width: 100%; padding-inline-end: 40px; }
+.mcc-clear {
+  position: absolute; inset-block: 0; inset-inline-end: 4px; margin-block: auto; width: 32px; height: 32px;
+  display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+  font-size: 20px; line-height: 1; cursor: pointer;
+}
+.mcc-clear:hover { color: var(--text); background: var(--bg); }
+.mcc-clear[hidden] { display: none; }
+.mcc-panel {
+  position: absolute; inset-inline: 0; inset-block-start: calc(100% + 4px); z-index: 60;
+  background: #fff; border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.mcc-panel[hidden], .mcc-list[hidden], .mcc-status[hidden] { display: none; }
+/* inside dialogs / modals the list stays in the flow, so a scrolling dialog body never clips it */
+dialog .mcc-panel, .app-modal .mcc-panel { position: static; margin-block-start: 4px; box-shadow: none; }
+.mcc-list { list-style: none; margin: 0; padding: 4px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+.mcc-opt {
+  display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 6px 12px;
+  border-radius: 10px; color: var(--text); cursor: pointer; user-select: none; line-height: 1.4;
+}
+.mcc-opt:hover, .mcc-opt[aria-selected="true"] { background: rgba(20, 163, 168, .08); }
+.mcc-opt[aria-selected="true"] { box-shadow: inset 3px 0 0 var(--teal); }
+html[dir="rtl"] .mcc-opt[aria-selected="true"] { box-shadow: inset -3px 0 0 var(--teal); }
+.mcc-opt-main { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcc-opt.is-current .mcc-opt-main { color: var(--teal); }
+.mcc-opt-empty .mcc-opt-main { font-weight: 600; color: var(--muted); white-space: normal; }
+.mcc-opt-sub { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcc-hit { background: transparent; color: var(--teal); font-weight: 800; padding: 0; }
+.mcc-status { padding: 10px 14px; font-size: var(--fs-sm); color: var(--muted); }
+@media (max-width: 640px) {
+  .mcc-panel { position: static; margin-block-start: 4px; }
+  .mcc-list { max-height: 50vh; }
+  .mcc-opt { min-height: 48px; }
+}
+@media print { .mcc-panel, .mcc-clear { display: none !important; } }

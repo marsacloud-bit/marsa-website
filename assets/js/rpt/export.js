@@ -587,6 +587,35 @@
     if (s.value !== String(value == null ? '' : value)) s.value = '';
     return s;
   }
+  // owner 2026-12-13 «بحث العميل في خانة واحدة»: the client filter is ONE typing box listing the matching clients while
+  // typing (client-combo.js): a picked client → the hidden client_id; with o.withQ the typed text without a pick → the
+  // hidden client_q ("name contains"), so the separate client_q field is hidden (clientQField → null). Without the
+  // component: the old <select> (+ the client_q field).
+  function hasClientCombo() { return !!(window.MarsaClientCombo && typeof window.MarsaClientCombo.create === 'function'); }
+  function clientField(api, clients, value, o) {
+    o = o || {};
+    var nm = function (c) { return (isEn() && c.name_en) || c.name_ar || c.name_en || String(c.id).slice(0, 8); };
+    if (!hasClientCombo()) return field(t('f_client'), selectEl('client_id', [['', t('all')]].concat((clients || []).map(function (c) { return [c.id, nm(c)]; })), value));
+    var cur = value ? (clients || []).filter(function (c) { return c.id === value; })[0] : null;
+    var id = 'rpt-f-cc-' + Math.random().toString(36).slice(2, 9);
+    var cc = window.MarsaClientCombo.create({
+      id: id, inputName: 'client_id', textName: o.withQ ? 'client_q' : null, text: o.withQ && !value ? (o.q || '') : '',
+      value: value || null, valueLabel: value ? (cur ? nm(cur) : String(value).slice(0, 8)) : '', allowEmpty: t('all'),
+      placeholder: window.MarsaClientCombo.t('cc_placeholder'), ariaLabel: t('f_client'), label: nm,
+      search: function (term, limit) {
+        return call(api, 'listClients', { orgId: api && api.orgId, search: term, limit: limit || 20 }).then(function (r) {
+          if (r.error) return r;
+          var u = U();
+          return u ? u.rowsOf(r.data) : (Array.isArray(r.data) ? r.data : []);
+        });
+      }
+    });
+    // a deep link / saved state with both a client and a "name contains" text keeps both on the next Apply
+    // (the text is dropped once the box is edited or another client is picked)
+    if (o.withQ && value && o.q && cc.textInput) cc.textInput.value = String(o.q).trim();
+    return el('div', { class: 'form-group rpt-field rpt-field-client' + (o.cls ? ' ' + o.cls : '') }, [el('label', { class: 'form-label', for: id, text: t('f_client') }), cc.node]);
+  }
+  function clientQField(node) { return hasClientCombo() ? null : node; }
   function checks(name, options, values) {
     values = values || [];
     return el('div', { class: 'rpt-checks', role: 'group' }, options.map(function (p) {
@@ -1478,7 +1507,7 @@
       riyadhDay: riyadhDay, riyadhDateTime: riyadhDateTime, today: today, addDays: addDays, fmtNum: fmtNum, minor: minor, show: show,
       call: call, hasFn: hasFn, isDemo: isDemo, cleanFilters: cleanFilters, deepCopy: deepCopy,
       takeQuery: takeQuery, parseQuery: parseQuery, buildQuery: buildQuery, setHash: setHash, Q: Q, dropUnknownIds: dropUnknownIds,
-      reportTable: reportTable, pager: pager, exportBar: exportBar, field: field, input: input, select: selectEl, checks: checks, checkedValues: checkedValues,
+      reportTable: reportTable, pager: pager, exportBar: exportBar, field: field, input: input, select: selectEl, clientField: clientField, clientQField: clientQField, checks: checks, checkedValues: checkedValues,
       branchOptions: branchOptions, branchName: branchName, clientName: clientName, badge: badge, txLinkCell: txLinkCell,
       defs: DEFS, STAGES: STAGES, RETURN_STATUSES: RETURN_STATUSES, OPEN_RETURNS: OPEN_RETURNS, CONTAINER_STATES: CONTAINER_STATES,
       TRIP_STATUSES: TRIP_STATUSES, LEVELS: LEVELS, GROUPS: GROUPS, CURRENCIES: CURRENCIES, UUID_RE: UUID_RE, CAP_FILE: CAP_FILE, CAP_PRINT: CAP_PRINT,

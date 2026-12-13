@@ -1596,7 +1596,28 @@
         }
       }
       // manual pick when the matcher found nothing useful
-      if (editable && has('listClients')) {
+      var CC = window.MarsaClientCombo;
+      if (editable && has('listClients') && CC && typeof CC.create === 'function') {
+        // owner 2026-12-13 «بحث العميل في خانة واحدة»: one typing box listing the matching clients while typing; a pick
+        // rebuilds this box (paintMatch), so the focus goes back to the new box (stable id docb-client-q)
+        var ccRow = el('div', 'docb-inline-form docb-client-combo');
+        var cc = CC.create({
+          id: 'docb-client-q', ariaLabel: T('client_pick'), placeholder: T('client_search_ph'), limit: 15,
+          value: S.clientId || null, valueLabel: S.clientName || '', keepOnEmpty: true, clearable: false,
+          search: function (term, limit) {
+            return orgP().then(function (oid) { return API.listClients({ orgId: oid || undefined, search: term, limit: limit || 15 }); });
+          },
+          onChange: function (row) {
+            if (!row || !row.id) return;
+            pickClient(row.id, [row.name_ar, row.name_en].filter(Boolean).join(' · ') || row.name_ar || '');
+            scheduleSave();
+            var again = document.getElementById('docb-client-q');
+            if (again && again.__marsaCombo) again.__marsaCombo.focus(true);
+          }
+        });
+        ccRow.appendChild(cc.node);
+        box.appendChild(ccRow);
+      } else if (editable && has('listClients')) {
         var row = el('div', 'docb-inline-form');
         var q = el('input', 'form-control'); q.type = 'search'; q.dir = 'auto'; q.placeholder = T('client_search_ph'); q.setAttribute('aria-label', T('client_search_ph'));
         var sel = el('select', 'form-control'); sel.setAttribute('aria-label', T('client_pick'));

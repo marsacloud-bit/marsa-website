@@ -38,6 +38,7 @@
     if (!F) return noKit(root);
     var U = F.U, el = U.el, t = F.t, sc = U.scope(root);
     var clients = null, suppliers = null;
+    var picked = {};   // id -> row picked in the client box (keeps its name on a redraw / tab switch)
     U.clear(root);
     root.classList.add('ops-view', 'fin-view', 'fin-margins');
     root.appendChild(U.head(t('mg_title'), t('mg_sub')));
@@ -80,7 +81,12 @@
       }
       var bo = F.branchOptions(api, 'finRead', true);
       if (bo.length > 2) fl.push(U.select('branch_id', t('f_branch'), bo, S.branch_id, set('branch_id')));
-      fl.push(U.select('client_id', t('f_client'), clientOpts(), S.client_id, set('client_id')));
+      // owner 2026-12-13: the client filter is one typing box (empty = all clients); a <select> without client-combo.js
+      var cName = S.client_id ? picked[S.client_id] || (clients || []).filter(function (c) { return c.id === S.client_id; })[0] : null;
+      var ccF = U.clientCombo ? U.clientCombo(api, { name: 'client_id', inputClass: 'is-sm', allowEmpty: t('f_client') + ': ' + t('all'), placeholder: t('f_client') + ': ' + t('all'),
+        ariaLabel: t('f_client'), value: S.client_id || null, valueLabel: cName ? ((U.lang() === 'en' && cName.name_en) || cName.name_ar) : (S.client_id ? String(S.client_id).slice(0, 8) : ''),
+        onChange: function (row) { if (row && row.id) picked[row.id] = row; set('client_id')(row ? row.id : ''); } }) : null;
+      fl.push(ccF ? ccF.node : U.select('client_id', t('f_client'), clientOpts(), S.client_id, set('client_id')));
       if (MF.tab === 'margin') {
         fl.push(U.select('operational_status', t('f_stage'), [['', t('f_stage') + ': ' + t('all')]].concat(STAGES.map(function (s) { return [s, U.lab('operational_status', s, api)]; })), MF.operational_status, set('operational_status')));
       } else {

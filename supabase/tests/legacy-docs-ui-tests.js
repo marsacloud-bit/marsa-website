@@ -611,6 +611,9 @@ function pageContext(api, shellExtra) {
   const c = { window: w, document, location, history: { replaceState: (a, b, u) => { location.hash = u.slice(u.indexOf('#')) || ''; } }, FileReader, console,
     Intl, Date, Math, String, Object, Array, JSON, Number, parseInt, isFinite, isNaN, Promise, setTimeout, clearTimeout, encodeURIComponent };
   vm.createContext(c);
+  // owner 2026-12-13: the one-box client picker as on ocr.html / admin.html (before doc-batch.js)
+  vm.runInContext(rd('assets/i18n/app.js'), c, { filename: 'app.js' });
+  vm.runInContext(rd('assets/js/client-combo.js'), c, { filename: 'client-combo.js' });
   vm.runInContext(SRC, c, { filename: 'doc-batch.js (page)' });
   const fire = t => (winListeners[t] || []).forEach(f => f({ type: t }));
   return { document, w, sec, toasts, confirms, prompts, fire, location };
@@ -703,6 +706,10 @@ async function domFlow() {
   check('matchClientV2 on the consignee name; the 96% suggestion is preselected (a choice, not an approval)', () => {
     const r = root.querySelector('[data-slot]') && root.querySelectorAll('input').filter(x => x.type === 'radio' && x.value === C1)[0];
     return (mc.a.name === 'ACME TRADING CO' && r && r.checked && /مطابقة قوية مقترحة/.test(root.textContent)) || J(mc);
+  });
+  check('manual client pick: ONE typing box (#docb-client-q, role=combobox), no client <select> / search button in #docb-match (owner 2026-12-13)', () => {
+    const m = D.getElementById('docb-match'), cb = m ? m.querySelectorAll('[role="combobox"]') : [];
+    return (cb.length === 1 && cb[0].id === 'docb-client-q' && !m.querySelector('select') && !m.querySelectorAll('button').some(b => /^بحث$/.test(b.textContent.trim()))) || (m ? m.textContent.slice(0, 300) : 'no #docb-match');
   });
   check('shipping agent suggested from the shipping line', () => (M.calls.some(c => c.n === 'matchShippingAgent' && c.a === 'MSC') && D.getElementById('docb-agent').value === AG) || D.getElementById('docb-agent').value);
   // target: a new transaction for the chosen client; confirm the alias

@@ -1104,7 +1104,40 @@
         ? [el('strong', null, el('bdi', { text: name })), method ? el('span', { class: 'text-xs text-muted', text: ' — ' + method }) : null]
         : [el('span', { class: 'arc-client-missing', text: T('client_none_long') })])];
       if (g.is_trial) kids.push(el('p', { class: 'text-xs text-muted', text: T('trial_client') }));
-      if (!frozen) {
+      var CC = typeof window !== 'undefined' ? window.MarsaClientCombo : null;
+      if (!frozen && CC && typeof CC.create === 'function') {
+        // owner 2026-12-13 «بحث العميل في خانة واحدة»: one typing box; the reading's candidates (with their %) first, then the
+        // clients matching what is typed (from the first letter); the choice is saved with «حفظ العميل» as before
+        var pins = cands.filter(function (x) { return UUID_RE.test(x.client_id || ''); }).map(function (x) {
+          return { id: x.client_id, name_ar: x.name_ar || '', name_en: x.name_en || '', __conf: x.confidence };
+        });
+        var nameOf = function (x) { return (isEn() && x.name_en) || x.name_ar || x.name_en || ''; };
+        // a chosen id that is neither a candidate nor named starts empty (as the old <select> did): never a hidden, unseen pick
+        var chosen = UUID_RE.test(c.chosen || '') ? pins.filter(function (x) { return x.id === c.chosen; })[0] || (name ? { id: c.chosen, name_ar: name } : null) : null;
+        var msg2 = el('span', { class: 'text-xs text-muted', role: 'status' });
+        var cc = CC.create({
+          inputName: 'client_id', ariaLabel: T('client_pick'), placeholder: T('client_find_ph'), inputAttrs: { 'data-arc': 'client-q' },
+          label: nameOf, pinned: pins,
+          sublabel: function (x) { return x.__conf != null ? digits(x.__conf) + '%' : [x.cr_number, x.vat_number].filter(Boolean).join(' · '); },
+          value: chosen ? chosen.id : null, valueLabel: chosen ? nameOf(chosen) : '', valueRow: chosen,
+          search: function (v, limit) {
+            return call('listClients', { orgId: api.orgId || null, search: v, limit: limit || 20 }).then(function (r) {
+              if (!alive()) return [];
+              if (r.error) return r;
+              return U.rowsOf(r.data).filter(function (x) { return x && UUID_RE.test(x.id || ''); });
+            });
+          },
+          onChange: function () { msg2.textContent = ''; }
+        });
+        cc.hidden.setAttribute('data-arc', 'client-select');
+        var save2 = U.btn(T('client_save'), 'btn-secondary', function () {
+          var id = UUID_RE.test(cc.getValue() || '') ? cc.getValue() : null;
+          if (!id) { msg2.textContent = T('client_pick_first'); return; }
+          call('archiveSetClient', g.id, version, id).then(function (r) { if (onWrite(r)) reloadGroup(T('client_saved')); });
+        }, { 'data-act': 'arc-client-save' });
+        kids.push(el('div', { class: 'arc-client-pick' }, [cc.node, save2]));
+        kids.push(msg2);
+      } else if (!frozen) {
         var sel = el('select', { class: 'form-control', name: 'client_id', 'aria-label': T('client_pick'), 'data-arc': 'client-select' },
           [el('option', { value: '', text: T('client_pick') })].concat(cands.filter(function (x) { return UUID_RE.test(x.client_id || ''); }).map(function (x) {
             var n = (isEn() && x.name_en) || x.name_ar || x.name_en || '';

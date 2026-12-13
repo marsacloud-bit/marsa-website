@@ -109,8 +109,9 @@
         K.field(t('f_declaration_no'), K.input('declaration_no', SF.declaration_no, { ltr: true })),
         K.field(t('f_bl_number'), K.input('bl_number', SF.bl_number, { ltr: true })),
         K.field(t('f_container_no'), K.input('container_no', SF.container_no, { ltr: true, placeholder: 'MSCU1234567' })),
-        K.field(t('f_client'), K.select('client_id', [['', t('all')]].concat(ctx.clients.map(function (c) { return [c.id, nameOf(c)]; })), SF.client_id)),
-        K.field(t('f_client_q'), K.input('client_q', SF.client_q, { placeholder: t('f_client_q_ph') })),
+        // owner 2026-12-13: one typing box for the client (client_id when picked, client_q for typed text)
+        K.clientField(api, ctx.clients, SF.client_id, { withQ: true, q: SF.client_q }),
+        K.clientQField(K.field(t('f_client_q'), K.input('client_q', SF.client_q, { placeholder: t('f_client_q_ph') }))),
         K.field(t('f_carrier'), K.select('carrier_id', [['', t('all')]].concat(ctx.carriers.map(function (c) { return [c.id, nameOf(c)]; })), SF.carrier_id)),
         K.field(t('f_carrier_q'), K.input('carrier_q', SF.carrier_q, { placeholder: t('f_carrier_q_ph') })),
         K.field(t('f_port'), K.input('port', SF.port)),

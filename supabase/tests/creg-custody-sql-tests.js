@@ -575,7 +575,9 @@ async function secAlerts() {
   await q(`UPDATE public.containers SET return_deadline = app.creg_day(now()) + 1 WHERE id = $1`, [c48]);
   await q(`UPDATE public.containers SET return_deadline = app.creg_day(now()) WHERE id = ANY ($1)`, [[c24, cImp, cSoc]]);
   for (const c of [c72, c48, c24, cImp]) await owners('jed', c, { owner_user_id: U.jed, backup_user_id: U.jed2 });
-  await pickup('jed', c24, { empty_pickup_at: ago(-1) });   // planned in an hour: before the end of today
+  // planned in an hour, but always before the end of the Riyadh day (the run may start just before midnight Riyadh)
+  const endToday = (await one(`SELECT app.creg_due_at(NULL, app.creg_day(now())) d`)).d;
+  await pickup('jed', c24, { empty_pickup_at: new Date(Math.min(Date.now() + 3600000, endToday.getTime() - 60000)).toISOString() });
   await soc('jed', cSoc, { shipper_owned: true, note: 'ملك الشاحن (اختبار)' });
   const now = new Date().toISOString();
   const ON = { alerts_from: (await one(`SELECT (app.creg_day(now()) - 2)::text d`)).d };
@@ -611,12 +613,12 @@ async function secAlerts() {
     const x = await causes(at, c72), y = await causes(before, c72);
     return (x.some(r => r.dedupe_key.endsWith(':72')) && !y.some(r => r.kind === 'creg_escalation')) || J({ x, y });
   });
-  await check('the setting moves the levels (owner + reason): [100, 50] → the 2-day container is at 100, the 1-day one at 50 and critical', async () => {
-    await rpc('admin', `SELECT public.set_creg_rules($1, $2, $3) r`, [A, Object.assign({}, ON, { escalation_hours: [100, 50] }), 'اختبار']);
+  await check('the setting moves the levels (owner + reason): [100, 48] → the 2-day container is at 100, the 1-day one at 48 and critical', async () => {
+    await rpc('admin', `SELECT public.set_creg_rules($1, $2, $3) r`, [A, Object.assign({}, ON, { escalation_hours: [100, 48] }), 'اختبار']);
     const a = await causes(now, c72), b = await causes(now, c48);
     await rpc('admin', `SELECT public.set_creg_rules($1, $2, $3) r`, [A, ON, 'اختبار']);
     const e = x => x.find(r => r.kind === 'creg_escalation');
-    return (e(a) && e(a).dedupe_key.endsWith(':100') && e(a).severity === 'warning' && e(b) && e(b).dedupe_key.endsWith(':50') && e(b).severity === 'critical') || J({ a, b });
+    return (e(a) && e(a).dedupe_key.endsWith(':100') && e(a).severity === 'warning' && e(b) && e(b).dedupe_key.endsWith(':48') && e(b).severity === 'critical') || J({ a, b });
   });
   await check('impossible fires at once: no pickup inside the last level; a pickup planned after the due time', async () => {
     const a = await causes(now, cImp);
