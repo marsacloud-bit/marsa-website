@@ -290,3 +290,22 @@ button.ops-kpi { font: inherit; color: inherit; width: 100%; cursor: pointer; }
   .ops-creg .ops-toolbar .toolbar-search, .ops-creg .ops-toolbar select { min-width: 0; max-width: 100%; }
   .ops-creg .ops-creg-item { flex-direction: column; }
 }
+
+/* owner ج8 phases 2–5: the register tools (shift handover, temporary yards + daily count), the last free day cells,
+   the «قواعد الحاويات» settings — wrap inside the card, never a horizontal scroll */
+.ops-creg-tools-host, .ops-creg-tools { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ops-creg-hand, .ops-creg-recon { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; min-width: 0; overflow-wrap: anywhere; }
+.ops-creg-recon-partial { margin: 6px 0 0; }
+.ops-creg-part-box { min-width: 0; }
+.ops-creg-lfd, .ops-creg-ext, .ops-creg-orig { display: block; min-width: 0; overflow-wrap: anywhere; }
+.ops-creg-orig { color: var(--text-muted, #6b7280); font-size: var(--fs-sm, .9rem); }
+.ops-crul-cur, .ops-crul-from { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ops-crul-tpl { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-block-end: 10px; min-width: 0; }
+.ops-crul-tpl-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ops-crul-tpl-body { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; margin: 6px 0 0; }
+.ops-crul-ph { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; direction: ltr; unicode-bidi: isolate; }
+@media (max-width: 640px) {
+  .ops-creg-hand .ops-creg-item, .ops-creg-recon .ops-creg-item { flex-direction: column; }
+  .ops-creg-tools .btn, .ops-creg-hand .btn, .ops-creg-recon .btn { max-width: 100%; white-space: normal; }
+  .ops-crul-tpl-head { flex-direction: column; align-items: flex-start; }
+}

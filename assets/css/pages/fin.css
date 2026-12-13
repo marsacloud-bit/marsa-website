@@ -147,3 +147,6 @@ html[dir="rtl"] .fin-line-overhead td:first-child { box-shadow: inset -4px 0 0 v
   .fin-lines-tools, .fin-tabs { display: none !important; }
   .fin-line td, .fin-alloc-row td { background: none !important; }
 }
+
+/* owner ج8 phase 5: the container-charge check summary pills wrap on any width */
+.fin-cc-summary { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; min-width: 0; }

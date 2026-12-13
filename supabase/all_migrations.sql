@@ -206,6 +206,37 @@
 -- «غير مربوط» / Not linked; a value the owner already edited is kept; re-runnable). A database whose
 -- health_check() schema_version is 20261222000100 pastes this file alone. After re-pasting 20261105000100 or
 -- 20261107000100, re-paste this file straight after.
+-- Then supabase/migrations/20261224000100_creg_free_time.sql alone (owner ج8 phase 2: free days per shipping line in the settings —
+-- free_time_rules, seeded empty, each rule with its source and the date it was seen —, the last free day of each container
+-- from the actual discharge time next to the agent's confirmation (container_free_time), extension type / period
+-- (return_extension_terms) and amount for finance only (return_extension_charges), the container_register_rules setting
+-- and the server reader containers_register; nothing is sent, no stage moves, no Daftra write; re-runnable). A database
+-- whose health_check() schema_version is 20261223000100 pastes this file alone. After re-pasting 20261219000100 or
+-- 20261222000100, re-paste this file straight after.
+-- Then supabase/migrations/20261225000100_creg_cannot_return.sql alone (owner ج8 phase 3: «تعذّر الرد» per container —
+-- container_cannot_return, dated periods with evidence documents, one open per container —, the change of the return place
+-- keeping both instructions + the extra trip reference (container_return_changes), the ready-made message texts (built-in
+-- Arabic + English, the owner's override in organizations.settings.creg_templates; a draft only, nothing is sent), the
+-- follow-up log (container_followups), a staff note when the proof's depot differs from the approved yard
+-- (verify_empty_return_proof re-created) and the 'cannot_return' tile of containers_register; no stage moves, no Daftra
+-- write; re-runnable). A database whose health_check() schema_version is 20261224000100 pastes this file alone. After
+-- re-pasting 20261121000100 or 20261224000100, re-paste this file straight after.
+-- Then supabase/migrations/20261226000100_creg_custody.sql alone (owner ج8 phase 4: the responsible person + backup, the
+-- shipper-owned flag, the planned empty pickup and the route state «في طريق الرد» per container (container_return_ops), the
+-- custody card of a temporary yard with its plan before the driver leaves (temp_yard_custody), the daily reconciliation of
+-- each temporary yard by container number (temp_yard_recon), the shift handover confirmed by the receiving person case by
+-- case (shift_handovers / shift_handover_items), the next action on the follow-up log, escalating alerts (72 / 48 / 24 h
+-- editable default) that close only with a recorded next action (alert_causes / resolve_alert re-created) and the new tiles
+-- of containers_register; nothing is sent, no stage moves, no Daftra write; re-runnable). A database whose health_check()
+-- schema_version is 20261225000100 pastes this file alone. After re-pasting 20261103000200, 20261220000100 or
+-- 20261225000100, re-paste this file straight after.
+-- Then supabase/migrations/20261227000100_creg_finance.sql alone (owner ج8 phase 5: the shipping line's container-charge
+-- invoice checked before approval against the last free day, the line's charge tiers (line_charge_tiers, seeded empty, each
+-- tier with its source and the date it was seen), the return date, the «تعذّر الرد» days and the waivers
+-- (container_charge_checks; a warning, the approval RPC is unchanged), separate buckets per container, one claim per wrong
+-- deduction with «قيد المراجعة» apart from «تحمّلها المكتب» (container_claims, four eyes) and the management numbers
+-- (creg_metrics); nothing is sent, no stage moves, no Daftra write; re-runnable). A database whose health_check()
+-- schema_version is 20261226000100 pastes this file alone. After re-pasting 20261226000100, re-paste this file straight after.
 DO $guard$
 BEGIN
   -- stops immediately if the Arabic text was pasted with the wrong encoding
@@ -62485,4 +62516,5010 @@ UPDATE public.status_labels s
    AND (s.label_ar = v.old_ar OR s.label_en = v.old_en);
 
 INSERT INTO public.schema_versions (version, name) VALUES ('20261223000100', 'remove_test_wording')
+ON CONFLICT (version) DO NOTHING;
+
+-- ===== migrations/20261224000100_creg_free_time.sql =====
+-- =====================================================================
+-- 20261224000100_creg_free_time — owner ج8 phase 2 (new-tx-flow-redesign-2026-12-01.md §ج8 item 2 + «قواعد»): the free days
+-- of each shipping line in the settings, the last free day of each container from the ACTUAL discharge time, the agent's
+-- confirmation next to it, the extension terms next to the original deadline, and a server reader for «سجل الحاويات».
+--   1. settings (status_labels; the codes are checked by triggers against these rows, never by CHECK lists):
+--        free_time_start_event (discharge, gate_out) · free_time_kind (combined, detention, demurrage) ·
+--        agent_confirm_kind (written, verbal, portal) · discharge_source (agent_notice, port_system, eir, other) ·
+--        extension_type (free, paid) · report_kind containers_register.
+--   2. public.free_time_rules — one rule per shipping agent (a party of kind shipping_agent) [+ port, + container type, + kind]:
+--        free_days 0..365, counts_discharge_day, start_event, source_text + seen_on (REQUIRED: where the number came from and
+--        when it was seen), valid_from / valid_to, is_active (hidden, never deleted). Seeded EMPTY: no number from the owner's
+--        study is in this file. Staff of the org read it (no money in it); the org owner writes it through
+--        save_free_time_rule / set_free_time_rule_active with a reason. Two active rules for the same agent / port / type /
+--        kind over overlapping dates are refused (MRS_INVALID rule_overlap).
+--   3. public.container_free_time — one row per container (staff of the branch read, never a portal client; written only by
+--        the RPCs; audited): the actual discharge time (+ source, document), the rule used and its frozen snapshot, the
+--        computed last free day, the agent's date (+ kind of confirmation, document, note), the PLAN date = the earlier of
+--        the two while the agent's date is not confirmed in writing (lfd_conflict: shown yellow), the agent's date once it is
+--        confirmed in writing (the computed date stays shown next to it), and
+--        original_lfd = the first plan date, frozen by a trigger (only correct_container_lfd_original, admin + reason,
+--        changes it). return_deadline of the container is NEVER written here (the staff press «اعتماد كموعد الإرجاع», which
+--        calls the existing set_container_return).
+--   4. extension terms: public.return_extension_terms (type free / paid + note per decided extension request; staff read)
+--        and public.return_extension_charges (amount, currency, VAT rate, document; FINANCE readers only). The period is
+--        the request's own current_deadline → decided_until. Ops sees type + period next to the original deadline; only
+--        finance sees the amount.
+--   5. organizations.settings.container_register_rules = {not_updated_hours: null | 1..2160 (null = use the empty_return
+--        aging rule, as phase 1), escalation_hours: [72, 48, 24] (the owner's numbers, editable; used from phase 4),
+--        alerts_from: null (the day the register's phase-4 alerts start; null = off, the owner turns them on)}:
+--        app.creg_rules_defaults / app.creg_rules_check / app.creg_rules, public.get_creg_rules (staff),
+--        public.set_creg_rules(p_org, p_rules, p_reason) (the org owner, reason) — the set_empty_return_rules pattern.
+--   6. pure helpers: app.creg_day (Asia/Riyadh calendar day), app.creg_compute_lfd (start day + free days, − 1 when the
+--        discharge day counts), app.creg_agent_of (the container's B/L agent, else the transaction's primary B/L agent),
+--        app.creg_pick_rule (the most specific active rule valid on the start day; none → NULL = «لا قاعدة»).
+--   7. RPCs: list_free_time_rules, save_free_time_rule, set_free_time_rule_active (rules); set_container_discharge,
+--        recompute_container_lfd (only on a staff press: a rule change never silently moves old containers),
+--        set_container_agent_lfd, correct_container_lfd_original, set_extension_terms, set_extension_charge,
+--        tx_free_time (the transaction screen); containers_register (the register reader: branch scope, totals per tile,
+--        filters status / tile / q / branch_id / limit / offset; LCL, Ro-Ro, air / land, drafts and cancelled excluded).
+--   8. export: report 'containers_register' (keys status, tile, q, branch_id) — app.rpt_export_keys and the report_exports
+--        CHECK re-created from 20261219000100 with lines marked «CR».
+--   9. conversion: app.convert_delete_tables re-created from 20261222000100 with lines marked «CR» (+ the 4 tables: the rules
+--        point to agent parties, which are deleted at a conversion, so they go with them); privileges.
+-- SENDING / STAGES / DAFTRA: nothing here sends a message, moves a transaction stage or writes to Daftra / billing.
+-- Re-runnable (IF NOT EXISTS, CREATE OR REPLACE, DROP … IF EXISTS + ADD, ON CONFLICT); re-running on itself leaves an
+-- identical catalog; changes no existing row (new tables start empty).
+-- Re-pasting 20261219000100 (export keys / report CHECK) or 20261222000100 (convert_delete_tables) after this file narrows
+-- them again: re-paste this file straight after.
+-- Down-path: re-create app.rpt_export_keys + the report_exports CHECK (20261219000100) and app.convert_delete_tables
+--   (20261222000100) verbatim; DELETE FROM public.report_exports WHERE report = 'containers_register' first; DROP FUNCTION the
+--   public RPCs of §7 and get_creg_rules / set_creg_rules, the app.creg_* helpers and trigger functions; DROP TABLE
+--   public.return_extension_charges, public.return_extension_terms, public.container_free_time, public.free_time_rules;
+--   UPDATE public.organizations SET settings = settings - 'container_register_rules' - 'container_register_rules_reason';
+--   DELETE FROM public.status_labels WHERE domain IN ('free_time_start_event','free_time_kind','agent_confirm_kind',
+--   'discharge_source','extension_type') OR (domain = 'report_kind' AND code = 'containers_register');
+--   DELETE FROM public.schema_versions WHERE version = '20261224000100'.
+--   No BEGIN/COMMIT (the SQL editor wraps the run).
+-- =====================================================================
+
+DO $guard$
+BEGIN
+  -- stops immediately if the Arabic text was pasted with the wrong encoding
+  IF 'جديد' <> U&'\062C\062F\064A\062F' THEN
+    RAISE EXCEPTION 'ENCODING ERROR: Arabic text was pasted incorrectly (not UTF-8). Nothing was changed.';
+  END IF;
+END $guard$;
+
+DO $pre$
+BEGIN
+  IF to_regclass('public.schema_versions') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM public.schema_versions WHERE version = '20261223000100') THEN
+    RAISE EXCEPTION 'CREG FREE TIME preflight: apply remove_test_wording (20261223000100) first';
+  END IF;
+  IF to_regclass('public.return_extension_requests') IS NULL OR to_regclass('public.container_storage') IS NULL
+     OR to_regprocedure('public.set_container_return(uuid,jsonb)') IS NULL OR to_regprocedure('app.empty_return_rules(uuid)') IS NULL
+     OR to_regprocedure('app.status_aging_rules(uuid)') IS NULL OR to_regprocedure('app.g3_lock_tx(uuid,text[])') IS NULL THEN
+    RAISE EXCEPTION 'CREG FREE TIME preflight: return_extension / storage_gate / legacy_reports objects missing';
+  END IF;
+END $pre$;
+
+SELECT set_config('lock_timeout', '5s', true);
+
+-- ---------------------------------------------------------------------
+-- 1. settings (value lists: rows, not CHECK lists)
+-- ---------------------------------------------------------------------
+INSERT INTO public.status_labels (domain, code, sort, label_ar, label_en, client_visible) VALUES
+  ('free_time_start_event', 'discharge', 1, 'من وقت التفريغ', 'From discharge', false),
+  ('free_time_start_event', 'gate_out', 2, 'من خروج الحاوية من الميناء', 'From gate-out', false),
+  ('free_time_kind', 'combined', 1, 'أيام مجانية مجمّعة (أرضيات + استخدام)', 'Combined free time', false),
+  ('free_time_kind', 'detention', 2, 'أيام استخدام الحاوية (خارج الميناء)', 'Detention (outside the port)', false),
+  ('free_time_kind', 'demurrage', 3, 'أيام بقاء الحاوية في الميناء', 'Demurrage (in the port)', false),
+  ('agent_confirm_kind', 'written', 1, 'تأكيد مكتوب', 'Written confirmation', false),
+  ('agent_confirm_kind', 'verbal', 2, 'تأكيد شفهي', 'Verbal confirmation', false),
+  ('agent_confirm_kind', 'portal', 3, 'من موقع الوكيل', 'From the agent''s portal', false),
+  ('discharge_source', 'agent_notice', 1, 'إشعار الوكيل', 'Agent notice', false),
+  ('discharge_source', 'port_system', 2, 'نظام الميناء', 'Port system', false),
+  ('discharge_source', 'eir', 3, 'إيصال المعدات (EIR)', 'Equipment interchange receipt (EIR)', false),
+  ('discharge_source', 'other', 4, 'مصدر آخر', 'Other source', false),
+  ('extension_type', 'free', 1, 'تمديد مجاني', 'Free extension', false),
+  ('extension_type', 'paid', 2, 'تمديد مدفوع', 'Paid extension', false),
+  ('report_kind', 'containers_register', 14, 'سجل الحاويات', 'Containers register', false)
+ON CONFLICT (domain, code) DO NOTHING;
+
+-- ---------------------------------------------------------------------
+-- 2. the free-day rules of each shipping line (org settings, no money)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.free_time_rules (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id                uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  agent_party_id        uuid NOT NULL,
+  line_label            text CHECK (char_length(line_label) <= 80),
+  port_code             text REFERENCES public.customs_ports(code),
+  container_type        text CHECK (container_type ~ '^[A-Za-z0-9]{2,10}$'),
+  kind                  text NOT NULL,
+  free_days             int NOT NULL CHECK (free_days BETWEEN 0 AND 365),
+  counts_discharge_day  boolean NOT NULL,
+  start_event           text NOT NULL,
+  source_text           text NOT NULL CHECK (char_length(source_text) BETWEEN 3 AND 300),
+  seen_on               date NOT NULL,
+  valid_from            date,
+  valid_to              date,
+  is_active             boolean NOT NULL DEFAULT true,
+  notes                 text CHECK (char_length(notes) <= 500),
+  change_reason         text NOT NULL CHECK (char_length(change_reason) BETWEEN 1 AND 500),
+  created_by            uuid,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT free_time_rules_agent_fk FOREIGN KEY (agent_party_id, org_id) REFERENCES public.parties(id, org_id),
+  CONSTRAINT free_time_rules_valid_chk CHECK (valid_to IS NULL OR valid_from IS NULL OR valid_to >= valid_from),
+  UNIQUE (id, org_id)
+);
+CREATE INDEX IF NOT EXISTS free_time_rules_agent_idx ON public.free_time_rules (org_id, agent_party_id) WHERE is_active;
+COMMENT ON TABLE public.free_time_rules IS 'owner ج8 phase 2 (20261224000100): free days per shipping agent (+ port, container type, kind) with the source and the date it was seen. Seeded empty; staff read; written only by save_free_time_rule / set_free_time_rule_active (org owner + reason); hidden (is_active), never deleted.';
+
+-- definer: the code lists (status_labels) and the party kind are checked whoever writes; not callable directly
+CREATE OR REPLACE FUNCTION app.tg_free_time_rules_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NOT app.is_code('free_time_kind', NEW.kind) THEN PERFORM app.fail('MRS_INVALID', 'kind'); END IF;
+  IF NOT app.is_code('free_time_start_event', NEW.start_event) THEN PERFORM app.fail('MRS_INVALID', 'start_event'); END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.parties pa WHERE pa.id = NEW.agent_party_id AND pa.org_id = NEW.org_id
+                    AND 'shipping_agent' = ANY (pa.kinds)) THEN
+    PERFORM app.fail('MRS_INVALID', 'agent_party_id');
+  END IF;
+  NEW.line_label := nullif(btrim(coalesce(NEW.line_label, '')), '');
+  NEW.source_text := btrim(NEW.source_text);
+  NEW.notes := nullif(btrim(coalesce(NEW.notes, '')), '');
+  NEW.container_type := nullif(btrim(coalesce(NEW.container_type, '')), '');
+  -- one active rule per agent / port / type / kind on any day (serialised per org + agent so two saves cannot both pass)
+  IF NEW.is_active THEN PERFORM pg_advisory_xact_lock(hashtext('creg_ftr:' || NEW.org_id || ':' || NEW.agent_party_id)); END IF;
+  IF NEW.is_active AND EXISTS (
+       SELECT 1 FROM public.free_time_rules r
+        WHERE r.org_id = NEW.org_id AND r.id <> NEW.id AND r.is_active AND r.agent_party_id = NEW.agent_party_id
+          AND r.port_code IS NOT DISTINCT FROM NEW.port_code AND r.container_type IS NOT DISTINCT FROM NEW.container_type
+          AND r.kind = NEW.kind
+          AND daterange(r.valid_from, r.valid_to, '[]') && daterange(NEW.valid_from, NEW.valid_to, '[]')) THEN
+    PERFORM app.fail('MRS_INVALID', 'rule_overlap');
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_ftr_before ON public.free_time_rules;
+CREATE TRIGGER trg_ftr_before BEFORE INSERT OR UPDATE ON public.free_time_rules
+  FOR EACH ROW EXECUTE FUNCTION app.tg_free_time_rules_before();
+
+-- ---------------------------------------------------------------------
+-- 3. the last free day of a container (staff only: clients read public.containers through RLS)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.container_free_time (
+  id                         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id                     uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  transaction_id             uuid NOT NULL,
+  container_id               uuid NOT NULL,
+  discharged_at              timestamptz,
+  discharge_source           text,
+  discharge_document_id      uuid,
+  rule_id                    uuid,
+  rule_snapshot              jsonb,
+  computed_lfd               date,
+  computed_at                timestamptz,
+  computed_by                uuid,
+  agent_lfd                  date,
+  agent_confirm_kind         text,
+  agent_confirm_document_id  uuid,
+  agent_note                 text CHECK (char_length(agent_note) <= 500),
+  agent_confirmed_by         uuid,
+  agent_confirmed_at         timestamptz,
+  plan_lfd                   date,
+  lfd_conflict               boolean NOT NULL DEFAULT false,
+  original_lfd               date,
+  original_set_at            timestamptz,
+  last_reason                text CHECK (char_length(last_reason) <= 500),
+  created_by                 uuid,
+  created_at                 timestamptz NOT NULL DEFAULT now(),
+  updated_at                 timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT container_free_time_container_uniq UNIQUE (container_id),
+  CONSTRAINT container_free_time_container_fk FOREIGN KEY (container_id, transaction_id)
+    REFERENCES public.containers(id, transaction_id) ON DELETE CASCADE,
+  CONSTRAINT container_free_time_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT container_free_time_rule_fk FOREIGN KEY (rule_id, org_id) REFERENCES public.free_time_rules(id, org_id),
+  CONSTRAINT container_free_time_ddoc_fk FOREIGN KEY (discharge_document_id, org_id) REFERENCES public.documents(id, org_id),
+  CONSTRAINT container_free_time_adoc_fk FOREIGN KEY (agent_confirm_document_id, org_id) REFERENCES public.documents(id, org_id),
+  CONSTRAINT container_free_time_agent_chk CHECK ((agent_lfd IS NULL) = (agent_confirm_kind IS NULL)
+                                                  AND (agent_lfd IS NULL OR (agent_confirmed_by IS NOT NULL AND agent_confirmed_at IS NOT NULL))),
+  UNIQUE (id, org_id)
+);
+CREATE INDEX IF NOT EXISTS container_free_time_tx_idx ON public.container_free_time (transaction_id);
+COMMENT ON TABLE public.container_free_time IS 'owner ج8 phase 2 (20261224000100): the last free day of a container — actual discharge, rule snapshot, computed date, agent date, plan date (the earlier one), conflict flag, frozen original. Staff of the branch read (no money); written only by the RPCs; never writes containers.return_deadline.';
+COMMENT ON COLUMN public.container_free_time.plan_lfd IS 'The date the office plans on (trigger): the agent''s date once confirmed in writing, else the earlier of computed_lfd and agent_lfd.';
+COMMENT ON COLUMN public.container_free_time.lfd_conflict IS 'true = an agent date that differs from the computed date and is not confirmed in writing (shown yellow, planned on the earlier date, until a written confirmation).';
+COMMENT ON COLUMN public.container_free_time.original_lfd IS 'The first plan date; frozen by trigger (changed only by correct_container_lfd_original, admin + reason).';
+
+CREATE OR REPLACE FUNCTION app.tg_container_free_time_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NEW.discharge_source IS NOT NULL AND NOT app.is_code('discharge_source', NEW.discharge_source) THEN
+    PERFORM app.fail('MRS_INVALID', 'discharge_source');
+  END IF;
+  IF NEW.agent_confirm_kind IS NOT NULL AND NOT app.is_code('agent_confirm_kind', NEW.agent_confirm_kind) THEN
+    PERFORM app.fail('MRS_INVALID', 'confirm_kind');
+  END IF;
+  NEW.agent_note := nullif(btrim(coalesce(NEW.agent_note, '')), '');
+  -- the plan date: while the agent's date is not confirmed in writing, the earlier of the two (least() ignores NULL) and
+  -- yellow (lfd_conflict); once the agent confirms in writing, the agent's written date (the computed one stays shown)
+  NEW.plan_lfd := CASE WHEN NEW.agent_lfd IS NOT NULL AND NEW.agent_confirm_kind = 'written' THEN NEW.agent_lfd
+                       ELSE least(NEW.computed_lfd, NEW.agent_lfd) END;
+  -- a conflict = the agent's date differs from the computed one and is not confirmed in writing (same date → no yellow)
+  NEW.lfd_conflict := NEW.agent_lfd IS NOT NULL AND NEW.agent_confirm_kind IS DISTINCT FROM 'written'
+                      AND NEW.agent_lfd IS DISTINCT FROM NEW.computed_lfd;
+  -- the original deadline: the first plan date, never overwritten (except by correct_container_lfd_original)
+  IF TG_OP = 'UPDATE' AND OLD.original_lfd IS NOT NULL THEN
+    IF NEW.original_lfd IS DISTINCT FROM OLD.original_lfd AND coalesce(current_setting('marsa.creg_lfd_correct', true), '') <> 'on' THEN
+      PERFORM app.fail('MRS_IMMUTABLE', 'original_lfd');
+    END IF;
+    IF NEW.original_lfd IS DISTINCT FROM OLD.original_lfd THEN NEW.original_set_at := now(); END IF;
+  ELSIF NEW.original_lfd IS NULL AND NEW.plan_lfd IS NOT NULL THEN
+    NEW.original_lfd := NEW.plan_lfd;
+    NEW.original_set_at := now();
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_cft_before ON public.container_free_time;
+CREATE TRIGGER trg_cft_before BEFORE INSERT OR UPDATE ON public.container_free_time
+  FOR EACH ROW EXECUTE FUNCTION app.tg_container_free_time_before();
+
+-- ---------------------------------------------------------------------
+-- 4. extension terms (type + period: staff) and charges (money: finance only)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.return_extension_terms (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id          uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  transaction_id  uuid NOT NULL,
+  request_id      uuid NOT NULL,
+  extension_type  text NOT NULL,
+  note            text CHECK (char_length(note) <= 500),
+  created_by      uuid,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT return_extension_terms_request_uniq UNIQUE (request_id),
+  CONSTRAINT return_extension_terms_request_fk FOREIGN KEY (request_id, org_id) REFERENCES public.return_extension_requests(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT return_extension_terms_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  UNIQUE (id, org_id)
+);
+COMMENT ON TABLE public.return_extension_terms IS 'owner ج8 phase 2 (20261224000100): the type (free / paid) of a decided empty-return extension; the period is the request''s current_deadline → decided_until. Staff of the branch read; written by set_extension_terms.';
+
+CREATE TABLE IF NOT EXISTS public.return_extension_charges (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id          uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  transaction_id  uuid NOT NULL,
+  request_id      uuid NOT NULL,
+  amount          numeric(12,2) NOT NULL CHECK (amount >= 0 AND amount <= 10000000),
+  currency        text NOT NULL DEFAULT 'SAR' CHECK (currency ~ '^[A-Z]{3}$'),
+  vat_rate        numeric(5,2) CHECK (vat_rate BETWEEN 0 AND 100),
+  document_id     uuid,
+  note            text CHECK (char_length(note) <= 500),
+  created_by      uuid,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT return_extension_charges_request_uniq UNIQUE (request_id),
+  CONSTRAINT return_extension_charges_request_fk FOREIGN KEY (request_id, org_id) REFERENCES public.return_extension_requests(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT return_extension_charges_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT return_extension_charges_doc_fk FOREIGN KEY (document_id, org_id) REFERENCES public.documents(id, org_id),
+  UNIQUE (id, org_id)
+);
+COMMENT ON TABLE public.return_extension_charges IS 'owner ج8 phase 2 (20261224000100): the amount of a paid empty-return extension. FINANCE readers of the branch only; written by set_extension_charge (finance writers). Never pushed to Daftra.';
+
+CREATE OR REPLACE FUNCTION app.tg_return_extension_terms_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NOT app.is_code('extension_type', NEW.extension_type) THEN PERFORM app.fail('MRS_INVALID', 'extension_type'); END IF;
+  NEW.note := nullif(btrim(coalesce(NEW.note, '')), '');
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_ret_before ON public.return_extension_terms;
+CREATE TRIGGER trg_ret_before BEFORE INSERT OR UPDATE ON public.return_extension_terms
+  FOR EACH ROW EXECUTE FUNCTION app.tg_return_extension_terms_before();
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['free_time_rules','container_free_time','return_extension_terms','return_extension_charges'] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_touch ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_touch BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION app.touch_updated_at()', t);
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_stamp ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_stamp BEFORE INSERT ON public.%I FOR EACH ROW EXECUTE FUNCTION app.tg_stamp_creator()', t);
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_audit ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_audit AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION app.tg_audit()', t);
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC, anon, authenticated', t);
+    EXECUTE format('GRANT SELECT ON public.%I TO authenticated', t);
+  END LOOP;
+END $$;
+DROP TRIGGER IF EXISTS trg_guard ON public.free_time_rules;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.free_time_rules
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.container_free_time;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.container_free_time
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'transaction_id', 'container_id', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.return_extension_terms;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.return_extension_terms
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'transaction_id', 'request_id', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.return_extension_charges;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.return_extension_charges
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'transaction_id', 'request_id', 'created_by', 'created_at');
+
+SELECT app.drop_policies(t) FROM unnest(ARRAY['free_time_rules','container_free_time','return_extension_terms','return_extension_charges']) t;
+-- the rules: every staff member of the org reads them (no money); written only by the RPCs
+CREATE POLICY free_time_rules_select ON public.free_time_rules FOR SELECT TO authenticated USING (app.is_staff(org_id));
+-- the last free day: every staff member of the branch (ops included, not finance only); never a portal client
+CREATE POLICY container_free_time_select ON public.container_free_time FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.staff_roles()));
+CREATE POLICY return_extension_terms_select ON public.return_extension_terms FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.staff_roles()));
+-- the money: finance readers of the branch only
+CREATE POLICY return_extension_charges_select ON public.return_extension_charges FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.fin_read_roles()));
+
+-- ---------------------------------------------------------------------
+-- 5. the register settings: organizations.settings.container_register_rules
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION app.creg_rules_defaults() RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT '{"not_updated_hours": null, "escalation_hours": [72, 48, 24], "alerts_from": null}'::jsonb
+$$;
+-- an override object {not_updated_hours?: null | 1..2160, escalation_hours?: [1..5 whole hours 1..720, strictly decreasing],
+--   alerts_from?: null | 'YYYY-MM-DD'}
+-- → the same object, or MRS_INVALID 'creg_rule'
+CREATE OR REPLACE FUNCTION app.creg_rules_check(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE SET search_path = '' AS $$
+DECLARE k text; v jsonb; n numeric; prev numeric; e jsonb;
+BEGIN
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'creg_rule'); END IF;
+  FOR k, v IN SELECT * FROM jsonb_each(p) LOOP
+    IF NOT (app.creg_rules_defaults() ? k) THEN PERFORM app.fail('MRS_INVALID', 'creg_rule'); END IF;
+    IF k = 'alerts_from' THEN
+      -- the cut-over day of the register's alerts (phase 4): null = the alerts are off; a day = only containers that left
+      -- the port on or after it (so applying the migration never floods the alerts with old containers)
+      CONTINUE WHEN jsonb_typeof(v) = 'null';
+      IF jsonb_typeof(v) <> 'string' OR (v #>> '{}') !~ '^\d{4}-\d{2}-\d{2}$' THEN PERFORM app.fail('MRS_INVALID', 'creg_rule'); END IF;
+      BEGIN
+        PERFORM (v #>> '{}')::date;
+      EXCEPTION WHEN others THEN
+        PERFORM app.fail('MRS_INVALID', 'creg_rule');
+      END;
+    ELSIF k = 'not_updated_hours' THEN
+      CONTINUE WHEN jsonb_typeof(v) = 'null';
+      IF jsonb_typeof(v) <> 'number' THEN PERFORM app.fail('MRS_INVALID', 'creg_rule'); END IF;
+      n := (v #>> '{}')::numeric;
+      IF n <> trunc(n) OR n < 1 OR n > 2160 THEN PERFORM app.fail('MRS_INVALID', 'creg_rule'); END IF;
+    ELSE
+      IF jsonb_typeof(v) <> 'array' OR jsonb_array_length(v) NOT BETWEEN 1 AND 5 THEN PERFORM app.fail('MRS_INVALID', 'creg_rule'); END IF;
+      prev := NULL;
+      FOR e IN SELECT x FROM jsonb_array_elements(v) x LOOP
+        IF jsonb_typeof(e) <> 'number' THEN PERFORM app.fail('MRS_INVALID', 'creg_rule'); END IF;
+        n := (e #>> '{}')::numeric;
+        IF n <> trunc(n) OR n < 1 OR n > 720 OR (prev IS NOT NULL AND n >= prev) THEN PERFORM app.fail('MRS_INVALID', 'creg_rule'); END IF;
+        prev := n;
+      END LOOP;
+    END IF;
+  END LOOP;
+  RETURN p;
+END $$;
+-- the rules in force: the defaults overlaid with the valid stored values (an invalid stored value is ignored, never fails)
+CREATE OR REPLACE FUNCTION app.creg_rules(p_org uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v jsonb; r jsonb := app.creg_rules_defaults(); k text;
+BEGIN
+  SELECT o.settings -> 'container_register_rules' INTO v FROM public.organizations o WHERE o.id = p_org;
+  IF v IS NULL OR jsonb_typeof(v) <> 'object' THEN RETURN r; END IF;
+  FOR k IN SELECT jsonb_object_keys(v) LOOP
+    BEGIN
+      PERFORM app.creg_rules_check(jsonb_build_object(k, v -> k));
+      r := r || jsonb_build_object(k, v -> k);
+    EXCEPTION WHEN others THEN
+      NULL;
+    END;
+  END LOOP;
+  RETURN r;
+END $$;
+
+-- get_creg_rules(p_org) — staff: {rules (in force), defaults, overrides (stored), can_edit}
+CREATE OR REPLACE FUNCTION public.get_creg_rules(p_org uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_set jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.rpt_gate_staff(p_org);
+  SELECT o.settings INTO v_set FROM public.organizations o WHERE o.id = p_org;
+  RETURN jsonb_build_object('rules', app.creg_rules(p_org), 'defaults', app.creg_rules_defaults(),
+    'overrides', CASE WHEN jsonb_typeof(v_set -> 'container_register_rules') = 'object' THEN v_set -> 'container_register_rules' ELSE '{}'::jsonb END,
+    'can_edit', app.has_role(p_org, ARRAY['admin']) AND app.rpt_scope(p_org, ARRAY['admin']) IS NULL);
+END $$;
+
+-- set_creg_rules(p_org, p_rules, p_reason) — the org owner (org-wide admin): replaces the stored overrides ({} = defaults);
+-- reason required (≤ 500). → get_creg_rules
+CREATE OR REPLACE FUNCTION public.set_creg_rules(p_org uuid, p_rules jsonb, p_reason text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p_org IS NULL OR NOT app.has_role(p_org, ARRAY['admin']) OR app.rpt_scope(p_org, ARRAY['admin']) IS NOT NULL THEN
+    PERFORM app.fail('MRS_FORBIDDEN', 'owner_only');
+  END IF;
+  IF v_reason IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'reason'); END IF;
+  IF char_length(v_reason) > 500 THEN PERFORM app.fail('MRS_TOO_LONG', 'reason'); END IF;
+  PERFORM app.creg_rules_check(coalesce(p_rules, '{}'::jsonb));
+  UPDATE public.organizations o
+     SET settings = jsonb_set(coalesce(o.settings, '{}'::jsonb), '{container_register_rules}', coalesce(p_rules, '{}'::jsonb))
+                    || jsonb_build_object('container_register_rules_reason', left(v_reason, 500))
+   WHERE o.id = p_org;
+  RETURN public.get_creg_rules(p_org);
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 6. pure helpers
+-- ---------------------------------------------------------------------
+-- the Saudi calendar day of an instant (the alert queries use the same zone)
+CREATE OR REPLACE FUNCTION app.creg_day(p_at timestamptz) RETURNS date
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT (p_at AT TIME ZONE 'Asia/Riyadh')::date
+$$;
+-- the last free day: the start day + the free days, minus one when the start (discharge) day itself is a free day
+-- (0 free days with the start day counted = the day before: no free day at all)
+CREATE OR REPLACE FUNCTION app.creg_compute_lfd(p_start_day date, p_free_days int, p_counts_start_day boolean) RETURNS date
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT CASE WHEN p_start_day IS NULL OR p_free_days IS NULL OR p_counts_start_day IS NULL THEN NULL
+              WHEN p_counts_start_day THEN p_start_day + p_free_days - 1
+              ELSE p_start_day + p_free_days END
+$$;
+-- the shipping agent of a container: its own B/L's agent, else the agent of the transaction's primary B/L
+CREATE OR REPLACE FUNCTION app.creg_agent_of(p_container uuid) RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT coalesce(
+    (SELECT b.shipping_agent_id FROM public.containers c JOIN public.bills_of_lading b ON b.id = c.bl_id WHERE c.id = p_container),
+    (SELECT b.shipping_agent_id FROM public.containers c JOIN public.transaction_bls tb ON tb.transaction_id = c.transaction_id AND tb.is_primary
+       JOIN public.bills_of_lading b ON b.id = tb.bl_id WHERE c.id = p_container))
+$$;
+-- the start instant of a rule's count for a container (discharge = the actual discharge entered by staff; gate_out = the
+-- container's gate-out, else its delivery); a start event added later without a mapping → NULL (no date, never a guess)
+CREATE OR REPLACE FUNCTION app.creg_start_at(p_event text, p_discharged_at timestamptz, p_container uuid) RETURNS timestamptz
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT CASE p_event
+           WHEN 'discharge' THEN p_discharged_at
+           WHEN 'gate_out' THEN (SELECT coalesce(c.gate_out_at, c.delivered_at) FROM public.containers c WHERE c.id = p_container)
+         END
+$$;
+-- the rule for a container: the active rule of its agent valid on the start day (today when the start is unknown); the most
+-- specific wins (a port over all ports, a container type over all types, combined → detention → demurrage, the latest valid_from,
+-- the latest seen_on). None → NULL (shown «لا قاعدة»).
+CREATE OR REPLACE FUNCTION app.creg_pick_rule(p_container uuid, p_discharged_at timestamptz) RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT r.id
+    FROM public.containers c
+    JOIN public.transactions t ON t.id = c.transaction_id
+    JOIN public.free_time_rules r ON r.org_id = c.org_id AND r.is_active AND r.agent_party_id = app.creg_agent_of(c.id)
+   WHERE c.id = p_container
+     AND (r.port_code IS NULL OR r.port_code = t.port_code)
+     AND (r.container_type IS NULL OR r.container_type = c.container_type)
+     AND daterange(r.valid_from, r.valid_to, '[]') @> coalesce(app.creg_day(app.creg_start_at(r.start_event, p_discharged_at, c.id)), app.creg_day(now()))
+   ORDER BY (r.port_code IS NOT NULL) DESC, (r.container_type IS NOT NULL) DESC,
+            CASE r.kind WHEN 'combined' THEN 0 WHEN 'detention' THEN 1 WHEN 'demurrage' THEN 2 ELSE 3 END,
+            r.valid_from DESC NULLS LAST, r.seen_on DESC, r.created_at DESC, r.id
+   LIMIT 1
+$$;
+-- the frozen copy of a rule kept with a container's date (a later edit of the rule does not change it)
+CREATE OR REPLACE FUNCTION app.creg_rule_json(p_rule uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', r.id, 'agent_party_id', r.agent_party_id,
+           'agent_name_ar', pa.name_ar, 'agent_name_en', pa.name_en, 'line_label', r.line_label, 'port_code', r.port_code,
+           'container_type', r.container_type, 'kind', r.kind, 'free_days', r.free_days, 'counts_discharge_day', r.counts_discharge_day,
+           'start_event', r.start_event, 'source_text', r.source_text, 'seen_on', r.seen_on, 'valid_from', r.valid_from,
+           'valid_to', r.valid_to, 'updated_at', r.updated_at)
+    FROM public.free_time_rules r LEFT JOIN public.parties pa ON pa.id = r.agent_party_id
+   WHERE r.id = p_rule
+$$;
+-- compute a container's date now: {rule_id, rule_snapshot, computed_lfd}
+CREATE OR REPLACE FUNCTION app.creg_compute(p_container uuid, p_discharged_at timestamptz) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_rule uuid := app.creg_pick_rule(p_container, p_discharged_at); r public.free_time_rules; v_start timestamptz;
+BEGIN
+  IF v_rule IS NULL THEN RETURN jsonb_build_object('rule_id', NULL, 'rule_snapshot', NULL, 'computed_lfd', NULL); END IF;
+  SELECT * INTO r FROM public.free_time_rules x WHERE x.id = v_rule;
+  v_start := app.creg_start_at(r.start_event, p_discharged_at, p_container);
+  RETURN jsonb_build_object('rule_id', r.id,
+    'rule_snapshot', app.creg_rule_json(r.id) || jsonb_build_object('start_at', v_start, 'start_day', app.creg_day(v_start)),
+    'computed_lfd', app.creg_compute_lfd(app.creg_day(v_start), r.free_days, r.counts_discharge_day));
+END $$;
+
+-- one container's free-time answer (no row → the keys with nulls)
+CREATE OR REPLACE FUNCTION app.creg_ft_json(f public.container_free_time) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object(
+    'discharged_at', f.discharged_at, 'discharge_source', f.discharge_source, 'discharge_document_id', f.discharge_document_id,
+    'computed_lfd', f.computed_lfd, 'computed_at', f.computed_at, 'rule', f.rule_snapshot,
+    'agent_lfd', f.agent_lfd, 'agent_confirm_kind', f.agent_confirm_kind, 'agent_confirm_document_id', f.agent_confirm_document_id,
+    'agent_note', f.agent_note, 'agent_confirmed_at', f.agent_confirmed_at,
+    'agent_confirmed_by_name', (SELECT p.full_name FROM public.profiles p WHERE p.id = f.agent_confirmed_by),
+    'plan_lfd', f.plan_lfd, 'lfd_conflict', coalesce(f.lfd_conflict, false), 'confirmed', f.agent_confirm_kind = 'written',
+    'original_lfd', f.original_lfd, 'last_reason', f.last_reason, 'updated_at', f.updated_at)
+$$;
+
+-- the decided extensions of a container (type + period; never an amount): [{request_id, status, from, to, type, note, decided_at}]
+CREATE OR REPLACE FUNCTION app.creg_extensions(p_container uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('request_id', r.id, 'status', r.status, 'from', r.current_deadline, 'to', r.decided_until,
+                   'type', te.extension_type, 'note', te.note, 'decided_at', r.decided_at) ORDER BY r.decided_at, r.id), '[]'::jsonb)
+    FROM public.return_extension_requests r
+    LEFT JOIN public.return_extension_terms te ON te.request_id = r.id
+   WHERE p_container = ANY (r.container_ids) AND r.status IN ('approved','partially_approved')
+$$;
+
+-- a container the caller may write (transport writers of its branch; transaction not cancelled) → the container row
+CREATE OR REPLACE FUNCTION app.creg_lock_container(p_container uuid, p_roles text[]) RETURNS public.containers
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers;
+BEGIN
+  SELECT * INTO v_c FROM public.containers c WHERE c.id = p_container;
+  IF v_c.id IS NULL OR NOT app.has_tx_role(v_c.transaction_id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'container'); END IF;
+  PERFORM app.g3_lock_tx(v_c.transaction_id, p_roles);
+  PERFORM 1 FROM public.container_free_time f WHERE f.container_id = v_c.id FOR UPDATE;
+  RETURN v_c;
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 7. RPCs — the rules
+-- ---------------------------------------------------------------------
+-- list_free_time_rules(p_org, p_filters {agent_party_id?, include_inactive?}) — staff: {items, agents, can_edit}
+CREATE OR REPLACE FUNCTION public.list_free_time_rules(p_org uuid, p_filters jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE f jsonb := coalesce(p_filters, '{}'::jsonb); v_agent uuid; v_all boolean;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.rpt_gate_staff(p_org);
+  IF jsonb_typeof(f) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'filters'); END IF;
+  PERFORM app.only_keys(f, ARRAY['agent_party_id','include_inactive']);
+  v_agent := app.puuid(f, 'agent_party_id');
+  v_all := app.pbool(f, 'include_inactive');
+  RETURN jsonb_build_object(
+    'items', coalesce((SELECT jsonb_agg(app.creg_rule_json(r.id) || jsonb_build_object('is_active', r.is_active, 'notes', r.notes,
+                                 'change_reason', r.change_reason, 'created_at', r.created_at)
+                               ORDER BY r.is_active DESC, pa.name_ar, r.port_code NULLS FIRST, r.container_type NULLS FIRST, r.kind, r.valid_from NULLS FIRST)
+                         FROM public.free_time_rules r JOIN public.parties pa ON pa.id = r.agent_party_id
+                        WHERE r.org_id = p_org AND (v_all OR r.is_active) AND (v_agent IS NULL OR r.agent_party_id = v_agent)), '[]'::jsonb),
+    'agents', coalesce((SELECT jsonb_agg(jsonb_build_object('id', pa.id, 'name_ar', pa.name_ar, 'name_en', pa.name_en) ORDER BY pa.name_ar)
+                          FROM public.parties pa WHERE pa.org_id = p_org AND pa.is_active AND 'shipping_agent' = ANY (pa.kinds)), '[]'::jsonb),
+    'can_edit', app.has_role(p_org, ARRAY['admin']) AND app.rpt_scope(p_org, ARRAY['admin']) IS NULL);
+END $$;
+
+-- save_free_time_rule(p_org, p_rule {id?, agent_party_id, line_label?, port_code?, container_type?, kind, free_days,
+--   counts_discharge_day, start_event, source_text, seen_on, valid_from?, valid_to?, notes?}, p_reason) — the org owner.
+--   A new rule without id; an edit replaces every field (containers already computed keep their snapshot). → the rule
+CREATE OR REPLACE FUNCTION public.save_free_time_rule(p_org uuid, p_rule jsonb, p_reason text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE p jsonb := p_rule; v_reason text := nullif(btrim(coalesce(p_reason, '')), ''); v_id uuid; v_old public.free_time_rules;
+  v_days numeric; v_port text; v_seen date;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p_org IS NULL OR NOT app.has_role(p_org, ARRAY['admin']) OR app.rpt_scope(p_org, ARRAY['admin']) IS NOT NULL THEN
+    PERFORM app.fail('MRS_FORBIDDEN', 'owner_only');
+  END IF;
+  IF v_reason IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'reason'); END IF;
+  IF char_length(v_reason) > 500 THEN PERFORM app.fail('MRS_TOO_LONG', 'reason'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['id','agent_party_id','line_label','port_code','container_type','kind','free_days',
+                                 'counts_discharge_day','start_event','source_text','seen_on','valid_from','valid_to','notes']);
+  v_id := app.puuid(p, 'id');
+  IF v_id IS NOT NULL THEN
+    SELECT * INTO v_old FROM public.free_time_rules r WHERE r.id = v_id AND r.org_id = p_org FOR UPDATE;
+    IF v_old.id IS NULL THEN PERFORM app.fail('MRS_NOT_FOUND', 'rule'); END IF;
+  END IF;
+  IF app.puuid(p, 'agent_party_id') IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'agent_party_id'); END IF;
+  IF jsonb_typeof(p -> 'free_days') IS DISTINCT FROM 'number' THEN PERFORM app.fail('MRS_REQUIRED', 'free_days'); END IF;
+  v_days := (p ->> 'free_days')::numeric;
+  IF v_days <> trunc(v_days) OR v_days < 0 OR v_days > 365 THEN PERFORM app.fail('MRS_INVALID', 'free_days'); END IF;
+  IF jsonb_typeof(p -> 'counts_discharge_day') IS DISTINCT FROM 'boolean' THEN PERFORM app.fail('MRS_REQUIRED', 'counts_discharge_day'); END IF;
+  v_seen := app.pdate(p, 'seen_on');
+  IF v_seen IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'seen_on'); END IF;
+  IF v_seen > app.creg_day(now()) THEN PERFORM app.fail('MRS_INVALID', 'seen_on'); END IF;
+  IF char_length(coalesce(app.ptext(p, 'source_text', 300, true), '')) < 3 THEN PERFORM app.fail('MRS_REQUIRED', 'source_text'); END IF;
+  v_port := upper(app.ptext(p, 'port_code', 10));
+  IF v_port IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.customs_ports cp WHERE cp.code = v_port) THEN PERFORM app.fail('MRS_INVALID', 'port_code'); END IF;
+  IF app.ptext(p, 'container_type', 10) IS NOT NULL AND app.ptext(p, 'container_type', 10) !~ '^[A-Za-z0-9]{2,10}$' THEN
+    PERFORM app.fail('MRS_INVALID', 'container_type');
+  END IF;
+  IF app.ptext(p, 'kind', 40, true) IS NULL OR app.ptext(p, 'start_event', 40, true) IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'kind'); END IF;
+  IF v_id IS NULL THEN
+    INSERT INTO public.free_time_rules (org_id, agent_party_id, line_label, port_code, container_type, kind, free_days, counts_discharge_day,
+                                       start_event, source_text, seen_on, valid_from, valid_to, notes, change_reason)
+    VALUES (p_org, app.puuid(p, 'agent_party_id'), app.ptext(p, 'line_label', 80), v_port, app.ptext(p, 'container_type', 10),
+            app.ptext(p, 'kind', 40), v_days::int, (p ->> 'counts_discharge_day')::boolean, app.ptext(p, 'start_event', 40),
+            app.ptext(p, 'source_text', 300), v_seen, app.pdate(p, 'valid_from'), app.pdate(p, 'valid_to'), app.ptext(p, 'notes', 500), v_reason)
+    RETURNING id INTO v_id;
+  ELSE
+    UPDATE public.free_time_rules r
+       SET agent_party_id = app.puuid(p, 'agent_party_id'), line_label = app.ptext(p, 'line_label', 80), port_code = v_port,
+           container_type = app.ptext(p, 'container_type', 10), kind = app.ptext(p, 'kind', 40), free_days = v_days::int,
+           counts_discharge_day = (p ->> 'counts_discharge_day')::boolean, start_event = app.ptext(p, 'start_event', 40),
+           source_text = app.ptext(p, 'source_text', 300), seen_on = v_seen, valid_from = app.pdate(p, 'valid_from'),
+           valid_to = app.pdate(p, 'valid_to'), notes = app.ptext(p, 'notes', 500), change_reason = v_reason
+     WHERE r.id = v_id;
+  END IF;
+  RETURN app.creg_rule_json(v_id) || jsonb_build_object('is_active', (SELECT r.is_active FROM public.free_time_rules r WHERE r.id = v_id));
+END $$;
+
+-- set_free_time_rule_active(p_id, p_active, p_reason) — the org owner: hide (or show again) a rule; never deleted
+CREATE OR REPLACE FUNCTION public.set_free_time_rule_active(p_id uuid, p_active boolean, p_reason text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v public.free_time_rules; v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  SELECT * INTO v FROM public.free_time_rules r WHERE r.id = p_id FOR UPDATE;
+  IF v.id IS NULL OR NOT app.is_staff(v.org_id) THEN PERFORM app.fail('MRS_NOT_FOUND', 'rule'); END IF;
+  IF NOT app.has_role(v.org_id, ARRAY['admin']) OR app.rpt_scope(v.org_id, ARRAY['admin']) IS NOT NULL THEN
+    PERFORM app.fail('MRS_FORBIDDEN', 'owner_only');
+  END IF;
+  IF v_reason IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'reason'); END IF;
+  IF char_length(v_reason) > 500 THEN PERFORM app.fail('MRS_TOO_LONG', 'reason'); END IF;
+  IF p_active IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'active'); END IF;
+  UPDATE public.free_time_rules r SET is_active = p_active, change_reason = v_reason WHERE r.id = v.id;
+  RETURN app.creg_rule_json(v.id) || jsonb_build_object('is_active', p_active);
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 7b. RPCs — a container's date (transport writers of the branch)
+-- ---------------------------------------------------------------------
+-- set_container_discharge(p_container, p {discharged_at, discharge_source?, document_id?}) — the actual discharge time (null
+--   clears it); picks the rule, freezes its snapshot and computes the date (a staff press). → the free-time answer
+CREATE OR REPLACE FUNCTION public.set_container_discharge(p_container uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; v_at timestamptz; v_src text; v_doc uuid; v_x jsonb; v_f public.container_free_time;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['discharged_at','discharge_source','document_id']);
+  v_c := app.creg_lock_container(p_container, app.transport_writer_roles());
+  v_at := app.pts(p, 'discharged_at');
+  IF v_at IS NOT NULL AND v_at > now() + interval '1 hour' THEN PERFORM app.fail('MRS_INVALID', 'discharged_at'); END IF;
+  v_src := app.ptext(p, 'discharge_source', 40);
+  v_doc := app.puuid(p, 'document_id');
+  PERFORM app.g3_check_document(v_c.transaction_id, v_doc, 'document_id');
+  v_x := app.creg_compute(v_c.id, v_at);
+  INSERT INTO public.container_free_time AS f (org_id, transaction_id, container_id, discharged_at, discharge_source, discharge_document_id,
+                                               rule_id, rule_snapshot, computed_lfd, computed_at, computed_by)
+  VALUES (v_c.org_id, v_c.transaction_id, v_c.id, v_at, CASE WHEN v_at IS NULL THEN NULL ELSE v_src END, CASE WHEN v_at IS NULL THEN NULL ELSE v_doc END,
+          (v_x ->> 'rule_id')::uuid, nullif(v_x -> 'rule_snapshot', 'null'::jsonb), (v_x ->> 'computed_lfd')::date, now(), auth.uid())
+  ON CONFLICT (container_id) DO UPDATE
+     SET discharged_at = EXCLUDED.discharged_at, discharge_source = EXCLUDED.discharge_source,
+         discharge_document_id = EXCLUDED.discharge_document_id, rule_id = EXCLUDED.rule_id, rule_snapshot = EXCLUDED.rule_snapshot,
+         computed_lfd = EXCLUDED.computed_lfd, computed_at = EXCLUDED.computed_at, computed_by = EXCLUDED.computed_by
+  RETURNING * INTO v_f;
+  RETURN app.creg_ft_json(v_f);
+END $$;
+
+-- recompute_container_lfd(p_container, p_reason) — after a rule change, only when staff press «إعادة الحساب» (reason kept)
+CREATE OR REPLACE FUNCTION public.recompute_container_lfd(p_container uuid, p_reason text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; v_f public.container_free_time; v_x jsonb; v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF v_reason IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'reason'); END IF;
+  IF char_length(v_reason) > 500 THEN PERFORM app.fail('MRS_TOO_LONG', 'reason'); END IF;
+  v_c := app.creg_lock_container(p_container, app.transport_writer_roles());
+  SELECT * INTO v_f FROM public.container_free_time f WHERE f.container_id = v_c.id;
+  v_x := app.creg_compute(v_c.id, v_f.discharged_at);
+  INSERT INTO public.container_free_time AS f (org_id, transaction_id, container_id, rule_id, rule_snapshot, computed_lfd, computed_at, computed_by, last_reason)
+  VALUES (v_c.org_id, v_c.transaction_id, v_c.id, (v_x ->> 'rule_id')::uuid, nullif(v_x -> 'rule_snapshot', 'null'::jsonb),
+          (v_x ->> 'computed_lfd')::date, now(), auth.uid(), v_reason)
+  ON CONFLICT (container_id) DO UPDATE
+     SET rule_id = EXCLUDED.rule_id, rule_snapshot = EXCLUDED.rule_snapshot, computed_lfd = EXCLUDED.computed_lfd,
+         computed_at = EXCLUDED.computed_at, computed_by = EXCLUDED.computed_by, last_reason = EXCLUDED.last_reason
+  RETURNING * INTO v_f;
+  RETURN app.creg_ft_json(v_f);
+END $$;
+
+-- set_container_agent_lfd(p_container, p {agent_lfd, confirm_kind, document_id?, note?}) — the agent's date (null clears it)
+CREATE OR REPLACE FUNCTION public.set_container_agent_lfd(p_container uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; v_f public.container_free_time; v_d date; v_kind text; v_doc uuid; v_note text;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['agent_lfd','confirm_kind','document_id','note']);
+  v_c := app.creg_lock_container(p_container, app.transport_writer_roles());
+  v_d := app.pdate(p, 'agent_lfd');
+  v_kind := app.ptext(p, 'confirm_kind', 40);
+  v_doc := app.puuid(p, 'document_id');
+  v_note := app.ptext(p, 'note', 500);
+  IF v_d IS NOT NULL AND v_kind IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'confirm_kind'); END IF;
+  IF v_d IS NULL THEN v_kind := NULL; v_doc := NULL; v_note := NULL; END IF;
+  PERFORM app.g3_check_document(v_c.transaction_id, v_doc, 'document_id');
+  INSERT INTO public.container_free_time AS f (org_id, transaction_id, container_id, agent_lfd, agent_confirm_kind, agent_confirm_document_id,
+                                               agent_note, agent_confirmed_by, agent_confirmed_at)
+  VALUES (v_c.org_id, v_c.transaction_id, v_c.id, v_d, v_kind, v_doc, v_note,
+          CASE WHEN v_d IS NULL THEN NULL ELSE auth.uid() END, CASE WHEN v_d IS NULL THEN NULL ELSE now() END)
+  ON CONFLICT (container_id) DO UPDATE
+     SET agent_lfd = EXCLUDED.agent_lfd, agent_confirm_kind = EXCLUDED.agent_confirm_kind,
+         agent_confirm_document_id = EXCLUDED.agent_confirm_document_id, agent_note = EXCLUDED.agent_note,
+         agent_confirmed_by = EXCLUDED.agent_confirmed_by, agent_confirmed_at = EXCLUDED.agent_confirmed_at
+  RETURNING * INTO v_f;
+  RETURN app.creg_ft_json(v_f);
+END $$;
+
+-- correct_container_lfd_original(p_container, p_date, p_reason) — an admin of the branch corrects the frozen original date
+CREATE OR REPLACE FUNCTION public.correct_container_lfd_original(p_container uuid, p_date date, p_reason text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; v_f public.container_free_time; v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+  v_prev text := coalesce(current_setting('marsa.creg_lfd_correct', true), '');
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF v_reason IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'reason'); END IF;
+  IF char_length(v_reason) > 500 THEN PERFORM app.fail('MRS_TOO_LONG', 'reason'); END IF;
+  IF p_date IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'original_lfd'); END IF;
+  v_c := app.creg_lock_container(p_container, ARRAY['admin']);
+  SELECT * INTO v_f FROM public.container_free_time f WHERE f.container_id = v_c.id;
+  IF v_f.id IS NULL OR v_f.original_lfd IS NULL THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'no_original'); END IF;
+  PERFORM set_config('marsa.creg_lfd_correct', 'on', true);
+  UPDATE public.container_free_time f SET original_lfd = p_date, last_reason = v_reason WHERE f.id = v_f.id RETURNING * INTO v_f;
+  PERFORM set_config('marsa.creg_lfd_correct', v_prev, true);
+  RETURN app.creg_ft_json(v_f);
+END $$;
+
+-- set_extension_terms(p_request, p {extension_type, note?}) — transport writers; decided (approved / partially) requests only
+CREATE OR REPLACE FUNCTION public.set_extension_terms(p_request uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_r public.return_extension_requests; v_t public.return_extension_terms;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['extension_type','note']);
+  SELECT * INTO v_r FROM public.return_extension_requests r WHERE r.id = p_request;
+  IF v_r.id IS NULL OR NOT app.has_tx_role(v_r.transaction_id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'request'); END IF;
+  PERFORM app.g3_lock_tx(v_r.transaction_id, app.transport_writer_roles());
+  IF v_r.status NOT IN ('approved','partially_approved') THEN PERFORM app.fail('MRS_BAD_TRANSITION', v_r.status); END IF;
+  INSERT INTO public.return_extension_terms AS te (org_id, transaction_id, request_id, extension_type, note)
+  VALUES (v_r.org_id, v_r.transaction_id, v_r.id, app.ptext(p, 'extension_type', 40, true), app.ptext(p, 'note', 500))
+  ON CONFLICT (request_id) DO UPDATE SET extension_type = EXCLUDED.extension_type, note = EXCLUDED.note
+  RETURNING * INTO v_t;
+  RETURN jsonb_build_object('request_id', v_r.id, 'type', v_t.extension_type, 'note', v_t.note, 'from', v_r.current_deadline, 'to', v_r.decided_until);
+END $$;
+
+-- set_extension_charge(p_request, p {amount, currency?, vat_rate?, document_id?, note?}) — finance writers of the branch;
+-- decided requests only; never pushed to Daftra
+CREATE OR REPLACE FUNCTION public.set_extension_charge(p_request uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_r public.return_extension_requests; v_x public.return_extension_charges; v_amt numeric; v_vat numeric; v_cur text; v_doc uuid;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['amount','currency','vat_rate','document_id','note']);
+  SELECT * INTO v_r FROM public.return_extension_requests r WHERE r.id = p_request;
+  IF v_r.id IS NULL OR NOT app.has_tx_role(v_r.transaction_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'request'); END IF;
+  PERFORM app.g3_lock_tx(v_r.transaction_id, app.fin_write_roles());
+  IF v_r.status NOT IN ('approved','partially_approved') THEN PERFORM app.fail('MRS_BAD_TRANSITION', v_r.status); END IF;
+  IF jsonb_typeof(p -> 'amount') NOT IN ('number','string') THEN PERFORM app.fail('MRS_REQUIRED', 'amount'); END IF;
+  v_amt := app.pnum(p, 'amount', 10000000);
+  IF v_amt IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'amount'); END IF;
+  v_vat := app.pnum(p, 'vat_rate', 100);
+  v_cur := upper(coalesce(app.ptext(p, 'currency', 3), 'SAR'));
+  IF v_cur !~ '^[A-Z]{3}$' THEN PERFORM app.fail('MRS_INVALID', 'currency'); END IF;
+  v_doc := app.puuid(p, 'document_id');
+  PERFORM app.g3_check_document(v_r.transaction_id, v_doc, 'document_id');
+  INSERT INTO public.return_extension_charges AS x (org_id, transaction_id, request_id, amount, currency, vat_rate, document_id, note)
+  VALUES (v_r.org_id, v_r.transaction_id, v_r.id, round(v_amt, 2), v_cur, v_vat, v_doc, app.ptext(p, 'note', 500))
+  ON CONFLICT (request_id) DO UPDATE SET amount = EXCLUDED.amount, currency = EXCLUDED.currency, vat_rate = EXCLUDED.vat_rate,
+    document_id = EXCLUDED.document_id, note = EXCLUDED.note
+  RETURNING * INTO v_x;
+  RETURN jsonb_build_object('request_id', v_r.id, 'amount', v_x.amount, 'currency', v_x.currency, 'vat_rate', v_x.vat_rate,
+                            'document_id', v_x.document_id, 'note', v_x.note);
+END $$;
+
+-- tx_free_time(p_tx) — staff of the transaction: {containers [{id, container_no, container_type, return_deadline, return_status,
+--   agent {id, name_ar, name_en} | null, free_time, rule_now {id, …} | null, rule_changed, extensions [{…, charge?}]}],
+--   can_write, can_correct, fin}
+CREATE OR REPLACE FUNCTION public.tx_free_time(p_tx uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_t public.transactions; v_fin boolean;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  SELECT * INTO v_t FROM public.transactions t WHERE t.id = p_tx;
+  IF v_t.id IS NULL OR NOT app.has_tx_role(v_t.id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'transaction'); END IF;
+  v_fin := app.has_tx_role(v_t.id, app.fin_read_roles());
+  RETURN jsonb_build_object(
+    'containers', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('id', c.id, 'container_no', c.container_no, 'container_type', c.container_type,
+               'return_deadline', c.return_deadline, 'return_status', c.return_status, 'gate_out_at', coalesce(c.gate_out_at, c.delivered_at),
+               'agent', (SELECT jsonb_build_object('id', pa.id, 'name_ar', pa.name_ar, 'name_en', pa.name_en)
+                           FROM public.parties pa WHERE pa.id = app.creg_agent_of(c.id)),
+               'free_time', app.creg_ft_json(f),
+               'rule_now', app.creg_rule_json(app.creg_pick_rule(c.id, f.discharged_at)),
+               'rule_changed', f.id IS NOT NULL AND (f.rule_id IS DISTINCT FROM app.creg_pick_rule(c.id, f.discharged_at)
+                                 OR (f.rule_id IS NOT NULL AND (SELECT r.updated_at FROM public.free_time_rules r WHERE r.id = f.rule_id) > f.computed_at)),
+               'extensions', (SELECT coalesce(jsonb_agg(e || CASE WHEN v_fin THEN jsonb_build_object('charge',
+                                         (SELECT jsonb_build_object('amount', x.amount, 'currency', x.currency, 'vat_rate', x.vat_rate)
+                                            FROM public.return_extension_charges x WHERE x.request_id = (e ->> 'request_id')::uuid)) ELSE '{}'::jsonb END), '[]'::jsonb)
+                                FROM jsonb_array_elements(app.creg_extensions(c.id)) e))
+             ORDER BY c.container_no)
+        FROM public.containers c LEFT JOIN public.container_free_time f ON f.container_id = c.id
+       WHERE c.transaction_id = v_t.id), '[]'::jsonb),
+    'can_write', v_t.cancelled_at IS NULL AND app.has_branch_role(v_t.org_id, v_t.branch_id, app.transport_writer_roles()),
+    'can_correct', v_t.cancelled_at IS NULL AND app.has_branch_role(v_t.org_id, v_t.branch_id, ARRAY['admin']),
+    'fin', v_fin,
+    'fin_write', v_t.cancelled_at IS NULL AND app.has_branch_role(v_t.org_id, v_t.branch_id, app.fin_write_roles()));
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 7c. the register reader (server side: branch scope, totals per tile, search, pages)
+-- ---------------------------------------------------------------------
+-- containers_register(p_org, p_filters {status open | closed | all (default open), tile?, q?, branch_id?, limit? ≤ 2000,
+--   offset?}) — staff (branch scope through app.rpt_scope). Line containers only: sea transactions, not drafts, not
+--   cancelled, not Ro-Ro, not LCL. → {items [row], total (after filters), totals {open, overdue, no_deadline, due_soon,
+--   proof, rx, stale, lfd_conflict, no_lfd} (open rows of the scope + branch filter), truncated, today, lead_days, stale_hours,
+--   stale_source ('setting' | 'aging' | null)}. Never an amount.
+CREATE OR REPLACE FUNCTION public.containers_register(p_org uuid, p_filters jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE f jsonb := coalesce(p_filters, '{}'::jsonb); v_scope uuid[]; v_branch uuid; v_status text; v_tile text; v_q text; v_qs text;
+  v_lim int; v_off int; v_today date := app.creg_day(now()); v_lead int; v_hours int; v_src text; v_res jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.rpt_gate_staff(p_org);
+  IF jsonb_typeof(f) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'filters'); END IF;
+  PERFORM app.only_keys(f, ARRAY['status','tile','q','branch_id','limit','offset']);
+  v_scope := app.rpt_scope(p_org, app.staff_roles());
+  v_branch := app.puuid(f, 'branch_id');
+  IF v_branch IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.branches b WHERE b.id = v_branch AND b.org_id = p_org) THEN
+    PERFORM app.fail('MRS_INVALID', 'branch_id');
+  END IF;
+  v_status := coalesce(app.ptext(f, 'status', 10), 'open');
+  IF v_status NOT IN ('open','closed','all') THEN PERFORM app.fail('MRS_INVALID', 'status'); END IF;
+  v_tile := app.ptext(f, 'tile', 20);
+  IF v_tile IS NOT NULL AND v_tile NOT IN ('overdue','no_deadline','due_soon','proof','rx','stale','lfd_conflict','no_lfd') THEN
+    PERFORM app.fail('MRS_INVALID', 'tile');
+  END IF;
+  v_q := app.ptext(f, 'q', 80);
+  v_qs := CASE WHEN v_q IS NULL THEN NULL ELSE '%' || replace(app.norm_name(v_q), ' ', '') || '%' END;
+  v_lim := coalesce(app.pnum(f, 'limit', 2000)::int, 2000);
+  v_off := coalesce(app.pnum(f, 'offset', 1000000)::int, 0);
+  IF v_lim < 1 THEN PERFORM app.fail('MRS_INVALID', 'limit'); END IF;
+  v_lead := (app.empty_return_rules(p_org) ->> 'lead_days')::int;
+  v_hours := (app.creg_rules(p_org) ->> 'not_updated_hours')::int;
+  v_src := CASE WHEN v_hours IS NOT NULL THEN 'setting' END;
+  IF v_hours IS NULL THEN
+    v_hours := (app.status_aging_rules(p_org) -> 'empty_return' ->> 'warning_hours')::int;
+    v_src := CASE WHEN v_hours IS NOT NULL THEN 'aging' END;
+  END IF;
+  WITH base AS (
+    SELECT c.*, t.ref AS t_ref, t.branch_id AS t_branch, t.client_id AS t_client, t.mode AS t_mode, t.operation AS t_operation,
+           t.cargo_unit_type AS t_cargo, t.bl_number AS t_bl, t.house_bl_number AS t_house, t.operational_status AS t_status,
+           t.status_changed_at AS t_changed, t.port_code AS t_port, cl.name_ar AS cl_ar, cl.name_en AS cl_en,
+           y.name_ar AS y_ar, y.name_en AS y_en, ft AS ft_row, ft.id AS ft_id, ft.plan_lfd AS ft_plan, ft.lfd_conflict AS ft_conflict,
+           ft.updated_at AS ft_updated,
+           c.return_status IN ('pending','evidence_submitted','disputed') AS is_open,
+           (c.gate_out_at IS NOT NULL OR c.delivered_at IS NOT NULL OR c.operational_state IN ('gated_out','delivered')) AS is_out,
+           (SELECT jsonb_build_object('id', r.id, 'status', r.status, 'created_at', r.created_at, 'sent_at', r.sent_at)
+              FROM public.return_extension_requests r
+             WHERE c.id = ANY (r.container_ids) AND r.status IN ('draft','sent')
+             ORDER BY (r.status = 'sent') DESC, r.created_at DESC LIMIT 1) AS rx,
+           EXISTS (SELECT 1 FROM public.empty_return_proofs pr WHERE pr.container_id = c.id AND pr.status IN ('pending_review','unreadable')) AS has_proof
+      FROM public.containers c
+      JOIN public.transactions t ON t.id = c.transaction_id
+      LEFT JOIN public.clients cl ON cl.id = t.client_id
+      LEFT JOIN public.parties y ON y.id = c.return_yard_party_id
+      LEFT JOIN public.container_free_time ft ON ft.container_id = c.id
+     WHERE c.org_id = p_org AND t.org_id = p_org AND t.mode = 'sea' AND NOT coalesce(t.is_draft, false) AND t.cancelled_at IS NULL
+       AND coalesce(t.cargo_unit_type, 'container') <> 'roro' AND c.container_type IS DISTINCT FROM 'LCL'
+       AND (v_scope IS NULL OR t.branch_id = ANY (v_scope))
+       AND (v_branch IS NULL OR t.branch_id = v_branch)
+  ), flagged AS (
+    SELECT b.*,
+           (b.is_open AND b.return_deadline IS NOT NULL AND b.return_deadline < v_today) AS f_overdue,
+           (b.return_status = 'pending' AND b.is_out AND b.return_deadline IS NULL AND b.returned_at IS NULL) AS f_no_deadline,
+           (b.is_open AND b.return_deadline IS NOT NULL AND v_lead IS NOT NULL AND b.return_deadline >= v_today
+              AND b.return_deadline <= v_today + v_lead) AS f_due_soon,
+           (b.is_open AND (b.return_status = 'evidence_submitted' OR b.has_proof)) AS f_proof,
+           (b.is_open AND b.rx IS NOT NULL) AS f_rx,
+           (b.is_open AND v_hours IS NOT NULL
+              AND (CASE WHEN v_src = 'setting' THEN (b.is_out OR b.t_status = 'empty_return') ELSE b.t_status = 'empty_return' END)
+              AND now() - greatest(b.t_changed, b.updated_at, b.ft_updated) >= make_interval(hours => v_hours)) AS f_stale,
+           (b.is_open AND coalesce(b.ft_conflict, false)) AS f_lfd_conflict,
+           (b.is_open AND b.ft_plan IS NULL) AS f_no_lfd
+      FROM base b
+  ), shown AS (
+    SELECT x.* FROM flagged x
+     WHERE (v_status = 'all' OR (v_status = 'open' AND x.is_open) OR (v_status = 'closed' AND x.return_status IN ('returned_verified','waived')))
+       AND (v_tile IS NULL OR (CASE v_tile WHEN 'overdue' THEN x.f_overdue WHEN 'no_deadline' THEN x.f_no_deadline
+                                 WHEN 'due_soon' THEN x.f_due_soon WHEN 'proof' THEN x.f_proof WHEN 'rx' THEN x.f_rx
+                                 WHEN 'stale' THEN x.f_stale WHEN 'lfd_conflict' THEN x.f_lfd_conflict WHEN 'no_lfd' THEN x.f_no_lfd END))
+       AND (v_qs IS NULL OR replace(app.norm_name(concat_ws(' ', x.container_no, x.t_ref, x.t_bl, x.t_house, x.cl_ar, x.cl_en,
+                                                             x.return_location, x.y_ar, x.y_en)), ' ', '') LIKE v_qs)
+  ), page AS (
+    SELECT s.* FROM shown s
+     ORDER BY CASE WHEN v_status = 'closed' THEN 0 WHEN s.f_overdue THEN 0 WHEN s.f_no_deadline THEN 1 WHEN s.f_stale THEN 2 ELSE 9 END,
+              CASE WHEN v_status = 'closed' THEN s.returned_at END DESC NULLS LAST,
+              s.return_deadline NULLS FIRST, s.container_no, s.id
+     LIMIT v_lim OFFSET v_off
+  )
+  SELECT jsonb_build_object(
+    'items', coalesce((SELECT jsonb_agg(jsonb_build_object(
+        'id', p.id, 'transaction_id', p.transaction_id, 'container_no', p.container_no, 'container_type', p.container_type,
+        'size_type', p.size_type, 'bl_id', p.bl_id, 'operational_state', p.operational_state, 'gate_out_at', p.gate_out_at,
+        'delivered_at', p.delivered_at, 'return_deadline', p.return_deadline, 'return_location', p.return_location,
+        'return_yard_party_id', p.return_yard_party_id, 'return_status', p.return_status, 'returned_at', p.returned_at,
+        'evidence_received_at', p.evidence_received_at, 'updated_at', p.updated_at, 'created_at', p.created_at,
+        'transactions', jsonb_build_object('id', p.transaction_id, 'ref', p.t_ref, 'branch_id', p.t_branch, 'client_id', p.t_client,
+            'mode', p.t_mode, 'operation', p.t_operation, 'cargo_unit_type', p.t_cargo, 'bl_number', p.t_bl, 'house_bl_number', p.t_house,
+            'is_draft', false, 'cancelled_at', NULL, 'operational_status', p.t_status, 'status_changed_at', p.t_changed, 'port_code', p.t_port,
+            'clients', CASE WHEN p.t_client IS NULL THEN NULL ELSE jsonb_build_object('name_ar', p.cl_ar, 'name_en', p.cl_en) END),
+        'parties', CASE WHEN p.return_yard_party_id IS NULL THEN NULL ELSE jsonb_build_object('name_ar', p.y_ar, 'name_en', p.y_en) END,
+        'empty_return_proofs', coalesce((SELECT jsonb_agg(jsonb_build_object('id', pr.id, 'status', pr.status, 'created_at', pr.created_at) ORDER BY pr.created_at)
+                                           FROM public.empty_return_proofs pr WHERE pr.container_id = p.id), '[]'::jsonb),
+        -- the container's own B/L, else the transaction's primary B/L (own = false)
+        'bl', (SELECT jsonb_build_object('id', b.id, 'number', b.bl_number, 'own', p.bl_id IS NOT NULL, 'agent', CASE WHEN pa.id IS NULL THEN NULL
+                        ELSE jsonb_build_object('id', pa.id, 'name_ar', pa.name_ar, 'name_en', pa.name_en) END)
+                 FROM public.bills_of_lading b LEFT JOIN public.parties pa ON pa.id = b.shipping_agent_id
+                WHERE b.id = coalesce(p.bl_id, (SELECT tb.bl_id FROM public.transaction_bls tb
+                                                  WHERE tb.transaction_id = p.transaction_id AND tb.is_primary LIMIT 1))),
+        'free_time', CASE WHEN p.ft_id IS NULL THEN NULL ELSE app.creg_ft_json(p.ft_row) END,
+        'extensions', app.creg_extensions(p.id),
+        'rx', p.rx,
+        'flags', jsonb_build_object('overdue', p.f_overdue, 'no_deadline', p.f_no_deadline, 'due_soon', p.f_due_soon, 'proof', p.f_proof,
+                                    'rx', p.f_rx, 'stale', p.f_stale, 'lfd_conflict', p.f_lfd_conflict, 'no_lfd', p.f_no_lfd))
+        ORDER BY CASE WHEN v_status = 'closed' THEN 0 WHEN p.f_overdue THEN 0 WHEN p.f_no_deadline THEN 1 WHEN p.f_stale THEN 2 ELSE 9 END,
+                 CASE WHEN v_status = 'closed' THEN p.returned_at END DESC NULLS LAST,
+                 p.return_deadline NULLS FIRST, p.container_no, p.id) FROM page p), '[]'::jsonb),
+    'total', (SELECT count(*)::int FROM shown),
+    'totals', (SELECT jsonb_build_object('open', count(*) FILTER (WHERE x.is_open)::int,
+                 'overdue', count(*) FILTER (WHERE x.f_overdue)::int, 'no_deadline', count(*) FILTER (WHERE x.is_open AND x.f_no_deadline)::int,
+                 'due_soon', count(*) FILTER (WHERE x.f_due_soon)::int, 'proof', count(*) FILTER (WHERE x.f_proof)::int,
+                 'rx', count(*) FILTER (WHERE x.f_rx)::int, 'stale', count(*) FILTER (WHERE x.f_stale)::int,
+                 'lfd_conflict', count(*) FILTER (WHERE x.f_lfd_conflict)::int, 'no_lfd', count(*) FILTER (WHERE x.f_no_lfd)::int)
+                 FROM flagged x),
+    'truncated', (SELECT count(*) FROM shown) > v_off + (SELECT count(*) FROM page),
+    'today', v_today, 'lead_days', v_lead, 'stale_hours', v_hours, 'stale_source', v_src)
+  INTO v_res;
+  RETURN v_res;
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 8. export: report 'containers_register'
+-- ---------------------------------------------------------------------
+ALTER TABLE public.report_exports DROP CONSTRAINT IF EXISTS report_exports_report_check;
+ALTER TABLE public.report_exports ADD CONSTRAINT report_exports_report_check
+  CHECK (report IN ('search','transactions','containers','trips','margins','costs','fasah_sheet',
+                    'movements','payments','tx_followup','fasah_recon','tx_fees','transport_sheet',
+                    'containers_register'));                                                                         -- CR
+
+-- from 20261219000100_tx_transport.sql (latest), lines changed are marked «CR»
+CREATE OR REPLACE FUNCTION app.rpt_export_keys(p_report text) RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT array(SELECT k FROM unnest(CASE p_report
+      WHEN 'search' THEN app.rpt_search_keys()
+      WHEN 'transactions' THEN app.rpt_search_keys()
+      WHEN 'containers' THEN app.rpt_container_keys()
+      WHEN 'trips' THEN app.rpt_trip_keys()
+      WHEN 'margins' THEN ARRAY['branch_id','client_id','from','to','operational_status','level','currency']
+      WHEN 'costs' THEN ARRAY['group_by','from','to','branch_id','client_id','supplier_id','service_code','level','currency','include_overhead']
+      WHEN 'fasah_sheet' THEN ARRAY['transaction_id']
+      WHEN 'movements' THEN app.rpt_mv_keys()
+      WHEN 'payments' THEN app.rpt_pay_keys()
+      WHEN 'tx_followup' THEN app.rpt_search_keys()
+      WHEN 'fasah_recon' THEN ARRAY['months','port_codes','files','statuses','system_only']
+      WHEN 'tx_fees' THEN app.fee_export_keys()
+      WHEN 'transport_sheet' THEN app.tts_export_keys()                                                               -- TTS
+      WHEN 'containers_register' THEN ARRAY['status','tile','q','branch_id']                                          -- CR
+      ELSE ARRAY[]::text[] END) k WHERE k NOT IN ('limit','offset'))
+$$;
+
+-- ---------------------------------------------------------------------
+-- 9. conversion: the four tables are deleted with the transactions / parties
+-- ---------------------------------------------------------------------
+-- from 20261222000100_tx_email_intake.sql (latest), lines changed are marked «CR»
+CREATE OR REPLACE FUNCTION app.convert_delete_tables() RETURNS text[]
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT ARRAY[
+    -- intake / clients / access
+    'public.service_requests', 'public.clients', 'public.client_aliases', 'public.client_users', 'public.invitations',
+    'public.idempotency_keys', 'public.import_batches', 'public.import_rows', 'public.contact_messages',
+    -- operations
+    'public.tx_storage_overrides', 'public.container_storage',                                                    -- SG (20261206000100)
+    'public.container_free_time', 'public.return_extension_terms', 'public.return_extension_charges',            -- CR (20261224000100)
+    'public.free_time_rules',                                                                                     -- CR (20261224000100)
+    'public.tx_fee_invoices',                                                                                     -- FEE (20261218000100)
+    'public.archive_files', 'public.archive_groups', 'public.archive_batches',                                   -- AR (20261220000100)
+    'public.tx_mail_parts', 'public.tx_mail_messages',                                                            -- EM (20261222000100)
+    'public.inbox_items',                                                                                         -- IB (20261221000100)
+    'public.tx_action_answers',                                                                                   -- SA (20261216011100)
+    'public.transactions', 'public.transaction_events', 'public.transaction_bls', 'public.bills_of_lading',
+    'public.customs_declarations', 'public.containers', 'public.documents', 'public.document_extractions',
+    'public.document_matches',
+    'public.doc_batches', 'public.doc_batch_documents', 'public.transaction_shipment_data',
+    'public.shipment_invoice_items', 'public.shipment_packing_items',
+    'public.declaration_approvals', 'public.declaration_items', 'public.hs_reference',
+    'public.parties', 'public.party_ports',
+    'public.drivers', 'public.trucks', 'public.transport_trips', 'public.port_appointments',
+    'public.appointment_drafts', 'public.appointment_draft_cards', 'public.empty_return_proofs',
+    'public.demurrage_cases', 'public.operational_exceptions', 'public.operational_alerts',
+    -- costs (G4)
+    'public.cost_accruals', 'public.cost_adjustments', 'public.cost_allocations', 'public.client_charges',
+    'public.charge_collections', 'public.supplier_invoices', 'public.supplier_invoice_lines', 'public.supplier_payments',
+    'public.finance_documents',
+    'public.client_disbursements', 'public.disbursement_allocations', 'public.payment_documents',                -- PAY
+    'public.client_custody_entries',                                                                              -- PAY
+    -- billing (G5)
+    'public.billing_intents', 'public.billing_intent_lines', 'public.billing_review_items', 'public.billing_sync_jobs',
+    'public.billing_sync_attempts', 'public.daftra_client_links', 'public.daftra_mock_accounts',
+    'public.daftra_runs', 'public.daftra_client_import_rows', 'public.daftra_invoice_candidates',                -- L7
+    'public.daftra_supplier_links', 'public.daftra_purchase_drafts',                                              -- L7
+    'public.daftra_opening_searches',                                                                             -- AO (20261217000100)
+    -- inbox (G6b)
+    'public.msg_threads', 'public.msg_messages', 'public.msg_message_events', 'public.msg_attachments',
+    'public.msg_extractions', 'public.msg_summaries', 'public.msg_classifications', 'public.msg_ai_runs',
+    'public.msg_replies', 'public.msg_reply_versions', 'public.msg_reply_approvals', 'public.msg_outbound',
+    'public.msg_delivery_events', 'public.msg_jobs', 'public.msg_job_attempts', 'public.msg_thread_links',
+    'public.msg_contacts', 'public.msg_contact_addresses', 'public.msg_contact_authorizations', 'public.msg_mock_mailboxes',
+    -- legacy import (LI): staged rows, then the runs (transactions.import_run_id points to a run)
+    'public.legacy_import_rows', 'public.legacy_import_runs',
+    -- RX: empty-return extension requests
+    'public.return_extension_requests'
+  ]::text[]
+$$;
+
+-- ---------------------------------------------------------------------
+-- 10. privileges (app helpers are not exposed through the API; CREATE OR REPLACE keeps the re-created functions' privileges,
+--     restated here)
+-- ---------------------------------------------------------------------
+REVOKE EXECUTE ON FUNCTION app.tg_free_time_rules_before(), app.tg_container_free_time_before(), app.tg_return_extension_terms_before(),
+  app.creg_rules_defaults(), app.creg_rules_check(jsonb), app.creg_rules(uuid), app.creg_day(timestamptz),
+  app.creg_compute_lfd(date, int, boolean), app.creg_agent_of(uuid), app.creg_start_at(text, timestamptz, uuid),
+  app.creg_pick_rule(uuid, timestamptz), app.creg_rule_json(uuid), app.creg_compute(uuid, timestamptz),
+  app.creg_ft_json(public.container_free_time), app.creg_extensions(uuid), app.creg_lock_container(uuid, text[])
+FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION app.rpt_export_keys(text) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION app.convert_delete_tables() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.get_creg_rules(uuid), public.set_creg_rules(uuid, jsonb, text),
+  public.list_free_time_rules(uuid, jsonb), public.save_free_time_rule(uuid, jsonb, text), public.set_free_time_rule_active(uuid, boolean, text),
+  public.set_container_discharge(uuid, jsonb), public.recompute_container_lfd(uuid, text), public.set_container_agent_lfd(uuid, jsonb),
+  public.correct_container_lfd_original(uuid, date, text), public.set_extension_terms(uuid, jsonb), public.set_extension_charge(uuid, jsonb),
+  public.tx_free_time(uuid), public.containers_register(uuid, jsonb)
+FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_creg_rules(uuid), public.set_creg_rules(uuid, jsonb, text),
+  public.list_free_time_rules(uuid, jsonb), public.save_free_time_rule(uuid, jsonb, text), public.set_free_time_rule_active(uuid, boolean, text),
+  public.set_container_discharge(uuid, jsonb), public.recompute_container_lfd(uuid, text), public.set_container_agent_lfd(uuid, jsonb),
+  public.correct_container_lfd_original(uuid, date, text), public.set_extension_terms(uuid, jsonb), public.set_extension_charge(uuid, jsonb),
+  public.tx_free_time(uuid), public.containers_register(uuid, jsonb)
+TO authenticated;
+
+INSERT INTO public.schema_versions (version, name) VALUES ('20261224000100', 'creg_free_time')
+ON CONFLICT (version) DO NOTHING;
+
+-- ===== migrations/20261225000100_creg_cannot_return.sql =====
+-- =====================================================================
+-- 20261225000100_creg_cannot_return — owner ج8 phase 3 (new-tx-flow-redesign-2026-12-01.md §ج8 item 3 + «قواعد»): «تعذّر الرد»
+-- per container (a dated period with its evidence), ready-made message texts the staff copy and send themselves, and the change
+-- of the return place that keeps BOTH instructions (+ the extra trip's invoice reference).
+--   1. settings (status_labels; checked by triggers / RPCs against these rows, never by CHECK lists):
+--        cannot_return_reason (yard_full, yard_refused, no_appointment, system_down, other) · return_change_reason (agent_instruction,
+--        yard_full, client_request, other) · creg_msg_template (agent_opening, agent_cannot_return, agent_billing,
+--        client_carrier_pre_delivery, shift_handover) · creg_action (message_sent, agent_answer, note).
+--   2. public.container_cannot_return — one row per period (many per container, at most ONE open per container): the reason,
+--        when the empty was ready (+ document), started_at (required), ended_at (NULL = still open; never before the start), the
+--        evidence files at the start (≥ 1 document of the same transaction: a dated screenshot, the yard's refusal …) and at the
+--        end, a note, the circular reference (free text, no number from the study), who opened / closed it. Periods of one
+--        container never overlap. A returned / waived container cannot open one. Nothing closes a period by itself: staff
+--        press «انتهى التعذّر». Staff of the branch read (never a portal client); written only by the RPCs; audited.
+--   3. public.container_return_changes — the history of the return place: the previous yard / location / instruction
+--        document AND the new ones, the reason, a note, the extra trip's invoice reference (text; the money is phase 5).
+--        change_container_return_yard writes the row, then calls the existing public.set_container_return (its checks and its
+--        'return_plan' event stay as they are).
+--   4. message texts (the 20261128000100 extension-template pattern, generalised): app.creg_builtin_templates() (neutral Arabic
+--        + English text per code; no agent / line name), app.creg_placeholders(), the org override in
+--        organizations.settings.creg_templates.<code> {subject, body} (public.set_creg_template: the org owner + reason;
+--        {} / null = back to the built-in text; an unknown {{placeholder}} → MRS_INVALID placeholder), public.get_creg_templates,
+--        public.creg_render_message (staff: renders a DRAFT {subject, body, to_suggested}; stores nothing, sends nothing).
+--        The extension-request template (return_extension_template) is not touched.
+--   5. public.container_followups — the follow-up log of a container (used by phases 3–5): the user's statement «تم الإرسال»
+--        (log_container_message_sent: the program sent nothing), the agent's answer (record_agent_answer), a note. Append-only.
+--   6. closing rule (the existing guard stays: containers_verified_chk is not touched): verify_empty_return_proof re-created
+--        from 20261121000100 with lines marked «CR3»: when the container has an approved return yard and the proof's depot does
+--        not match it (normalised names), the staff member must write yard_mismatch_note (MRS_NOTE_REQUIRED yard_mismatch) —
+--        a note, not a block (rule 15). A container without an approved yard (e.g. the finished-transactions archive, which
+--        creates new containers) behaves exactly as before.
+--   7. the register reader containers_register re-created from 20261224000100 with lines marked «CR3»: + the open period of
+--        each row (cannot_return), the flag / tile / total 'cannot_return' (bucket 2 «جاهزة ولم تُرجَع»).
+--   8. conversion: app.convert_delete_tables re-created from 20261224000100 with lines marked «CR3» (+ the 3 tables); privileges.
+-- SENDING / STAGES / DAFTRA: nothing here sends a message (no msg_outbound / msg_jobs row, no network), moves a transaction stage
+-- or writes to Daftra / billing. «تحت الفوترة» / «مغلقة» stay manual.
+-- Re-runnable (IF NOT EXISTS, CREATE OR REPLACE, DROP … IF EXISTS + ADD, ON CONFLICT); re-running on itself leaves an identical
+-- catalog; changes no existing row (new tables start empty).
+-- Re-pasting 20261121000100 (verify_empty_return_proof) or 20261224000100 (containers_register / convert_delete_tables) after this
+-- file narrows them again: re-paste this file straight after.
+-- Down-path: re-create public.verify_empty_return_proof (20261121000100), public.containers_register and
+--   app.convert_delete_tables (20261224000100) verbatim; DROP FUNCTION the public RPCs of §2–§5 and the app.creg_* helpers /
+--   trigger functions of this file; DROP TABLE public.container_followups, public.container_return_changes,
+--   public.container_cannot_return; UPDATE public.organizations SET settings = settings - 'creg_templates' - 'creg_templates_reason';
+--   DELETE FROM public.status_labels WHERE domain IN ('cannot_return_reason','return_change_reason','creg_msg_template','creg_action');
+--   DELETE FROM public.schema_versions WHERE version = '20261225000100'.
+--   No BEGIN/COMMIT (the SQL editor wraps the run).
+-- =====================================================================
+
+DO $guard$
+BEGIN
+  -- stops immediately if the Arabic text was pasted with the wrong encoding
+  IF 'جديد' <> U&'\062C\062F\064A\062F' THEN
+    RAISE EXCEPTION 'ENCODING ERROR: Arabic text was pasted incorrectly (not UTF-8). Nothing was changed.';
+  END IF;
+END $guard$;
+
+DO $pre$
+BEGIN
+  IF to_regclass('public.schema_versions') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM public.schema_versions WHERE version = '20261224000100') THEN
+    RAISE EXCEPTION 'CREG CANNOT RETURN preflight: apply creg_free_time (20261224000100) first';
+  END IF;
+  IF to_regclass('public.container_free_time') IS NULL OR to_regclass('public.empty_return_proofs') IS NULL
+     OR to_regprocedure('public.set_container_return(uuid,jsonb)') IS NULL OR to_regprocedure('app.rx_uuid_list(jsonb,text)') IS NULL
+     OR to_regprocedure('app.creg_lock_container(uuid,text[])') IS NULL OR to_regprocedure('app.creg_agent_of(uuid)') IS NULL THEN
+    RAISE EXCEPTION 'CREG CANNOT RETURN preflight: creg_free_time / legacy_appt / return_extension objects missing';
+  END IF;
+END $pre$;
+
+SELECT set_config('lock_timeout', '5s', true);
+
+-- ---------------------------------------------------------------------
+-- 1. settings (value lists: rows, not CHECK lists)
+-- ---------------------------------------------------------------------
+INSERT INTO public.status_labels (domain, code, sort, label_ar, label_en, client_visible) VALUES
+  ('cannot_return_reason', 'yard_full', 1, 'الساحة ممتلئة', 'Yard full', false),
+  ('cannot_return_reason', 'yard_refused', 2, 'الساحة رفضت الاستلام', 'Yard refused the empty', false),
+  ('cannot_return_reason', 'no_appointment', 3, 'لا يوجد موعد إرجاع', 'No return appointment', false),
+  ('cannot_return_reason', 'system_down', 4, 'تعطل نظام الساحة أو الوكيل', 'Yard / agent system down', false),
+  ('cannot_return_reason', 'other', 9, 'سبب آخر', 'Other reason', false),
+  ('return_change_reason', 'agent_instruction', 1, 'تعليمات جديدة من الوكيل', 'New instruction from the agent', false),
+  ('return_change_reason', 'yard_full', 2, 'الساحة الأولى ممتلئة', 'The first yard is full', false),
+  ('return_change_reason', 'client_request', 3, 'طلب العميل', 'Client request', false),
+  ('return_change_reason', 'other', 9, 'سبب آخر', 'Other reason', false),
+  ('creg_msg_template', 'agent_opening', 1, 'للوكيل عند فتح الحاوية', 'Agent — container opened', false),
+  ('creg_msg_template', 'agent_cannot_return', 2, 'للوكيل عند تعذّر الرد', 'Agent — could not return', false),
+  ('creg_msg_template', 'agent_billing', 3, 'للوكيل عند مراجعة الفاتورة', 'Agent — invoice review', false),
+  ('creg_msg_template', 'client_carrier_pre_delivery', 4, 'للعميل والناقل قبل التسليم', 'Client & carrier — before delivery', false),
+  ('creg_msg_template', 'shift_handover', 5, 'تسليم المناوبة', 'Shift handover', false),
+  ('creg_action', 'message_sent', 1, 'أُرسلت رسالة (بيان الموظف)', 'Message sent (staff statement)', false),
+  ('creg_action', 'agent_answer', 2, 'رد الوكيل', 'Agent answer', false),
+  ('creg_action', 'note', 3, 'ملاحظة', 'Note', false)
+ON CONFLICT (domain, code) DO NOTHING;
+
+-- ---------------------------------------------------------------------
+-- 2. «تعذّر الرد» periods (staff only: clients read public.containers through RLS, never this table)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.container_cannot_return (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id              uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  transaction_id      uuid NOT NULL,
+  container_id        uuid NOT NULL,
+  reason              text NOT NULL,
+  ready_at            timestamptz,
+  ready_document_id   uuid,
+  started_at          timestamptz NOT NULL,
+  ended_at            timestamptz,
+  start_document_ids  uuid[] NOT NULL CHECK (cardinality(start_document_ids) BETWEEN 1 AND 20),
+  end_document_ids    uuid[] NOT NULL DEFAULT '{}'::uuid[] CHECK (cardinality(end_document_ids) <= 20),
+  note                text CHECK (char_length(note) <= 1000),
+  end_note            text CHECK (char_length(end_note) <= 1000),
+  circular_ref        text CHECK (char_length(circular_ref) <= 120),
+  opened_by           uuid,
+  closed_by           uuid,
+  closed_at           timestamptz,
+  created_by          uuid,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT container_cannot_return_container_fk FOREIGN KEY (container_id, transaction_id)
+    REFERENCES public.containers(id, transaction_id) ON DELETE CASCADE,
+  CONSTRAINT container_cannot_return_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT container_cannot_return_rdoc_fk FOREIGN KEY (ready_document_id, org_id) REFERENCES public.documents(id, org_id),
+  CONSTRAINT container_cannot_return_period_chk CHECK (ended_at IS NULL OR ended_at >= started_at),
+  CONSTRAINT container_cannot_return_ready_chk CHECK (ready_at IS NULL OR ready_at <= started_at),
+  CONSTRAINT container_cannot_return_closed_chk CHECK ((ended_at IS NULL) = (closed_by IS NULL AND closed_at IS NULL)),
+  UNIQUE (id, org_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS container_cannot_return_open_uniq ON public.container_cannot_return (container_id) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS container_cannot_return_tx_idx ON public.container_cannot_return (transaction_id);
+COMMENT ON TABLE public.container_cannot_return IS 'owner ج8 phase 3 (20261225000100): «تعذّر الرد» — a dated period in which a ready empty could not be returned (reason, start / end, evidence documents, note, circular reference). One open period per container, never overlapping; closed only by a staff press. Staff of the branch read; written only by open_cannot_return / close_cannot_return.';
+
+-- definer: the reason code and the documents are checked whoever writes; a closed period never changes again
+CREATE OR REPLACE FUNCTION app.tg_container_cannot_return_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE d uuid;
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.ended_at IS NOT NULL THEN PERFORM app.fail('MRS_IMMUTABLE', 'cannot_return_closed'); END IF;
+  IF NOT app.is_code('cannot_return_reason', NEW.reason) THEN PERFORM app.fail('MRS_INVALID', 'reason'); END IF;
+  FOREACH d IN ARRAY NEW.start_document_ids || NEW.end_document_ids LOOP
+    PERFORM app.g3_check_document(NEW.transaction_id, d, 'document_ids');
+  END LOOP;
+  PERFORM app.g3_check_document(NEW.transaction_id, NEW.ready_document_id, 'ready_document_id');
+  NEW.note := nullif(btrim(coalesce(NEW.note, '')), '');
+  NEW.end_note := nullif(btrim(coalesce(NEW.end_note, '')), '');
+  NEW.circular_ref := nullif(btrim(coalesce(NEW.circular_ref, '')), '');
+  -- periods of one container never overlap
+  IF EXISTS (SELECT 1 FROM public.container_cannot_return k
+              WHERE k.container_id = NEW.container_id AND k.id <> NEW.id
+                AND tstzrange(k.started_at, k.ended_at, '[)') && tstzrange(NEW.started_at, NEW.ended_at, '[)')) THEN
+    PERFORM app.fail('MRS_INVALID', 'period_overlap');
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_ccr_before ON public.container_cannot_return;
+CREATE TRIGGER trg_ccr_before BEFORE INSERT OR UPDATE ON public.container_cannot_return
+  FOR EACH ROW EXECUTE FUNCTION app.tg_container_cannot_return_before();
+
+-- ---------------------------------------------------------------------
+-- 3. the history of the return place (both instructions kept)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.container_return_changes (
+  id                            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id                        uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  transaction_id                uuid NOT NULL,
+  container_id                  uuid NOT NULL,
+  from_yard_party_id            uuid,
+  from_location                 text CHECK (char_length(from_location) <= 120),
+  from_instruction_document_id  uuid,
+  to_yard_party_id              uuid,
+  to_location                   text CHECK (char_length(to_location) <= 120),
+  to_instruction_document_id    uuid,
+  reason                        text NOT NULL,
+  note                          text CHECK (char_length(note) <= 1000),
+  extra_trip_ref                text CHECK (char_length(extra_trip_ref) <= 80),
+  changed_by                    uuid,
+  changed_at                    timestamptz NOT NULL DEFAULT now(),
+  created_by                    uuid,
+  created_at                    timestamptz NOT NULL DEFAULT now(),
+  updated_at                    timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT container_return_changes_container_fk FOREIGN KEY (container_id, transaction_id)
+    REFERENCES public.containers(id, transaction_id) ON DELETE CASCADE,
+  CONSTRAINT container_return_changes_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT container_return_changes_from_yard_fk FOREIGN KEY (from_yard_party_id, org_id) REFERENCES public.parties(id, org_id),
+  CONSTRAINT container_return_changes_to_yard_fk FOREIGN KEY (to_yard_party_id, org_id) REFERENCES public.parties(id, org_id),
+  CONSTRAINT container_return_changes_from_doc_fk FOREIGN KEY (from_instruction_document_id, org_id) REFERENCES public.documents(id, org_id),
+  CONSTRAINT container_return_changes_to_doc_fk FOREIGN KEY (to_instruction_document_id, org_id) REFERENCES public.documents(id, org_id),
+  UNIQUE (id, org_id)
+);
+CREATE INDEX IF NOT EXISTS container_return_changes_tx_idx ON public.container_return_changes (transaction_id);
+CREATE INDEX IF NOT EXISTS container_return_changes_ctr_idx ON public.container_return_changes (container_id, changed_at);
+COMMENT ON TABLE public.container_return_changes IS 'owner ج8 phase 3 (20261225000100): each change of a container''s return place — the previous AND the new yard / location / instruction document, the reason, a note, the extra trip''s invoice reference. Staff of the branch read; written only by change_container_return_yard / set_return_change_trip_ref; only the trip reference changes later.';
+
+CREATE OR REPLACE FUNCTION app.tg_container_return_changes_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NOT app.is_code('return_change_reason', NEW.reason) THEN PERFORM app.fail('MRS_INVALID', 'reason'); END IF;
+  -- the history is kept as written: later, only the extra trip's invoice reference is filled in
+  IF TG_OP = 'UPDATE' AND (NEW.from_yard_party_id, NEW.from_location, NEW.from_instruction_document_id, NEW.to_yard_party_id,
+                           NEW.to_location, NEW.to_instruction_document_id, NEW.reason, NEW.note, NEW.changed_by, NEW.changed_at)
+                          IS DISTINCT FROM
+                          (OLD.from_yard_party_id, OLD.from_location, OLD.from_instruction_document_id, OLD.to_yard_party_id,
+                           OLD.to_location, OLD.to_instruction_document_id, OLD.reason, OLD.note, OLD.changed_by, OLD.changed_at) THEN
+    PERFORM app.fail('MRS_IMMUTABLE', 'return_change');
+  END IF;
+  NEW.note := nullif(btrim(coalesce(NEW.note, '')), '');
+  NEW.extra_trip_ref := nullif(btrim(coalesce(NEW.extra_trip_ref, '')), '');
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_crc_before ON public.container_return_changes;
+CREATE TRIGGER trg_crc_before BEFORE INSERT OR UPDATE ON public.container_return_changes
+  FOR EACH ROW EXECUTE FUNCTION app.tg_container_return_changes_before();
+
+-- ---------------------------------------------------------------------
+-- 5. the follow-up log of a container (append-only)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.container_followups (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id          uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  transaction_id  uuid NOT NULL,
+  container_id    uuid NOT NULL,
+  kind            text NOT NULL,
+  template_code   text,
+  recipient       text CHECK (char_length(recipient) <= 160),
+  note            text CHECK (char_length(note) <= 1000),
+  document_id     uuid,
+  occurred_at     timestamptz NOT NULL DEFAULT now(),
+  created_by      uuid,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT container_followups_container_fk FOREIGN KEY (container_id, transaction_id)
+    REFERENCES public.containers(id, transaction_id) ON DELETE CASCADE,
+  CONSTRAINT container_followups_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT container_followups_doc_fk FOREIGN KEY (document_id, org_id) REFERENCES public.documents(id, org_id),
+  UNIQUE (id, org_id)
+);
+CREATE INDEX IF NOT EXISTS container_followups_ctr_idx ON public.container_followups (container_id, occurred_at);
+CREATE INDEX IF NOT EXISTS container_followups_tx_idx ON public.container_followups (transaction_id);
+COMMENT ON TABLE public.container_followups IS 'owner ج8 phase 3 (20261225000100): the follow-up log of a container — the user''s statement that THEY sent a ready-made message (the program sends nothing), the agent''s answer, notes. Append-only; staff of the branch read; written only by log_container_message_sent / record_agent_answer.';
+
+CREATE OR REPLACE FUNCTION app.tg_container_followups_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN PERFORM app.fail('MRS_IMMUTABLE', 'followup'); END IF;
+  IF NOT app.is_code('creg_action', NEW.kind) THEN PERFORM app.fail('MRS_INVALID', 'kind'); END IF;
+  IF NEW.template_code IS NOT NULL AND NOT app.is_code('creg_msg_template', NEW.template_code) THEN PERFORM app.fail('MRS_INVALID', 'template_code'); END IF;
+  PERFORM app.g3_check_document(NEW.transaction_id, NEW.document_id, 'document_id');
+  NEW.note := nullif(btrim(coalesce(NEW.note, '')), '');
+  NEW.recipient := nullif(btrim(coalesce(NEW.recipient, '')), '');
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_cfu_before ON public.container_followups;
+CREATE TRIGGER trg_cfu_before BEFORE INSERT OR UPDATE ON public.container_followups
+  FOR EACH ROW EXECUTE FUNCTION app.tg_container_followups_before();
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['container_cannot_return','container_return_changes','container_followups'] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_touch ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_touch BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION app.touch_updated_at()', t);
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_stamp ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_stamp BEFORE INSERT ON public.%I FOR EACH ROW EXECUTE FUNCTION app.tg_stamp_creator()', t);
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_audit ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_audit AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION app.tg_audit()', t);
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC, anon, authenticated', t);
+    EXECUTE format('GRANT SELECT ON public.%I TO authenticated', t);
+  END LOOP;
+END $$;
+DROP TRIGGER IF EXISTS trg_guard ON public.container_cannot_return;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.container_cannot_return
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'transaction_id', 'container_id', 'reason', 'started_at',
+                                                     'start_document_ids', 'opened_by', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.container_return_changes;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.container_return_changes
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'transaction_id', 'container_id', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.container_followups;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.container_followups
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'transaction_id', 'container_id', 'created_by', 'created_at');
+
+SELECT app.drop_policies(t) FROM unnest(ARRAY['container_cannot_return','container_return_changes','container_followups']) t;
+-- every staff member of the branch (ops included); never a portal client; no money in these tables
+CREATE POLICY container_cannot_return_select ON public.container_cannot_return FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.staff_roles()));
+CREATE POLICY container_return_changes_select ON public.container_return_changes FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.staff_roles()));
+CREATE POLICY container_followups_select ON public.container_followups FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.staff_roles()));
+
+-- ---------------------------------------------------------------------
+-- 4. message texts: built-in, org override, placeholders, render (a draft only)
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION app.creg_placeholders() RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT ARRAY['tx_ref','bl_number','agent_name','agent_name_en','client_name','client_name_en','container_list','container_details',
+               'container_first','container_count','return_deadline','last_free_day','return_place','cannot_return_since',
+               'cannot_return_reason','cannot_return_reason_en','org_name','signature','today']
+$$;
+-- neutral text per code (Arabic paragraph, then English); no agent, line or yard name and no number from the study
+CREATE OR REPLACE FUNCTION app.creg_builtin_templates() RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT jsonb_build_object(
+    'agent_opening', jsonb_build_object(
+      'subject', 'إشعار خروج حاويات / Containers out — {{tx_ref}} — B/L {{bl_number}}',
+      'body', E'السادة {{agent_name}} المحترمين،\n'
+           || E'نحيطكم علمًا بخروج الحاويات التالية الخاصة بالبوليصة {{bl_number}} (مرجعنا {{tx_ref}})، وعددها {{container_count}}:\n'
+           || E'{{container_list}}\n\n'
+           || E'نرجو تأكيد آخر يوم مجاني ومكان إرجاع الفارغ كتابيًا.\n'
+           || E'وتفضلوا بقبول فائق الاحترام،\n{{signature}}\n\n'
+           || E'Dear {{agent_name_en}},\n\n'
+           || E'Please note that the following containers of B/L {{bl_number}} (our ref. {{tx_ref}}) are out ({{container_count}}):\n'
+           || E'{{container_list}}\n\n'
+           || E'Kindly confirm in writing the last free day and the empty return place.\n'
+           || E'Best regards,\n{{signature}}'),
+    'agent_cannot_return', jsonb_build_object(
+      'subject', 'تعذّر إرجاع حاويات فارغة / Empty return not possible — {{tx_ref}} — {{container_first}}',
+      'body', E'السادة {{agent_name}} المحترمين،\n'
+           || E'نفيدكم بأن الحاويات الفارغة التالية (البوليصة {{bl_number}}، مرجعنا {{tx_ref}}) جاهزة للإرجاع، وتعذّر إرجاعها منذ {{cannot_return_since}} بسبب: {{cannot_return_reason}}.\n'
+           || E'{{container_details}}\n\n'
+           || E'مرفق ما يثبت ذلك. نرجو تزويدنا بمكان أو موعد بديل، وعدم احتساب أيام التعذّر علينا.\n'
+           || E'وتفضلوا بقبول فائق الاحترام،\n{{signature}}\n\n'
+           || E'Dear {{agent_name_en}},\n\n'
+           || E'The following empty containers (B/L {{bl_number}}, our ref. {{tx_ref}}) are ready for return but could not be returned since {{cannot_return_since}} ({{cannot_return_reason_en}}):\n'
+           || E'{{container_details}}\n\n'
+           || E'Evidence attached. Please advise another return place or time, and do not charge us for these days.\n'
+           || E'Best regards,\n{{signature}}'),
+    'agent_billing', jsonb_build_object(
+      'subject', 'مراجعة فاتورة أجور الحاويات / Container charges review — {{tx_ref}} — B/L {{bl_number}}',
+      'body', E'السادة {{agent_name}} المحترمين،\n'
+           || E'بخصوص فاتورة أجور الحاويات للبوليصة {{bl_number}} (مرجعنا {{tx_ref}})، نرجو مراجعتها على البيانات التالية (آخر يوم مجاني، تاريخ الإرجاع، فترات تعذّر الرد):\n'
+           || E'{{container_details}}\n\n'
+           || E'نرجو تعديل الفاتورة أو إفادتنا بأساس الاحتساب.\n'
+           || E'وتفضلوا بقبول فائق الاحترام،\n{{signature}}\n\n'
+           || E'Dear {{agent_name_en}},\n\n'
+           || E'Regarding the container charges invoice for B/L {{bl_number}} (our ref. {{tx_ref}}), please review it against the following (last free day, return date, periods the empty could not be returned):\n'
+           || E'{{container_details}}\n\n'
+           || E'Please correct the invoice or let us know how it was calculated.\n'
+           || E'Best regards,\n{{signature}}'),
+    'client_carrier_pre_delivery', jsonb_build_object(
+      'subject', 'موعد إرجاع الحاويات الفارغة / Empty return deadline — {{tx_ref}}',
+      'body', E'السادة {{client_name}} والناقل المحترمين،\n'
+           || E'قبل تسليم الحاويات (مرجعنا {{tx_ref}})، نذكّر بأن آخر موعد لإرجاع الفارغ هو {{return_deadline}} في {{return_place}}:\n'
+           || E'{{container_list}}\n\n'
+           || E'نرجو تفريغ الحاويات وإرجاعها قبل الموعد، والاحتفاظ بإيصال استلام الفارغ وإرساله لنا.\n'
+           || E'وتفضلوا بقبول فائق الاحترام،\n{{signature}}\n\n'
+           || E'Dear {{client_name_en}} and carrier,\n\n'
+           || E'Before delivery of the containers (our ref. {{tx_ref}}): the empties must be returned by {{return_deadline}} at {{return_place}}:\n'
+           || E'{{container_list}}\n\n'
+           || E'Please return them before the deadline and send us the empty return receipt.\n'
+           || E'Best regards,\n{{signature}}'),
+    'shift_handover', jsonb_build_object(
+      'subject', 'تسليم المناوبة / Shift handover — {{today}} — {{container_count}}',
+      'body', E'تسليم المناوبة بتاريخ {{today}} — الحاويات المفتوحة ({{container_count}}):\n'
+           || E'{{container_details}}\n\n'
+           || E'نرجو من المستلم تأكيد كل حالة.\n{{signature}}\n\n'
+           || E'Shift handover {{today}} — open containers ({{container_count}}):\n'
+           || E'{{container_details}}\n\n'
+           || E'The receiving colleague confirms each case.\n{{signature}}'))
+$$;
+-- every {{key}} of a text must be a known placeholder → MRS_INVALID 'placeholder'
+CREATE OR REPLACE FUNCTION app.creg_placeholders_check(p text) RETURNS void
+LANGUAGE plpgsql IMMUTABLE SET search_path = '' AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM regexp_matches(coalesce(p, ''), '\{\{([^{}]*)\}\}', 'g') m
+              WHERE NOT (btrim(m[1]) = ANY (app.creg_placeholders())) OR m[1] <> btrim(m[1])) THEN
+    PERFORM app.fail('MRS_INVALID', 'placeholder');
+  END IF;
+END $$;
+-- the text in force for a code: the org override {subject, body} when valid, else the built-in one, else NULL (a code added to
+-- the settings later without a text: the owner writes one first)
+CREATE OR REPLACE FUNCTION app.creg_template(p_org uuid, p_code text) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT coalesce((SELECT jsonb_build_object('subject', o.settings -> 'creg_templates' -> p_code ->> 'subject',
+                                             'body', o.settings -> 'creg_templates' -> p_code ->> 'body', 'custom', true)
+                     FROM public.organizations o
+                    WHERE o.id = p_org AND jsonb_typeof(o.settings -> 'creg_templates' -> p_code) = 'object'
+                      AND coalesce(o.settings -> 'creg_templates' -> p_code ->> 'subject', '') <> ''
+                      AND coalesce(o.settings -> 'creg_templates' -> p_code ->> 'body', '') <> ''),
+                  CASE WHEN app.creg_builtin_templates() ? p_code THEN app.creg_builtin_templates() -> p_code || jsonb_build_object('custom', false) END)
+$$;
+CREATE OR REPLACE FUNCTION app.creg_render(p_text text, p_vars jsonb) RETURNS text
+LANGUAGE plpgsql IMMUTABLE SET search_path = '' AS $$
+DECLARE v text := coalesce(p_text, ''); k text;
+BEGIN
+  FOREACH k IN ARRAY app.creg_placeholders() LOOP
+    v := replace(v, '{{' || k || '}}', coalesce(p_vars ->> k, '—'));
+  END LOOP;
+  RETURN v;
+END $$;
+-- one period as json (with the label of its reason)
+CREATE OR REPLACE FUNCTION app.creg_cr_json(k public.container_cannot_return) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', k.id, 'container_id', k.container_id, 'transaction_id', k.transaction_id, 'reason', k.reason,
+    'ready_at', k.ready_at, 'ready_document_id', k.ready_document_id, 'started_at', k.started_at, 'ended_at', k.ended_at,
+    'open', k.ended_at IS NULL, 'start_document_ids', to_jsonb(k.start_document_ids), 'end_document_ids', to_jsonb(k.end_document_ids),
+    'note', k.note, 'end_note', k.end_note, 'circular_ref', k.circular_ref,
+    'opened_by_name', (SELECT p.full_name FROM public.profiles p WHERE p.id = k.opened_by),
+    'closed_by_name', (SELECT p.full_name FROM public.profiles p WHERE p.id = k.closed_by), 'closed_at', k.closed_at,
+    'days', CASE WHEN k.ended_at IS NULL THEN NULL ELSE app.creg_day(k.ended_at) - app.creg_day(k.started_at) + 1 END,
+    'created_at', k.created_at)
+$$;
+CREATE OR REPLACE FUNCTION app.creg_rc_json(x public.container_return_changes) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', x.id, 'container_id', x.container_id, 'transaction_id', x.transaction_id,
+    'from_yard_party_id', x.from_yard_party_id, 'from_yard_name', (SELECT pa.name_ar FROM public.parties pa WHERE pa.id = x.from_yard_party_id),
+    'from_location', x.from_location, 'from_instruction_document_id', x.from_instruction_document_id,
+    'to_yard_party_id', x.to_yard_party_id, 'to_yard_name', (SELECT pa.name_ar FROM public.parties pa WHERE pa.id = x.to_yard_party_id),
+    'to_location', x.to_location, 'to_instruction_document_id', x.to_instruction_document_id,
+    'reason', x.reason, 'note', x.note, 'extra_trip_ref', x.extra_trip_ref, 'changed_at', x.changed_at,
+    'changed_by_name', (SELECT p.full_name FROM public.profiles p WHERE p.id = x.changed_by))
+$$;
+CREATE OR REPLACE FUNCTION app.creg_fu_json(f public.container_followups) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', f.id, 'container_id', f.container_id, 'kind', f.kind, 'template_code', f.template_code,
+    'recipient', f.recipient, 'note', f.note, 'document_id', f.document_id, 'occurred_at', f.occurred_at,
+    'by_name', (SELECT p.full_name FROM public.profiles p WHERE p.id = f.created_by))
+$$;
+-- the placeholder values of a list of containers (one org; the caller checked access)
+CREATE OR REPLACE FUNCTION app.creg_msg_vars(p_ids uuid[]) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  WITH c AS (
+    SELECT c.*, t.ref AS t_ref, t.bl_number AS t_bl, t.client_id AS t_client, t.org_id AS t_org,
+           coalesce(y.name_ar, c.return_location) AS place, ft.plan_lfd,
+           (SELECT k FROM public.container_cannot_return k WHERE k.container_id = c.id AND k.ended_at IS NULL) AS k_open,
+           (SELECT string_agg(to_char(app.creg_day(k.started_at), 'YYYY-MM-DD') || '→' || coalesce(to_char(app.creg_day(k.ended_at), 'YYYY-MM-DD'), '…'),
+                              ', ' ORDER BY k.started_at)
+              FROM public.container_cannot_return k WHERE k.container_id = c.id) AS k_periods
+      FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id
+      LEFT JOIN public.parties y ON y.id = c.return_yard_party_id
+      LEFT JOIN public.container_free_time ft ON ft.container_id = c.id
+     WHERE c.id = ANY (p_ids)
+  ), f AS (SELECT * FROM c ORDER BY c.container_no LIMIT 1)
+  SELECT jsonb_build_object(
+    'tx_ref', (SELECT string_agg(DISTINCT c.t_ref, ', ') FROM c),
+    'bl_number', coalesce((SELECT string_agg(DISTINCT b.bl_number, ', ') FROM c JOIN public.bills_of_lading b ON b.id = c.bl_id),
+                          (SELECT string_agg(DISTINCT c.t_bl, ', ') FROM c), '—'),
+    'agent_name', coalesce((SELECT pa.name_ar FROM f JOIN public.parties pa ON pa.id = app.creg_agent_of(f.id)), 'الوكيل الملاحي'),
+    'agent_name_en', coalesce((SELECT coalesce(nullif(pa.name_en, ''), pa.name_ar) FROM f JOIN public.parties pa ON pa.id = app.creg_agent_of(f.id)), 'Shipping agent'),
+    'client_name', coalesce((SELECT cl.name_ar FROM f JOIN public.clients cl ON cl.id = f.t_client), '—'),
+    'client_name_en', coalesce((SELECT coalesce(nullif(cl.name_en, ''), cl.name_ar) FROM f JOIN public.clients cl ON cl.id = f.t_client), '—'),
+    'container_list', (SELECT string_agg('- ' || c.container_no || ' | ' || coalesce(to_char(c.return_deadline, 'YYYY-MM-DD'), '—') || ' | ' || coalesce(c.place, '—'),
+                                         E'\n' ORDER BY c.container_no) FROM c),
+    'container_details', (SELECT string_agg('- ' || c.container_no || ' | LFD ' || coalesce(to_char(c.plan_lfd, 'YYYY-MM-DD'), '—')
+                                            || ' | ' || coalesce(to_char(c.return_deadline, 'YYYY-MM-DD'), '—')
+                                            || ' | ' || coalesce(to_char(app.creg_day(c.returned_at), 'YYYY-MM-DD'), '—')
+                                            || CASE WHEN c.k_periods IS NULL THEN '' ELSE ' | ' || c.k_periods END,
+                                            E'\n' ORDER BY c.container_no) FROM c),
+    'container_first', (SELECT f.container_no FROM f),
+    'container_count', (SELECT count(*)::text FROM c),
+    'return_deadline', (SELECT to_char(min(c.return_deadline), 'YYYY-MM-DD') FROM c),
+    'last_free_day', (SELECT to_char(min(c.plan_lfd), 'YYYY-MM-DD') FROM c),
+    'return_place', (SELECT string_agg(DISTINCT c.place, ' / ') FROM c),
+    'cannot_return_since', (SELECT to_char(app.creg_day(min((c.k_open).started_at)), 'YYYY-MM-DD') FROM c),
+    'cannot_return_reason', (SELECT s.label_ar FROM c JOIN public.status_labels s ON s.domain = 'cannot_return_reason' AND s.code = (c.k_open).reason
+                              ORDER BY (c.k_open).started_at LIMIT 1),
+    'cannot_return_reason_en', (SELECT s.label_en FROM c JOIN public.status_labels s ON s.domain = 'cannot_return_reason' AND s.code = (c.k_open).reason
+                                 ORDER BY (c.k_open).started_at LIMIT 1),
+    'org_name', (SELECT o.name_ar || coalesce(' / ' || nullif(o.name_en, ''), '') FROM f JOIN public.organizations o ON o.id = f.t_org),
+    'signature', coalesce((SELECT nullif(btrim(p.full_name), '') FROM public.profiles p WHERE p.id = auth.uid()) || E'\n', '')
+                 || (SELECT o.name_ar || coalesce(' / ' || nullif(o.name_en, ''), '') FROM f JOIN public.organizations o ON o.id = f.t_org),
+    'today', to_char(app.creg_day(now()), 'YYYY-MM-DD'))
+$$;
+-- the depot written on an empty-return proof vs the approved return yard (its names, else the return location), compared after
+-- the app's name normalisation (Arabic forms, digits, punctuation, spaces); one inside the other counts as the same place
+CREATE OR REPLACE FUNCTION app.creg_yard_matches(p_yard uuid, p_location text, p_depot text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  -- one normalised name inside the other counts only when the shorter is at least half of the longer (so a short operator
+  -- name such as one word of a terminal never matches a different yard that merely contains it)
+  SELECT p_yard IS NULL OR EXISTS (
+    SELECT 1 FROM (SELECT replace(coalesce(app.norm_name(p_depot), ''), ' ', '') AS d) dd,
+                  unnest(ARRAY[(SELECT pa.name_ar FROM public.parties pa WHERE pa.id = p_yard),
+                               (SELECT pa.name_en FROM public.parties pa WHERE pa.id = p_yard), p_location]) n(v),
+                  LATERAL (SELECT replace(coalesce(app.norm_name(n.v), ''), ' ', '') AS y) yy
+     WHERE char_length(dd.d) >= 2 AND char_length(yy.y) >= 2
+       AND (strpos(dd.d, yy.y) > 0 OR strpos(yy.y, dd.d) > 0)
+       AND least(char_length(dd.d), char_length(yy.y)) * 2 >= greatest(char_length(dd.d), char_length(yy.y)))
+$$;
+-- a list of containers the caller may act on (staff of each one's branch; one org) → the ids, or MRS_INVALID container_ids
+CREATE OR REPLACE FUNCTION app.creg_containers_of(p jsonb, p_roles text[]) RETURNS uuid[]
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v uuid[] := app.rx_uuid_list(p, 'container_ids'); v_tx uuid;
+BEGIN
+  IF v IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'container_ids'); END IF;
+  IF (SELECT count(*) FROM public.containers c WHERE c.id = ANY (v) AND app.has_tx_role(c.transaction_id, app.staff_roles())) <> cardinality(v)
+     OR (SELECT count(DISTINCT c.org_id) FROM public.containers c WHERE c.id = ANY (v)) <> 1 THEN
+    PERFORM app.fail('MRS_INVALID', 'container_ids');
+  END IF;
+  IF p_roles IS NOT NULL THEN
+    FOR v_tx IN SELECT DISTINCT c.transaction_id FROM public.containers c WHERE c.id = ANY (v) ORDER BY 1 LOOP
+      PERFORM app.g3_lock_tx(v_tx, p_roles);
+    END LOOP;
+  END IF;
+  RETURN v;
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 4b. RPCs — the message texts
+-- ---------------------------------------------------------------------
+-- get_creg_templates(p_org) — staff: {items [{code, label_ar, label_en, template {subject, body, custom} | null, builtin | null}],
+--   placeholders, can_edit}
+CREATE OR REPLACE FUNCTION public.get_creg_templates(p_org uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.rpt_gate_staff(p_org);
+  RETURN jsonb_build_object(
+    'items', coalesce((SELECT jsonb_agg(jsonb_build_object('code', s.code, 'label_ar', s.label_ar, 'label_en', s.label_en,
+                                 'template', app.creg_template(p_org, s.code), 'builtin', app.creg_builtin_templates() -> s.code) ORDER BY s.sort, s.code)
+                         FROM public.status_labels s WHERE s.domain = 'creg_msg_template'), '[]'::jsonb),
+    'placeholders', to_jsonb(app.creg_placeholders()),
+    'can_edit', app.has_role(p_org, ARRAY['admin']) AND app.rpt_scope(p_org, ARRAY['admin']) IS NULL);
+END $$;
+
+-- set_creg_template(p_org, p_code, p_tpl {subject ≤ 300, body ≤ 8000} | null / {} (back to the built-in text), p_reason) — the org
+-- owner; only the known {{placeholders}}. → get_creg_templates
+CREATE OR REPLACE FUNCTION public.set_creg_template(p_org uuid, p_code text, p_tpl jsonb, p_reason text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_reason text := nullif(btrim(coalesce(p_reason, '')), ''); v_s text; v_b text; t jsonb := coalesce(p_tpl, '{}'::jsonb);
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p_org IS NULL OR NOT app.has_role(p_org, ARRAY['admin']) OR app.rpt_scope(p_org, ARRAY['admin']) IS NOT NULL THEN
+    PERFORM app.fail('MRS_FORBIDDEN', 'owner_only');
+  END IF;
+  IF v_reason IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'reason'); END IF;
+  IF char_length(v_reason) > 500 THEN PERFORM app.fail('MRS_TOO_LONG', 'reason'); END IF;
+  IF p_code IS NULL OR NOT app.is_code('creg_msg_template', p_code) THEN PERFORM app.fail('MRS_INVALID', 'code'); END IF;
+  IF jsonb_typeof(t) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'template'); END IF;
+  PERFORM app.only_keys(t, ARRAY['subject','body']);
+  IF t = '{}'::jsonb THEN
+    UPDATE public.organizations o
+       SET settings = jsonb_set(coalesce(o.settings, '{}'::jsonb), '{creg_templates}',
+                                coalesce(CASE WHEN jsonb_typeof(o.settings -> 'creg_templates') = 'object' THEN o.settings -> 'creg_templates' END, '{}'::jsonb) - p_code)
+                      || jsonb_build_object('creg_templates_reason', left(v_reason, 500))
+     WHERE o.id = p_org;
+    RETURN public.get_creg_templates(p_org);
+  END IF;
+  v_s := app.ptext(t, 'subject', 300, true);
+  IF jsonb_typeof(t -> 'body') IS DISTINCT FROM 'string' OR nullif(btrim(t ->> 'body'), '') IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'body'); END IF;
+  v_b := btrim(t ->> 'body');
+  IF char_length(v_b) > 8000 THEN PERFORM app.fail('MRS_TOO_LONG', 'body'); END IF;
+  PERFORM app.creg_placeholders_check(v_s);
+  PERFORM app.creg_placeholders_check(v_b);
+  UPDATE public.organizations o
+     SET settings = jsonb_set(coalesce(o.settings, '{}'::jsonb), '{creg_templates}',
+                              coalesce(CASE WHEN jsonb_typeof(o.settings -> 'creg_templates') = 'object' THEN o.settings -> 'creg_templates' END, '{}'::jsonb)
+                              || jsonb_build_object(p_code, jsonb_build_object('subject', v_s, 'body', v_b)))
+                    || jsonb_build_object('creg_templates_reason', left(v_reason, 500))
+   WHERE o.id = p_org;
+  RETURN public.get_creg_templates(p_org);
+END $$;
+
+-- creg_render_message(p_code, p {container_ids}) — staff of every container's branch: a DRAFT {code, subject, body, to_suggested,
+--   custom} for the user to copy / open in their own mail program. Stores nothing, sends nothing.
+CREATE OR REPLACE FUNCTION public.creg_render_message(p_code text, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_ids uuid[]; v_org uuid; v_tpl jsonb; v_vars jsonb; v_first uuid; v_to text;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['container_ids']);
+  IF p_code IS NULL OR NOT app.is_code('creg_msg_template', p_code) THEN PERFORM app.fail('MRS_INVALID', 'code'); END IF;
+  v_ids := app.creg_containers_of(p, NULL);
+  SELECT c.org_id INTO v_org FROM public.containers c WHERE c.id = v_ids[1];
+  SELECT c.id INTO v_first FROM public.containers c WHERE c.id = ANY (v_ids) ORDER BY c.container_no LIMIT 1;
+  v_tpl := app.creg_template(v_org, p_code);
+  IF v_tpl IS NULL THEN PERFORM app.fail('MRS_NOT_FOUND', 'template'); END IF;
+  v_vars := app.creg_msg_vars(v_ids);
+  v_to := CASE WHEN p_code LIKE 'agent\_%' THEN (SELECT pa.email FROM public.parties pa WHERE pa.id = app.creg_agent_of(v_first))
+               WHEN p_code LIKE 'client\_%' THEN (SELECT cl.email FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id
+                                                   JOIN public.clients cl ON cl.id = t.client_id WHERE c.id = v_first) END;
+  RETURN jsonb_build_object('code', p_code, 'custom', v_tpl -> 'custom', 'to_suggested', v_to,
+    'subject', left(regexp_replace(app.creg_render(v_tpl ->> 'subject', v_vars), '[\r\n]+', ' ', 'g'), 300),
+    'body', left(app.creg_render(v_tpl ->> 'body', v_vars), 8000));
+END $$;
+
+-- log_container_message_sent(p {container_ids, template_code, recipient?, note?, idempotencyKey?}) — transport writers: the user's
+--   statement that THEY sent the message from their own mail program («تم الإرسال»); one follow-up row per container. → {items}
+CREATE OR REPLACE FUNCTION public.log_container_message_sent(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_ids uuid[]; v_key uuid; v_replay jsonb; v_org uuid; v_code text; v_res jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['container_ids','template_code','recipient','note','idempotencyKey']);
+  v_ids := app.creg_containers_of(p, app.transport_writer_roles());
+  SELECT c.org_id INTO v_org FROM public.containers c WHERE c.id = v_ids[1];
+  v_key := app.idem_key_from(p);
+  v_replay := app.idem_begin('log_container_message_sent', v_key, p - 'idempotencyKey', v_org);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  v_code := app.ptext(p, 'template_code', 40, true);
+  WITH ins AS (
+    INSERT INTO public.container_followups (org_id, transaction_id, container_id, kind, template_code, recipient, note, created_by)
+    SELECT c.org_id, c.transaction_id, c.id, 'message_sent', v_code, app.ptext(p, 'recipient', 160), app.ptext(p, 'note', 1000), auth.uid()
+      FROM public.containers c WHERE c.id = ANY (v_ids)
+    RETURNING *)
+  SELECT jsonb_build_object('items', jsonb_agg(app.creg_fu_json(ins) ORDER BY ins.container_id)) INTO v_res FROM ins;
+  RETURN app.idem_finish('log_container_message_sent', v_key, v_res);
+END $$;
+
+-- record_agent_answer(p {container_ids, note, document_id? (a document of the transaction; one transaction only), answered_at?,
+--   idempotencyKey?}) — transport writers: the agent's answer, as the staff read it. → {items}
+CREATE OR REPLACE FUNCTION public.record_agent_answer(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_ids uuid[]; v_key uuid; v_replay jsonb; v_org uuid; v_at timestamptz; v_doc uuid; v_res jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['container_ids','note','document_id','answered_at','idempotencyKey']);
+  v_ids := app.creg_containers_of(p, app.transport_writer_roles());
+  SELECT c.org_id INTO v_org FROM public.containers c WHERE c.id = v_ids[1];
+  v_key := app.idem_key_from(p);
+  v_replay := app.idem_begin('record_agent_answer', v_key, p - 'idempotencyKey', v_org);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  IF app.ptext(p, 'note', 1000) IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'note'); END IF;
+  v_at := coalesce(app.pts(p, 'answered_at'), now());
+  IF v_at > now() + interval '1 hour' THEN PERFORM app.fail('MRS_INVALID', 'answered_at'); END IF;
+  v_doc := app.puuid(p, 'document_id');
+  IF v_doc IS NOT NULL AND (SELECT count(DISTINCT c.transaction_id) FROM public.containers c WHERE c.id = ANY (v_ids)) <> 1 THEN
+    PERFORM app.fail('MRS_INVALID', 'document_id');
+  END IF;
+  WITH ins AS (
+    INSERT INTO public.container_followups (org_id, transaction_id, container_id, kind, note, document_id, occurred_at, created_by)
+    SELECT c.org_id, c.transaction_id, c.id, 'agent_answer', app.ptext(p, 'note', 1000), v_doc, v_at, auth.uid()
+      FROM public.containers c WHERE c.id = ANY (v_ids)
+    RETURNING *)
+  SELECT jsonb_build_object('items', jsonb_agg(app.creg_fu_json(ins) ORDER BY ins.container_id)) INTO v_res FROM ins;
+  RETURN app.idem_finish('record_agent_answer', v_key, v_res);
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 2b. RPCs — «تعذّر الرد» (transport writers of the branch write; staff read)
+-- ---------------------------------------------------------------------
+-- open_cannot_return(p_container, p {reason, started_at, start_document_ids [≥ 1], ready_at?, ready_document_id?, note?,
+--   circular_ref?, idempotencyKey?}) — a returned / waived container → MRS_BAD_TRANSITION; an open period already → MRS_BAD_TRANSITION
+--   cannot_return_open. → the period
+CREATE OR REPLACE FUNCTION public.open_cannot_return(p_container uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; v_key uuid; v_replay jsonb; v_at timestamptz; v_ready timestamptz; v_docs uuid[]; k public.container_cannot_return; v_res jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['reason','started_at','start_document_ids','ready_at','ready_document_id','note','circular_ref','idempotencyKey']);
+  v_c := app.creg_lock_container(p_container, app.transport_writer_roles());
+  v_key := app.idem_key_from(p);
+  v_replay := app.idem_begin('open_cannot_return', v_key, jsonb_build_object('container', p_container, 'p', p - 'idempotencyKey'), v_c.org_id);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  SELECT * INTO v_c FROM public.containers c WHERE c.id = v_c.id FOR UPDATE;
+  IF v_c.return_status IN ('returned_verified','waived') THEN PERFORM app.fail('MRS_BAD_TRANSITION', v_c.return_status); END IF;
+  IF EXISTS (SELECT 1 FROM public.container_cannot_return x WHERE x.container_id = v_c.id AND x.ended_at IS NULL) THEN
+    PERFORM app.fail('MRS_BAD_TRANSITION', 'cannot_return_open');
+  END IF;
+  IF app.ptext(p, 'reason', 40) IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'reason'); END IF;
+  v_at := app.pts(p, 'started_at');
+  IF v_at IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'started_at'); END IF;
+  IF v_at > now() + interval '1 hour' THEN PERFORM app.fail('MRS_INVALID', 'started_at'); END IF;
+  v_ready := app.pts(p, 'ready_at');
+  IF v_ready IS NOT NULL AND v_ready > v_at THEN PERFORM app.fail('MRS_INVALID', 'ready_at'); END IF;
+  v_docs := app.rx_uuid_list(p, 'start_document_ids');
+  IF v_docs IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'start_document_ids'); END IF;
+  INSERT INTO public.container_cannot_return (org_id, transaction_id, container_id, reason, ready_at, ready_document_id, started_at,
+                                              start_document_ids, note, circular_ref, opened_by)
+  VALUES (v_c.org_id, v_c.transaction_id, v_c.id, app.ptext(p, 'reason', 40), v_ready, app.puuid(p, 'ready_document_id'), v_at,
+          v_docs, app.ptext(p, 'note', 1000), app.ptext(p, 'circular_ref', 120), auth.uid())
+  RETURNING * INTO k;
+  INSERT INTO public.transaction_events (org_id, transaction_id, event_type, visible_to_client, actor, payload)
+  VALUES (k.org_id, k.transaction_id, 'container_return', false, auth.uid(),
+          jsonb_build_object('op', 'cannot_return_opened', 'period_id', k.id, 'container_id', v_c.id, 'container_no', v_c.container_no,
+                             'reason', k.reason, 'started_at', k.started_at));
+  v_res := app.creg_cr_json(k);
+  RETURN app.idem_finish('open_cannot_return', v_key, v_res);
+END $$;
+
+-- close_cannot_return(p_id, p {ended_at, end_document_ids?, end_note?}) — transport writers: the end of a period (a staff press;
+--   never automatic, also not when the empty is returned). → the period
+CREATE OR REPLACE FUNCTION public.close_cannot_return(p_id uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k public.container_cannot_return; v_c public.containers; v_at timestamptz;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['ended_at','end_document_ids','end_note']);
+  SELECT * INTO k FROM public.container_cannot_return x WHERE x.id = p_id;
+  IF k.id IS NULL OR NOT app.has_tx_role(k.transaction_id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'period'); END IF;
+  v_c := app.creg_lock_container(k.container_id, app.transport_writer_roles());
+  SELECT * INTO k FROM public.container_cannot_return x WHERE x.id = p_id FOR UPDATE;
+  IF k.ended_at IS NOT NULL THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'cannot_return_closed'); END IF;
+  v_at := app.pts(p, 'ended_at');
+  IF v_at IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'ended_at'); END IF;
+  IF v_at > now() + interval '1 hour' THEN PERFORM app.fail('MRS_INVALID', 'ended_at'); END IF;
+  IF v_at < k.started_at THEN PERFORM app.fail('MRS_INVALID', 'ended_at'); END IF;
+  UPDATE public.container_cannot_return x
+     SET ended_at = v_at, end_document_ids = coalesce(app.rx_uuid_list(p, 'end_document_ids'), '{}'::uuid[]),
+         end_note = app.ptext(p, 'end_note', 1000), closed_by = auth.uid(), closed_at = now()
+   WHERE x.id = k.id RETURNING * INTO k;
+  INSERT INTO public.transaction_events (org_id, transaction_id, event_type, visible_to_client, actor, payload)
+  VALUES (k.org_id, k.transaction_id, 'container_return', false, auth.uid(),
+          jsonb_build_object('op', 'cannot_return_closed', 'period_id', k.id, 'container_id', v_c.id, 'container_no', v_c.container_no,
+                             'started_at', k.started_at, 'ended_at', k.ended_at));
+  RETURN app.creg_cr_json(k);
+END $$;
+
+-- change_container_return_yard(p_container, p {return_yard_party_id?, return_location?, return_instruction_document_id?, reason,
+--   note?, extra_trip_ref?, idempotencyKey?}) — transport writers: the new return place. The previous yard / location / instruction
+--   are kept in container_return_changes next to the new ones; the container is then written through the existing
+--   public.set_container_return (its checks; its 'return_plan' event). The new instruction replaces the old one on the container
+--   (none given = none on the container; the old one stays in the history). → {change, container}
+CREATE OR REPLACE FUNCTION public.change_container_return_yard(p_container uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; v_key uuid; v_replay jsonb; v_yard uuid; v_loc text; v_doc uuid; v_new jsonb; x public.container_return_changes;
+  v_res jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['return_yard_party_id','return_location','return_instruction_document_id','reason','note','extra_trip_ref','idempotencyKey']);
+  v_c := app.creg_lock_container(p_container, app.transport_writer_roles());
+  v_key := app.idem_key_from(p);
+  v_replay := app.idem_begin('change_container_return_yard', v_key, jsonb_build_object('container', p_container, 'p', p - 'idempotencyKey'), v_c.org_id);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  SELECT * INTO v_c FROM public.containers c WHERE c.id = v_c.id FOR UPDATE;
+  IF app.ptext(p, 'reason', 40) IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'reason'); END IF;
+  IF NOT app.is_code('return_change_reason', app.ptext(p, 'reason', 40)) THEN PERFORM app.fail('MRS_INVALID', 'reason'); END IF;
+  v_yard := app.puuid(p, 'return_yard_party_id');
+  v_doc := app.puuid(p, 'return_instruction_document_id');
+  -- the new location: as written, else the new yard's name
+  v_loc := coalesce(app.ptext(p, 'return_location', 120), (SELECT left(pa.name_ar, 120) FROM public.parties pa WHERE pa.id = v_yard AND pa.org_id = v_c.org_id));
+  IF v_yard IS NULL AND v_loc IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'return_yard_party_id'); END IF;
+  IF v_yard IS NOT DISTINCT FROM v_c.return_yard_party_id AND v_loc IS NOT DISTINCT FROM v_c.return_location
+     AND v_doc IS NOT DISTINCT FROM v_c.return_instruction_document_id THEN
+    PERFORM app.fail('MRS_INVALID', 'no_change');
+  END IF;
+  -- the existing return-plan save (checks the yard party, the document, a returned / waived container; writes the 'return_plan' event)
+  v_new := public.set_container_return(v_c.id, jsonb_build_object('return_yard_party_id', v_yard, 'return_location', v_loc,
+                                                                   'return_instruction_document_id', v_doc));
+  INSERT INTO public.container_return_changes (org_id, transaction_id, container_id, from_yard_party_id, from_location,
+                                               from_instruction_document_id, to_yard_party_id, to_location, to_instruction_document_id,
+                                               reason, note, extra_trip_ref, changed_by)
+  VALUES (v_c.org_id, v_c.transaction_id, v_c.id, v_c.return_yard_party_id, v_c.return_location, v_c.return_instruction_document_id,
+          (v_new ->> 'return_yard_party_id')::uuid, v_new ->> 'return_location', (v_new ->> 'return_instruction_document_id')::uuid,
+          app.ptext(p, 'reason', 40), app.ptext(p, 'note', 1000), app.ptext(p, 'extra_trip_ref', 80), auth.uid())
+  RETURNING * INTO x;
+  v_res := jsonb_build_object('change', app.creg_rc_json(x), 'container', v_new);
+  RETURN app.idem_finish('change_container_return_yard', v_key, v_res);
+END $$;
+
+-- set_return_change_trip_ref(p_id, p_ref) — transport writers: the extra trip's invoice reference, filled in when the invoice comes
+CREATE OR REPLACE FUNCTION public.set_return_change_trip_ref(p_id uuid, p_ref text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE x public.container_return_changes; v_ref text := nullif(btrim(coalesce(p_ref, '')), '');
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  SELECT * INTO x FROM public.container_return_changes r WHERE r.id = p_id;
+  IF x.id IS NULL OR NOT app.has_tx_role(x.transaction_id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'change'); END IF;
+  PERFORM app.creg_lock_container(x.container_id, app.transport_writer_roles());
+  IF char_length(v_ref) > 80 THEN PERFORM app.fail('MRS_TOO_LONG', 'extra_trip_ref'); END IF;
+  UPDATE public.container_return_changes r SET extra_trip_ref = v_ref WHERE r.id = x.id RETURNING * INTO x;
+  RETURN app.creg_rc_json(x);
+END $$;
+
+-- list_cannot_return(p_tx) — staff of the transaction: {containers [{id, container_no, return_status, return_yard_party_id,
+--   return_location, return_instruction_document_id, periods [...], changes [...], followups [...]}], can_write}
+CREATE OR REPLACE FUNCTION public.list_cannot_return(p_tx uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_t public.transactions;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  SELECT * INTO v_t FROM public.transactions t WHERE t.id = p_tx;
+  IF v_t.id IS NULL OR NOT app.has_tx_role(v_t.id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'transaction'); END IF;
+  RETURN jsonb_build_object(
+    'containers', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('id', c.id, 'container_no', c.container_no, 'return_status', c.return_status,
+               'return_yard_party_id', c.return_yard_party_id, 'return_location', c.return_location,
+               'return_instruction_document_id', c.return_instruction_document_id, 'return_deadline', c.return_deadline,
+               'periods', coalesce((SELECT jsonb_agg(app.creg_cr_json(k) ORDER BY k.started_at DESC) FROM public.container_cannot_return k
+                                     WHERE k.container_id = c.id), '[]'::jsonb),
+               'changes', coalesce((SELECT jsonb_agg(app.creg_rc_json(x) ORDER BY x.changed_at DESC) FROM public.container_return_changes x
+                                     WHERE x.container_id = c.id), '[]'::jsonb),
+               'followups', coalesce((SELECT jsonb_agg(app.creg_fu_json(f) ORDER BY f.occurred_at DESC, f.created_at DESC)
+                                        FROM (SELECT * FROM public.container_followups f0 WHERE f0.container_id = c.id
+                                               ORDER BY f0.occurred_at DESC, f0.created_at DESC LIMIT 50) f), '[]'::jsonb))
+             ORDER BY c.container_no)
+        FROM public.containers c WHERE c.transaction_id = v_t.id), '[]'::jsonb),
+    'can_write', v_t.cancelled_at IS NULL AND app.has_branch_role(v_t.org_id, v_t.branch_id, app.transport_writer_roles()));
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 6. the closing rule: the proof's depot vs the approved return yard (the existing guard containers_verified_chk is unchanged)
+-- ---------------------------------------------------------------------
+-- from 20261121000100_legacy_appt.sql (latest), lines changed are marked «CR3»
+CREATE OR REPLACE FUNCTION public.verify_empty_return_proof(p_proof uuid, p_payload jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  p jsonb := coalesce(p_payload, '{}'::jsonb); r public.empty_return_proofs; v_tx public.transactions; v_key uuid; v_replay jsonb;
+  v_ctr public.containers; v_at timestamptz; v_depot text; v_doc public.documents; v_already boolean := false; v_res jsonb;
+  v_ymn text; v_yard_ok boolean := true;                                                                                -- CR3
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.only_keys(p, ARRAY['container_id','delivered_at','depot','match_notes','yard_mismatch_note','idempotencyKey']); -- CR3
+  SELECT * INTO r FROM public.empty_return_proofs x WHERE x.id = p_proof;
+  IF r.id IS NULL OR NOT app.has_tx_role(r.transaction_id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'proof'); END IF;
+  v_tx := app.g3_lock_tx(r.transaction_id, app.transport_writer_roles());
+  v_key := app.idem_key_from(p);
+  v_replay := app.idem_begin('verify_empty_return_proof', v_key, jsonb_build_object('proof', p_proof, 'p', p - 'idempotencyKey'), v_tx.org_id);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  SELECT * INTO r FROM public.empty_return_proofs x WHERE x.id = p_proof FOR UPDATE;
+  IF r.status NOT IN ('pending_review','unreadable') THEN PERFORM app.fail('MRS_EMPTY_RETURN_CLOSED', r.status); END IF;
+  IF app.puuid(p, 'container_id') IS NOT NULL THEN
+    SELECT * INTO v_ctr FROM public.containers c WHERE c.id = app.puuid(p, 'container_id') AND c.transaction_id = v_tx.id FOR UPDATE;
+    IF v_ctr.id IS NULL THEN PERFORM app.fail('MRS_APPT_CONTAINER_NOT_IN_TX', 'container_id'); END IF;
+  ELSIF r.container_id IS NOT NULL THEN
+    SELECT * INTO v_ctr FROM public.containers c WHERE c.id = r.container_id FOR UPDATE;
+  ELSE
+    PERFORM app.fail('MRS_REQUIRED', 'container_id');
+  END IF;
+  v_at := CASE WHEN p ? 'delivered_at' THEN app.appt_ts(p, 'delivered_at') ELSE r.delivered_at END;
+  IF v_at IS NULL THEN PERFORM app.fail('MRS_DATETIME_REQUIRED', 'delivered_at'); END IF;
+  IF v_at > now() + interval '1 day' THEN PERFORM app.fail('MRS_INVALID', 'delivered_at'); END IF;
+  v_depot := CASE WHEN p ? 'depot' THEN app.ptext(p, 'depot', 160) ELSE r.depot END;
+  IF v_depot IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'depot'); END IF;
+  IF v_ctr.return_status = 'waived' THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'waived'); END IF;
+  -- the proof's depot vs the approved return yard: another place needs a staff note (a note, never a silent close)     -- CR3
+  v_ymn := app.ptext(p, 'yard_mismatch_note', 1000);                                                                    -- CR3
+  IF v_ctr.return_status <> 'returned_verified' AND v_ctr.return_yard_party_id IS NOT NULL THEN                         -- CR3
+    v_yard_ok := app.creg_yard_matches(v_ctr.return_yard_party_id, v_ctr.return_location, v_depot);                     -- CR3
+    IF NOT v_yard_ok AND v_ymn IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'yard_mismatch'); END IF;             -- CR3
+  END IF;                                                                                                               -- CR3
+  SELECT * INTO v_doc FROM public.documents dd WHERE dd.id = r.document_id FOR UPDATE;
+  IF v_doc.voided_at IS NOT NULL THEN PERFORM app.fail('MRS_EVIDENCE_INVALID', 'document_id'); END IF;
+  -- the staff confirmation of the document (the receipt the container triggers require)
+  IF v_doc.classification IS DISTINCT FROM 'empty_return_receipt' OR v_doc.classification_status NOT IN ('confirmed','reclassified') THEN
+    UPDATE public.documents dd SET
+      classification_status = CASE WHEN dd.classification IS NULL OR dd.classification = 'empty_return_receipt' THEN 'confirmed' ELSE 'reclassified' END,
+      classification = 'empty_return_receipt'
+     WHERE dd.id = v_doc.id;
+  END IF;
+  IF v_ctr.return_status = 'returned_verified' THEN
+    v_already := true;
+  ELSE
+    UPDATE public.containers c SET evidence_document_id = v_doc.id, return_status = 'returned_verified', returned_at = v_at,
+           return_location = coalesce(c.return_location, left(v_depot, 120))
+     WHERE c.id = v_ctr.id RETURNING * INTO v_ctr;
+  END IF;
+  UPDATE public.empty_return_proofs x SET status = 'approved', container_id = v_ctr.id, container_no = v_ctr.container_no,
+         delivered_at = v_at, depot = v_depot, verified_by = auth.uid(), verified_at = now(),
+         match_notes = CASE WHEN p ? 'match_notes' THEN app.ptext(p, 'match_notes', 2000) ELSE x.match_notes END
+   WHERE x.id = r.id RETURNING * INTO r;
+  INSERT INTO public.transaction_events (org_id, transaction_id, event_type, visible_to_client, actor, payload)
+  VALUES (r.org_id, r.transaction_id, 'container_return', false, auth.uid(),
+          jsonb_build_object('op', 'proof_verified', 'proof_id', r.id, 'container_id', v_ctr.id, 'container_no', v_ctr.container_no,
+                             'already_returned', v_already, 'yard_mismatch', NOT v_yard_ok, 'yard_mismatch_note', v_ymn)); -- CR3
+  IF r.extraction_id IS NOT NULL THEN
+    UPDATE public.document_extractions x SET review_status = 'reviewed' WHERE x.id = r.extraction_id AND x.review_status = 'unreviewed' AND x.voided_at IS NULL;
+  END IF;
+  SELECT * INTO v_tx FROM public.transactions t WHERE t.id = v_tx.id;
+  v_res := app.erp_json(r) || jsonb_build_object('container', jsonb_build_object('id', v_ctr.id, 'container_no', v_ctr.container_no,
+             'return_status', v_ctr.return_status, 'returned_at', v_ctr.returned_at), 'container_already_returned', v_already,
+             'readiness', app.tx_readiness_of(v_tx), 'yard_mismatch', NOT v_yard_ok);                                   -- CR3
+  RETURN app.idem_finish('verify_empty_return_proof', v_key, v_res);
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 7. the register reader: + the open «تعذّر الرد» period of each row, the tile 'cannot_return'
+-- ---------------------------------------------------------------------
+-- from 20261224000100_creg_free_time.sql (latest), lines changed are marked «CR3»
+CREATE OR REPLACE FUNCTION public.containers_register(p_org uuid, p_filters jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE f jsonb := coalesce(p_filters, '{}'::jsonb); v_scope uuid[]; v_branch uuid; v_status text; v_tile text; v_q text; v_qs text;
+  v_lim int; v_off int; v_today date := app.creg_day(now()); v_lead int; v_hours int; v_src text; v_res jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.rpt_gate_staff(p_org);
+  IF jsonb_typeof(f) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'filters'); END IF;
+  PERFORM app.only_keys(f, ARRAY['status','tile','q','branch_id','limit','offset']);
+  v_scope := app.rpt_scope(p_org, app.staff_roles());
+  v_branch := app.puuid(f, 'branch_id');
+  IF v_branch IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.branches b WHERE b.id = v_branch AND b.org_id = p_org) THEN
+    PERFORM app.fail('MRS_INVALID', 'branch_id');
+  END IF;
+  v_status := coalesce(app.ptext(f, 'status', 10), 'open');
+  IF v_status NOT IN ('open','closed','all') THEN PERFORM app.fail('MRS_INVALID', 'status'); END IF;
+  v_tile := app.ptext(f, 'tile', 20);
+  IF v_tile IS NOT NULL AND v_tile NOT IN ('overdue','no_deadline','due_soon','proof','rx','stale','lfd_conflict','no_lfd','cannot_return') THEN -- CR3
+    PERFORM app.fail('MRS_INVALID', 'tile');
+  END IF;
+  v_q := app.ptext(f, 'q', 80);
+  v_qs := CASE WHEN v_q IS NULL THEN NULL ELSE '%' || replace(app.norm_name(v_q), ' ', '') || '%' END;
+  v_lim := coalesce(app.pnum(f, 'limit', 2000)::int, 2000);
+  v_off := coalesce(app.pnum(f, 'offset', 1000000)::int, 0);
+  IF v_lim < 1 THEN PERFORM app.fail('MRS_INVALID', 'limit'); END IF;
+  v_lead := (app.empty_return_rules(p_org) ->> 'lead_days')::int;
+  v_hours := (app.creg_rules(p_org) ->> 'not_updated_hours')::int;
+  v_src := CASE WHEN v_hours IS NOT NULL THEN 'setting' END;
+  IF v_hours IS NULL THEN
+    v_hours := (app.status_aging_rules(p_org) -> 'empty_return' ->> 'warning_hours')::int;
+    v_src := CASE WHEN v_hours IS NOT NULL THEN 'aging' END;
+  END IF;
+  WITH base AS (
+    SELECT c.*, t.ref AS t_ref, t.branch_id AS t_branch, t.client_id AS t_client, t.mode AS t_mode, t.operation AS t_operation,
+           t.cargo_unit_type AS t_cargo, t.bl_number AS t_bl, t.house_bl_number AS t_house, t.operational_status AS t_status,
+           t.status_changed_at AS t_changed, t.port_code AS t_port, cl.name_ar AS cl_ar, cl.name_en AS cl_en,
+           y.name_ar AS y_ar, y.name_en AS y_en, ft AS ft_row, ft.id AS ft_id, ft.plan_lfd AS ft_plan, ft.lfd_conflict AS ft_conflict,
+           ft.updated_at AS ft_updated,
+           c.return_status IN ('pending','evidence_submitted','disputed') AS is_open,
+           (c.gate_out_at IS NOT NULL OR c.delivered_at IS NOT NULL OR c.operational_state IN ('gated_out','delivered')) AS is_out,
+           (SELECT jsonb_build_object('id', r.id, 'status', r.status, 'created_at', r.created_at, 'sent_at', r.sent_at)
+              FROM public.return_extension_requests r
+             WHERE c.id = ANY (r.container_ids) AND r.status IN ('draft','sent')
+             ORDER BY (r.status = 'sent') DESC, r.created_at DESC LIMIT 1) AS rx,
+           EXISTS (SELECT 1 FROM public.empty_return_proofs pr WHERE pr.container_id = c.id AND pr.status IN ('pending_review','unreadable')) AS has_proof, -- CR3
+           (SELECT app.creg_cr_json(k) FROM public.container_cannot_return k WHERE k.container_id = c.id AND k.ended_at IS NULL) AS cr_open -- CR3
+      FROM public.containers c
+      JOIN public.transactions t ON t.id = c.transaction_id
+      LEFT JOIN public.clients cl ON cl.id = t.client_id
+      LEFT JOIN public.parties y ON y.id = c.return_yard_party_id
+      LEFT JOIN public.container_free_time ft ON ft.container_id = c.id
+     WHERE c.org_id = p_org AND t.org_id = p_org AND t.mode = 'sea' AND NOT coalesce(t.is_draft, false) AND t.cancelled_at IS NULL
+       AND coalesce(t.cargo_unit_type, 'container') <> 'roro' AND c.container_type IS DISTINCT FROM 'LCL'
+       AND (v_scope IS NULL OR t.branch_id = ANY (v_scope))
+       AND (v_branch IS NULL OR t.branch_id = v_branch)
+  ), flagged AS (
+    SELECT b.*,
+           (b.is_open AND b.return_deadline IS NOT NULL AND b.return_deadline < v_today) AS f_overdue,
+           (b.return_status = 'pending' AND b.is_out AND b.return_deadline IS NULL AND b.returned_at IS NULL) AS f_no_deadline,
+           (b.is_open AND b.return_deadline IS NOT NULL AND v_lead IS NOT NULL AND b.return_deadline >= v_today
+              AND b.return_deadline <= v_today + v_lead) AS f_due_soon,
+           (b.is_open AND (b.return_status = 'evidence_submitted' OR b.has_proof)) AS f_proof,
+           (b.is_open AND b.rx IS NOT NULL) AS f_rx,
+           (b.is_open AND v_hours IS NOT NULL
+              AND (CASE WHEN v_src = 'setting' THEN (b.is_out OR b.t_status = 'empty_return') ELSE b.t_status = 'empty_return' END)
+              AND now() - greatest(b.t_changed, b.updated_at, b.ft_updated) >= make_interval(hours => v_hours)) AS f_stale,
+           (b.is_open AND coalesce(b.ft_conflict, false)) AS f_lfd_conflict,
+           (b.is_open AND b.ft_plan IS NULL) AS f_no_lfd,                                                               -- CR3
+           (b.is_open AND b.cr_open IS NOT NULL) AS f_cannot_return                                                     -- CR3
+      FROM base b
+  ), shown AS (
+    SELECT x.* FROM flagged x
+     WHERE (v_status = 'all' OR (v_status = 'open' AND x.is_open) OR (v_status = 'closed' AND x.return_status IN ('returned_verified','waived')))
+       AND (v_tile IS NULL OR (CASE v_tile WHEN 'overdue' THEN x.f_overdue WHEN 'no_deadline' THEN x.f_no_deadline
+                                 WHEN 'due_soon' THEN x.f_due_soon WHEN 'proof' THEN x.f_proof WHEN 'rx' THEN x.f_rx
+                                 WHEN 'stale' THEN x.f_stale WHEN 'lfd_conflict' THEN x.f_lfd_conflict WHEN 'no_lfd' THEN x.f_no_lfd -- CR3
+                                 WHEN 'cannot_return' THEN x.f_cannot_return END))                                      -- CR3
+       AND (v_qs IS NULL OR replace(app.norm_name(concat_ws(' ', x.container_no, x.t_ref, x.t_bl, x.t_house, x.cl_ar, x.cl_en,
+                                                             x.return_location, x.y_ar, x.y_en)), ' ', '') LIKE v_qs)
+  ), page AS (
+    SELECT s.* FROM shown s
+     ORDER BY CASE WHEN v_status = 'closed' THEN 0 WHEN s.f_overdue THEN 0 WHEN s.f_no_deadline THEN 1 WHEN s.f_cannot_return THEN 2 WHEN s.f_stale THEN 3 ELSE 9 END, -- CR3
+              CASE WHEN v_status = 'closed' THEN s.returned_at END DESC NULLS LAST,
+              s.return_deadline NULLS FIRST, s.container_no, s.id
+     LIMIT v_lim OFFSET v_off
+  )
+  SELECT jsonb_build_object(
+    'items', coalesce((SELECT jsonb_agg(jsonb_build_object(
+        'id', p.id, 'transaction_id', p.transaction_id, 'container_no', p.container_no, 'container_type', p.container_type,
+        'size_type', p.size_type, 'bl_id', p.bl_id, 'operational_state', p.operational_state, 'gate_out_at', p.gate_out_at,
+        'delivered_at', p.delivered_at, 'return_deadline', p.return_deadline, 'return_location', p.return_location,
+        'return_yard_party_id', p.return_yard_party_id, 'return_status', p.return_status, 'returned_at', p.returned_at,
+        'evidence_received_at', p.evidence_received_at, 'updated_at', p.updated_at, 'created_at', p.created_at,
+        'transactions', jsonb_build_object('id', p.transaction_id, 'ref', p.t_ref, 'branch_id', p.t_branch, 'client_id', p.t_client,
+            'mode', p.t_mode, 'operation', p.t_operation, 'cargo_unit_type', p.t_cargo, 'bl_number', p.t_bl, 'house_bl_number', p.t_house,
+            'is_draft', false, 'cancelled_at', NULL, 'operational_status', p.t_status, 'status_changed_at', p.t_changed, 'port_code', p.t_port,
+            'clients', CASE WHEN p.t_client IS NULL THEN NULL ELSE jsonb_build_object('name_ar', p.cl_ar, 'name_en', p.cl_en) END),
+        'parties', CASE WHEN p.return_yard_party_id IS NULL THEN NULL ELSE jsonb_build_object('name_ar', p.y_ar, 'name_en', p.y_en) END,
+        'empty_return_proofs', coalesce((SELECT jsonb_agg(jsonb_build_object('id', pr.id, 'status', pr.status, 'created_at', pr.created_at) ORDER BY pr.created_at)
+                                           FROM public.empty_return_proofs pr WHERE pr.container_id = p.id), '[]'::jsonb),
+        -- the container's own B/L, else the transaction's primary B/L (own = false)
+        'bl', (SELECT jsonb_build_object('id', b.id, 'number', b.bl_number, 'own', p.bl_id IS NOT NULL, 'agent', CASE WHEN pa.id IS NULL THEN NULL
+                        ELSE jsonb_build_object('id', pa.id, 'name_ar', pa.name_ar, 'name_en', pa.name_en) END)
+                 FROM public.bills_of_lading b LEFT JOIN public.parties pa ON pa.id = b.shipping_agent_id
+                WHERE b.id = coalesce(p.bl_id, (SELECT tb.bl_id FROM public.transaction_bls tb
+                                                  WHERE tb.transaction_id = p.transaction_id AND tb.is_primary LIMIT 1))),
+        'free_time', CASE WHEN p.ft_id IS NULL THEN NULL ELSE app.creg_ft_json(p.ft_row) END,
+        'extensions', app.creg_extensions(p.id),
+        'rx', p.rx, 'cannot_return', p.cr_open,                                                                         -- CR3
+        'flags', jsonb_build_object('overdue', p.f_overdue, 'no_deadline', p.f_no_deadline, 'due_soon', p.f_due_soon, 'proof', p.f_proof,
+                                    'rx', p.f_rx, 'stale', p.f_stale, 'lfd_conflict', p.f_lfd_conflict, 'no_lfd', p.f_no_lfd, -- CR3
+                                    'cannot_return', p.f_cannot_return))                                                -- CR3
+        ORDER BY CASE WHEN v_status = 'closed' THEN 0 WHEN p.f_overdue THEN 0 WHEN p.f_no_deadline THEN 1 WHEN p.f_cannot_return THEN 2 WHEN p.f_stale THEN 3 ELSE 9 END, -- CR3
+                 CASE WHEN v_status = 'closed' THEN p.returned_at END DESC NULLS LAST,
+                 p.return_deadline NULLS FIRST, p.container_no, p.id) FROM page p), '[]'::jsonb),
+    'total', (SELECT count(*)::int FROM shown),
+    'totals', (SELECT jsonb_build_object('open', count(*) FILTER (WHERE x.is_open)::int,
+                 'overdue', count(*) FILTER (WHERE x.f_overdue)::int, 'no_deadline', count(*) FILTER (WHERE x.is_open AND x.f_no_deadline)::int,
+                 'due_soon', count(*) FILTER (WHERE x.f_due_soon)::int, 'proof', count(*) FILTER (WHERE x.f_proof)::int,
+                 'rx', count(*) FILTER (WHERE x.f_rx)::int, 'stale', count(*) FILTER (WHERE x.f_stale)::int,
+                 'lfd_conflict', count(*) FILTER (WHERE x.f_lfd_conflict)::int, 'no_lfd', count(*) FILTER (WHERE x.f_no_lfd)::int, -- CR3
+                 'cannot_return', count(*) FILTER (WHERE x.f_cannot_return)::int)                                       -- CR3
+                 FROM flagged x),
+    'truncated', (SELECT count(*) FROM shown) > v_off + (SELECT count(*) FROM page),
+    'today', v_today, 'lead_days', v_lead, 'stale_hours', v_hours, 'stale_source', v_src)
+  INTO v_res;
+  RETURN v_res;
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 8. conversion: the three tables are deleted with the transactions
+-- ---------------------------------------------------------------------
+-- from 20261224000100_creg_free_time.sql (latest), lines changed are marked «CR3»
+CREATE OR REPLACE FUNCTION app.convert_delete_tables() RETURNS text[]
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT ARRAY[
+    -- intake / clients / access
+    'public.service_requests', 'public.clients', 'public.client_aliases', 'public.client_users', 'public.invitations',
+    'public.idempotency_keys', 'public.import_batches', 'public.import_rows', 'public.contact_messages',
+    -- operations
+    'public.tx_storage_overrides', 'public.container_storage',                                                    -- SG (20261206000100)
+    'public.container_free_time', 'public.return_extension_terms', 'public.return_extension_charges',            -- CR (20261224000100)
+    'public.free_time_rules',                                                                                     -- CR (20261224000100)
+    'public.container_cannot_return', 'public.container_return_changes', 'public.container_followups',  -- (20261225000100) -- CR3
+    'public.tx_fee_invoices',                                                                                     -- FEE (20261218000100)
+    'public.archive_files', 'public.archive_groups', 'public.archive_batches',                                   -- AR (20261220000100)
+    'public.tx_mail_parts', 'public.tx_mail_messages',                                                            -- EM (20261222000100)
+    'public.inbox_items',                                                                                         -- IB (20261221000100)
+    'public.tx_action_answers',                                                                                   -- SA (20261216011100)
+    'public.transactions', 'public.transaction_events', 'public.transaction_bls', 'public.bills_of_lading',
+    'public.customs_declarations', 'public.containers', 'public.documents', 'public.document_extractions',
+    'public.document_matches',
+    'public.doc_batches', 'public.doc_batch_documents', 'public.transaction_shipment_data',
+    'public.shipment_invoice_items', 'public.shipment_packing_items',
+    'public.declaration_approvals', 'public.declaration_items', 'public.hs_reference',
+    'public.parties', 'public.party_ports',
+    'public.drivers', 'public.trucks', 'public.transport_trips', 'public.port_appointments',
+    'public.appointment_drafts', 'public.appointment_draft_cards', 'public.empty_return_proofs',
+    'public.demurrage_cases', 'public.operational_exceptions', 'public.operational_alerts',
+    -- costs (G4)
+    'public.cost_accruals', 'public.cost_adjustments', 'public.cost_allocations', 'public.client_charges',
+    'public.charge_collections', 'public.supplier_invoices', 'public.supplier_invoice_lines', 'public.supplier_payments',
+    'public.finance_documents',
+    'public.client_disbursements', 'public.disbursement_allocations', 'public.payment_documents',                -- PAY
+    'public.client_custody_entries',                                                                              -- PAY
+    -- billing (G5)
+    'public.billing_intents', 'public.billing_intent_lines', 'public.billing_review_items', 'public.billing_sync_jobs',
+    'public.billing_sync_attempts', 'public.daftra_client_links', 'public.daftra_mock_accounts',
+    'public.daftra_runs', 'public.daftra_client_import_rows', 'public.daftra_invoice_candidates',                -- L7
+    'public.daftra_supplier_links', 'public.daftra_purchase_drafts',                                              -- L7
+    'public.daftra_opening_searches',                                                                             -- AO (20261217000100)
+    -- inbox (G6b)
+    'public.msg_threads', 'public.msg_messages', 'public.msg_message_events', 'public.msg_attachments',
+    'public.msg_extractions', 'public.msg_summaries', 'public.msg_classifications', 'public.msg_ai_runs',
+    'public.msg_replies', 'public.msg_reply_versions', 'public.msg_reply_approvals', 'public.msg_outbound',
+    'public.msg_delivery_events', 'public.msg_jobs', 'public.msg_job_attempts', 'public.msg_thread_links',
+    'public.msg_contacts', 'public.msg_contact_addresses', 'public.msg_contact_authorizations', 'public.msg_mock_mailboxes',
+    -- legacy import (LI): staged rows, then the runs (transactions.import_run_id points to a run)
+    'public.legacy_import_rows', 'public.legacy_import_runs',
+    -- RX: empty-return extension requests
+    'public.return_extension_requests'
+  ]::text[]
+$$;
+
+-- ---------------------------------------------------------------------
+-- 9. privileges (app helpers are not exposed through the API; CREATE OR REPLACE keeps the re-created functions' privileges,
+--    restated here)
+-- ---------------------------------------------------------------------
+REVOKE EXECUTE ON FUNCTION app.tg_container_cannot_return_before(), app.tg_container_return_changes_before(), app.tg_container_followups_before(),
+  app.creg_placeholders(), app.creg_builtin_templates(), app.creg_placeholders_check(text), app.creg_template(uuid, text),
+  app.creg_render(text, jsonb), app.creg_cr_json(public.container_cannot_return), app.creg_rc_json(public.container_return_changes),
+  app.creg_fu_json(public.container_followups), app.creg_msg_vars(uuid[]), app.creg_yard_matches(uuid, text, text),
+  app.creg_containers_of(jsonb, text[])
+FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION app.convert_delete_tables() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.get_creg_templates(uuid), public.set_creg_template(uuid, text, jsonb, text), public.creg_render_message(text, jsonb),
+  public.log_container_message_sent(jsonb), public.record_agent_answer(jsonb), public.open_cannot_return(uuid, jsonb),
+  public.close_cannot_return(uuid, jsonb), public.change_container_return_yard(uuid, jsonb), public.set_return_change_trip_ref(uuid, text),
+  public.list_cannot_return(uuid), public.verify_empty_return_proof(uuid, jsonb), public.containers_register(uuid, jsonb)
+FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_creg_templates(uuid), public.set_creg_template(uuid, text, jsonb, text), public.creg_render_message(text, jsonb),
+  public.log_container_message_sent(jsonb), public.record_agent_answer(jsonb), public.open_cannot_return(uuid, jsonb),
+  public.close_cannot_return(uuid, jsonb), public.change_container_return_yard(uuid, jsonb), public.set_return_change_trip_ref(uuid, text),
+  public.list_cannot_return(uuid), public.verify_empty_return_proof(uuid, jsonb), public.containers_register(uuid, jsonb)
+TO authenticated;
+
+INSERT INTO public.schema_versions (version, name) VALUES ('20261225000100', 'creg_cannot_return')
+ON CONFLICT (version) DO NOTHING;
+
+-- ===== migrations/20261226000100_creg_custody.sql =====
+-- =====================================================================
+-- 20261226000100_creg_custody — owner ج8 phase 4 (new-tx-flow-redesign-2026-12-01.md §ج8 item 4 + «قواعد»): who holds each
+-- empty container and who answers for it — the custody card of a temporary yard, «في طريق الرد», the daily reconciliation of
+-- each temporary yard, the shift handover confirmed case by case, escalating alerts that close only with a recorded next
+-- action, the responsible person + backup per container, and the shipper-owned (SOC) flag that takes a container out of ج8.
+--   1. settings (status_labels; checked by triggers / RPCs against these rows, never by CHECK lists):
+--        temp_yard_reason (return_yard_full, no_return_appointment, no_driver, awaiting_instruction, other) ·
+--        creg_route_state (with_client, temp_yard, on_way_to_return, returned) · creg_action + next_action, handover ·
+--        alert_kind + creg_escalation, creg_impossible, creg_no_owner, creg_stale.
+--        The escalation hours are organizations.settings.container_register_rules.escalation_hours (20261224000100; the
+--        owner's 72 / 48 / 24 as an editable default); the «not updated» hours are its not_updated_hours (null = off).
+--   2. public.container_return_ops — one row per container (staff of the branch read, never a portal client; written only
+--        by the RPCs; audited): the responsible person and the backup (active staff of the container's branch, never a
+--        client, never the same person), the SOC flag + its note, the planned empty pickup (time + driver), the route state
+--        (NULL = not recorded; 'temp_yard' only through a custody card; 'returned' is never stored: it is read from the
+--        container's verified return, so this file writes nothing on public.containers).
+--   3. public.temp_yard_custody — one row per stay in a temporary yard: yard (a yard party), position, time in, reason,
+--        receiver, receipt + photos (documents of the same transaction), note; BEFORE THE DRIVER LEAVES: the pickup assignee
+--        + backup, the planned pickup time, the final return yard (or place) — confirm_driver_left refuses without them;
+--        then the time out (→ «في طريق الرد»). One open stay per container; a closed stay never changes.
+--   4. public.temp_yard_recon — one row per branch / yard / Riyadh day: opening, in, out, expected closing (container
+--        numbers, normalised), the numbers counted by the staff, missing + extra (matched by number, not by count), a note
+--        (required on any mismatch), prepared / confirmed by. Confirmed = frozen.
+--   5. public.shift_handovers + public.shift_handover_items — the outgoing person hands open containers (by default those
+--        they are responsible for or back up) to a colleague of the branch; ONLY the receiving person confirms, one case at
+--        a time. Nothing changes the responsible person by itself.
+--   6. the next action: public.container_followups gains next_action / action_owner_id / action_due_at (kind
+--        'next_action', all three required); public.record_next_action. Escalating alerts (app.creg_alert_causes, called
+--        from app.alert_causes, re-created from 20261220000100 with lines marked «CR4»): per open container out of the port
+--        (not SOC) the due time = the end of the Riyadh day of least(last free day plan, return deadline); one alert per level
+--        of escalation_hours (warning; from the second level it names the responsible person and the backup; the last level
+--        is critical and «للمشرف»); creg_impossible (critical at once) when the planned pickup is after the due time, or the
+--        last level is reached with no pickup planned; creg_no_owner; creg_stale (only when not_updated_hours is set).
+--        An escalation alert goes away ONLY when a next action (what, who, by when) is recorded inside its level and its
+--        date has not passed; public.resolve_alert (re-created from 20261103000200, lines «CR4») refuses a manual close of
+--        a creg_* alert (MRS_NEXT_ACTION_REQUIRED).
+--   7. the register reader containers_register re-created from 20261225000100 with lines marked «CR4»: SOC containers are
+--        left out (counted in soc_excluded); + responsible / backup, custody, route state, pickup, the last next action;
+--        tiles temp_yard, on_way, no_owner, miss_driver, impossible.
+--   8. conversion: app.convert_delete_tables re-created from 20261225000100 with a line marked «CR4» (+ the 5 tables);
+--        privileges.
+-- SENDING / STAGES / DAFTRA: nothing here sends a message (the handover text is the phase-3 'shift_handover' draft), moves a
+-- transaction stage, writes public.containers, or writes to Daftra / billing. «تحت الفوترة» / «مغلقة» stay manual; the existing
+-- closing guard (containers_verified_chk + verify_empty_return_proof) is not touched.
+-- Re-runnable (IF NOT EXISTS, CREATE OR REPLACE, DROP … IF EXISTS + ADD, ON CONFLICT); re-running on itself leaves an identical
+-- catalog; changes no existing row (new tables start empty; the new follow-up columns are NULL).
+-- Re-pasting 20261103000200 (resolve_alert), 20261220000100 (alert_causes) or 20261225000100 (containers_register /
+-- convert_delete_tables) after this file narrows them again: re-paste this file straight after.
+-- Down-path: re-create public.resolve_alert (20261103000200), app.alert_causes (20261220000100), public.containers_register and
+--   app.convert_delete_tables (20261225000100) verbatim; DELETE FROM public.operational_alerts WHERE kind LIKE 'creg\_%'; re-add
+--   the operational_alerts kind CHECK of 20261128000100; DROP FUNCTION the public RPCs and the app.creg_* helpers / trigger
+--   functions of this file (DROP TRIGGER trg_creg_custody ON public.containers first); DROP TABLE public.shift_handover_items, public.shift_handovers, public.temp_yard_recon,
+--   public.temp_yard_custody, public.container_return_ops; ALTER TABLE public.container_followups DROP COLUMN next_action,
+--   DROP COLUMN action_owner_id, DROP COLUMN action_due_at (after deleting its 'next_action' / 'handover' rows);
+--   DELETE FROM public.status_labels WHERE domain IN ('temp_yard_reason','creg_route_state') OR (domain = 'creg_action' AND code IN
+--   ('next_action','handover')) OR (domain = 'alert_kind' AND code LIKE 'creg\_%');
+--   DELETE FROM public.schema_versions WHERE version = '20261226000100'.
+--   No BEGIN/COMMIT (the SQL editor wraps the run).
+-- =====================================================================
+
+DO $guard$
+BEGIN
+  -- stops immediately if the Arabic text was pasted with the wrong encoding
+  IF 'جديد' <> U&'\062C\062F\064A\062F' THEN
+    RAISE EXCEPTION 'ENCODING ERROR: Arabic text was pasted incorrectly (not UTF-8). Nothing was changed.';
+  END IF;
+END $guard$;
+
+DO $pre$
+BEGIN
+  IF to_regclass('public.schema_versions') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM public.schema_versions WHERE version = '20261225000100') THEN
+    RAISE EXCEPTION 'CREG CUSTODY preflight: apply creg_cannot_return (20261225000100) first';
+  END IF;
+  IF to_regclass('public.container_followups') IS NULL OR to_regclass('public.container_free_time') IS NULL
+     OR to_regclass('public.operational_alerts') IS NULL OR to_regprocedure('app.creg_rules(uuid)') IS NULL
+     OR to_regprocedure('app.creg_containers_of(jsonb,text[])') IS NULL OR to_regprocedure('app.creg_lock_container(uuid,text[])') IS NULL
+     OR to_regprocedure('app.alert_causes(uuid,timestamptz)') IS NULL OR to_regprocedure('public.resolve_alert(uuid,text)') IS NULL THEN
+    RAISE EXCEPTION 'CREG CUSTODY preflight: creg_free_time / creg_cannot_return / g3 alert objects missing';
+  END IF;
+END $pre$;
+
+SELECT set_config('lock_timeout', '5s', true);
+
+-- ---------------------------------------------------------------------
+-- 1. settings (value lists: rows, not CHECK lists)
+-- ---------------------------------------------------------------------
+INSERT INTO public.status_labels (domain, code, sort, label_ar, label_en, client_visible) VALUES
+  ('temp_yard_reason', 'return_yard_full', 1, 'ساحة الإرجاع ممتلئة', 'Return yard full', false),
+  ('temp_yard_reason', 'no_return_appointment', 2, 'لا يوجد موعد إرجاع', 'No return appointment', false),
+  ('temp_yard_reason', 'no_driver', 3, 'لا يوجد سائق متاح', 'No driver available', false),
+  ('temp_yard_reason', 'awaiting_instruction', 4, 'بانتظار تعليمات الوكيل', 'Awaiting the agent''s instruction', false),
+  ('temp_yard_reason', 'other', 9, 'سبب آخر', 'Other reason', false),
+  ('creg_route_state', 'with_client', 1, 'عند العميل', 'With the client', false),
+  ('creg_route_state', 'temp_yard', 2, 'في ساحة مؤقتة', 'In a temporary yard', false),
+  ('creg_route_state', 'on_way_to_return', 3, 'في طريق الرد', 'On the way to return', false),
+  ('creg_route_state', 'returned', 4, 'أُرجعت', 'Returned', false),
+  ('creg_action', 'next_action', 4, 'الإجراء التالي', 'Next action', false),
+  ('creg_action', 'handover', 5, 'استلام في تسليم المناوبة', 'Taken over at shift handover', false),
+  ('alert_kind', 'creg_escalation', 11, 'تصعيد موعد إرجاع حاوية', 'Container return escalation', false),
+  ('alert_kind', 'creg_impossible', 12, 'إرجاع حاوية غير ممكن في الموعد', 'Container return not possible in time', false),
+  ('alert_kind', 'creg_no_owner', 13, 'حاوية بلا مسؤول', 'Container without a responsible person', false),
+  ('alert_kind', 'creg_stale', 14, 'حاوية لم تُحدَّث', 'Container not updated', false)
+ON CONFLICT (domain, code) DO NOTHING;
+
+-- the new alert kinds (the 20261128000100 CHECK, re-created as a superset)
+ALTER TABLE public.operational_alerts DROP CONSTRAINT IF EXISTS operational_alerts_kind_check;
+ALTER TABLE public.operational_alerts ADD CONSTRAINT operational_alerts_kind_check
+  CHECK (kind IN ('docs_missing','appointment_soon','appointment_missed','empty_return_due','empty_return_overdue','exception_open',
+                  'declaration_stalled','status_stale','appointment_not_updated',
+                  'empty_return_no_deadline',
+                  'creg_escalation','creg_impossible','creg_no_owner','creg_stale'));
+
+-- an active staff member of the org whose membership covers the branch (org-wide or this branch); never a client
+CREATE OR REPLACE FUNCTION app.creg_is_branch_staff(p_user uuid, p_org uuid, p_branch uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT p_user IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.memberships m JOIN public.organizations o ON o.id = m.org_id AND o.is_active
+     WHERE m.user_id = p_user AND m.org_id = p_org AND m.is_active AND m.role = ANY (app.staff_roles())
+       AND (m.branch_id IS NULL
+            OR (m.branch_id = p_branch AND EXISTS (SELECT 1 FROM public.branches b WHERE b.id = m.branch_id AND b.is_active))))
+$$;
+CREATE OR REPLACE FUNCTION app.creg_tx_branch(p_tx uuid) RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT t.branch_id FROM public.transactions t WHERE t.id = p_tx
+$$;
+CREATE OR REPLACE FUNCTION app.creg_user_name(p_user uuid) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT p.full_name FROM public.profiles p WHERE p.id = p_user
+$$;
+-- an active driver of the org (or NULL)
+CREATE OR REPLACE FUNCTION app.creg_check_driver(p_org uuid, p_driver uuid, p_field text) RETURNS void
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF p_driver IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.drivers d WHERE d.id = p_driver AND d.org_id = p_org AND d.is_active) THEN
+    PERFORM app.fail('MRS_INVALID', p_field);
+  END IF;
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 2. the responsible person, the backup, SOC, the empty pickup, the route state (one row per container)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.container_return_ops (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id            uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  transaction_id    uuid NOT NULL,
+  container_id      uuid NOT NULL UNIQUE,
+  owner_user_id     uuid,
+  backup_user_id    uuid,
+  owners_set_by     uuid,
+  owners_set_at     timestamptz,
+  shipper_owned     boolean NOT NULL DEFAULT false,
+  soc_note          text CHECK (char_length(soc_note) <= 500),
+  soc_set_by        uuid,
+  soc_set_at        timestamptz,
+  empty_pickup_at   timestamptz,
+  pickup_driver_id  uuid,
+  pickup_note       text CHECK (char_length(pickup_note) <= 500),
+  plan_updated_at   timestamptz,
+  route_state       text,
+  route_note        text CHECK (char_length(route_note) <= 500),
+  route_changed_at  timestamptz,
+  route_changed_by  uuid,
+  created_by        uuid,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT container_return_ops_container_fk FOREIGN KEY (container_id, transaction_id)
+    REFERENCES public.containers(id, transaction_id) ON DELETE CASCADE,
+  CONSTRAINT container_return_ops_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT container_return_ops_driver_fk FOREIGN KEY (pickup_driver_id, org_id) REFERENCES public.drivers(id, org_id),
+  CONSTRAINT container_return_ops_owner_chk CHECK (owner_user_id IS NULL OR backup_user_id IS NULL OR owner_user_id <> backup_user_id),
+  CONSTRAINT container_return_ops_soc_chk CHECK (NOT shipper_owned OR soc_note IS NOT NULL),
+  UNIQUE (id, org_id)
+);
+CREATE INDEX IF NOT EXISTS container_return_ops_tx_idx ON public.container_return_ops (transaction_id);
+CREATE INDEX IF NOT EXISTS container_return_ops_owner_idx ON public.container_return_ops (org_id, owner_user_id);
+CREATE INDEX IF NOT EXISTS container_return_ops_backup_idx ON public.container_return_ops (org_id, backup_user_id);
+COMMENT ON TABLE public.container_return_ops IS 'owner ج8 phase 4 (20261226000100): per container the responsible person + backup (staff of its branch), the shipper-owned flag (out of ج8), the planned empty pickup (time + driver) and the route state («في طريق الرد»). Staff of the branch read; written only by the RPCs; audited. Never written on public.containers.';
+
+CREATE OR REPLACE FUNCTION app.tg_container_return_ops_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_branch uuid := app.creg_tx_branch(NEW.transaction_id);
+BEGIN
+  IF NEW.route_state IS NOT NULL AND NOT app.is_code('creg_route_state', NEW.route_state) THEN PERFORM app.fail('MRS_INVALID', 'route_state'); END IF;
+  -- people are checked when they are written (a person who leaves later does not block other changes)
+  IF NEW.owner_user_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.owner_user_id IS DISTINCT FROM OLD.owner_user_id)
+     AND NOT app.creg_is_branch_staff(NEW.owner_user_id, NEW.org_id, v_branch) THEN
+    PERFORM app.fail('MRS_INVALID', 'owner_user_id');
+  END IF;
+  IF NEW.backup_user_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.backup_user_id IS DISTINCT FROM OLD.backup_user_id)
+     AND NOT app.creg_is_branch_staff(NEW.backup_user_id, NEW.org_id, v_branch) THEN
+    PERFORM app.fail('MRS_INVALID', 'backup_user_id');
+  END IF;
+  IF NEW.owner_user_id = NEW.backup_user_id THEN PERFORM app.fail('MRS_INVALID', 'backup_user_id'); END IF;
+  IF TG_OP = 'INSERT' OR NEW.pickup_driver_id IS DISTINCT FROM OLD.pickup_driver_id THEN
+    PERFORM app.creg_check_driver(NEW.org_id, NEW.pickup_driver_id, 'pickup_driver_id');
+  END IF;
+  NEW.soc_note := nullif(btrim(coalesce(NEW.soc_note, '')), '');
+  NEW.pickup_note := nullif(btrim(coalesce(NEW.pickup_note, '')), '');
+  NEW.route_note := nullif(btrim(coalesce(NEW.route_note, '')), '');
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_cro_before ON public.container_return_ops;
+CREATE TRIGGER trg_cro_before BEFORE INSERT OR UPDATE ON public.container_return_ops
+  FOR EACH ROW EXECUTE FUNCTION app.tg_container_return_ops_before();
+
+-- ---------------------------------------------------------------------
+-- 3. the custody card of a temporary yard (one row per stay)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.temp_yard_custody (
+  id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id                 uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  transaction_id         uuid NOT NULL,
+  container_id           uuid NOT NULL,
+  yard_party_id          uuid NOT NULL,
+  position               text CHECK (char_length(position) <= 80),
+  in_at                  timestamptz NOT NULL,
+  reason                 text NOT NULL,
+  receiver_name          text NOT NULL CHECK (char_length(receiver_name) BETWEEN 2 AND 120),
+  receipt_document_id    uuid,
+  photo_document_ids     uuid[] NOT NULL DEFAULT '{}'::uuid[] CHECK (cardinality(photo_document_ids) <= 20),
+  drop_driver_id         uuid,
+  note                   text CHECK (char_length(note) <= 1000),
+  pickup_owner_user_id   uuid,
+  pickup_backup_user_id  uuid,
+  planned_pickup_at      timestamptz,
+  final_yard_party_id    uuid,
+  final_location         text CHECK (char_length(final_location) <= 120),
+  plan_set_by            uuid,
+  plan_set_at            timestamptz,
+  driver_left_at         timestamptz,
+  driver_left_by         uuid,
+  out_at                 timestamptz,
+  out_by                 uuid,
+  out_driver_id          uuid,
+  out_note               text CHECK (char_length(out_note) <= 1000),
+  opened_by              uuid,
+  created_by             uuid,
+  created_at             timestamptz NOT NULL DEFAULT now(),
+  updated_at             timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT temp_yard_custody_container_fk FOREIGN KEY (container_id, transaction_id)
+    REFERENCES public.containers(id, transaction_id) ON DELETE CASCADE,
+  CONSTRAINT temp_yard_custody_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT temp_yard_custody_yard_fk FOREIGN KEY (yard_party_id, org_id) REFERENCES public.parties(id, org_id),
+  CONSTRAINT temp_yard_custody_final_yard_fk FOREIGN KEY (final_yard_party_id, org_id) REFERENCES public.parties(id, org_id),
+  CONSTRAINT temp_yard_custody_receipt_fk FOREIGN KEY (receipt_document_id, org_id) REFERENCES public.documents(id, org_id),
+  CONSTRAINT temp_yard_custody_drop_driver_fk FOREIGN KEY (drop_driver_id, org_id) REFERENCES public.drivers(id, org_id),
+  CONSTRAINT temp_yard_custody_out_driver_fk FOREIGN KEY (out_driver_id, org_id) REFERENCES public.drivers(id, org_id),
+  CONSTRAINT temp_yard_custody_people_chk CHECK (pickup_owner_user_id IS NULL OR pickup_backup_user_id IS NULL OR pickup_owner_user_id <> pickup_backup_user_id),
+  -- before the driver leaves: the pickup assignee + backup, the planned pickup time and the final return place
+  CONSTRAINT temp_yard_custody_left_chk CHECK (driver_left_at IS NULL OR (pickup_owner_user_id IS NOT NULL AND pickup_backup_user_id IS NOT NULL
+                                               AND planned_pickup_at IS NOT NULL AND (final_yard_party_id IS NOT NULL OR final_location IS NOT NULL))),
+  CONSTRAINT temp_yard_custody_out_chk CHECK (out_at IS NULL OR (driver_left_at IS NOT NULL AND out_at >= in_at)),
+  UNIQUE (id, org_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS temp_yard_custody_open_uniq ON public.temp_yard_custody (container_id) WHERE out_at IS NULL;
+CREATE INDEX IF NOT EXISTS temp_yard_custody_tx_idx ON public.temp_yard_custody (transaction_id);
+CREATE INDEX IF NOT EXISTS temp_yard_custody_yard_idx ON public.temp_yard_custody (org_id, yard_party_id, in_at);
+COMMENT ON TABLE public.temp_yard_custody IS 'owner ج8 phase 4 (20261226000100): the custody card of an empty container in a temporary yard — yard, position, time in, reason, receiver, receipt + photos; before the driver leaves the pickup assignee + backup, the planned pickup and the final return place; then the time out («في طريق الرد»). One open stay per container; a closed stay is frozen. Staff of the branch read; written only by the RPCs.';
+
+CREATE OR REPLACE FUNCTION app.tg_temp_yard_custody_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE d uuid; v_branch uuid := app.creg_tx_branch(NEW.transaction_id);
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.out_at IS NOT NULL THEN PERFORM app.fail('MRS_IMMUTABLE', 'custody_closed'); END IF;
+  IF NOT app.is_code('temp_yard_reason', NEW.reason) THEN PERFORM app.fail('MRS_INVALID', 'reason'); END IF;
+  IF TG_OP = 'INSERT' OR NEW.yard_party_id IS DISTINCT FROM OLD.yard_party_id THEN
+    PERFORM app.g3_check_party(NEW.org_id, NEW.yard_party_id, ARRAY['yard','terminal_operator'], 'yard_party_id');
+  END IF;
+  IF TG_OP = 'INSERT' OR NEW.final_yard_party_id IS DISTINCT FROM OLD.final_yard_party_id THEN
+    PERFORM app.g3_check_party(NEW.org_id, NEW.final_yard_party_id, ARRAY['yard','terminal_operator'], 'final_yard_party_id');
+  END IF;
+  PERFORM app.g3_check_document(NEW.transaction_id, NEW.receipt_document_id, 'receipt_document_id');
+  FOREACH d IN ARRAY NEW.photo_document_ids LOOP
+    PERFORM app.g3_check_document(NEW.transaction_id, d, 'photo_document_ids');
+  END LOOP;
+  IF NEW.pickup_owner_user_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.pickup_owner_user_id IS DISTINCT FROM OLD.pickup_owner_user_id)
+     AND NOT app.creg_is_branch_staff(NEW.pickup_owner_user_id, NEW.org_id, v_branch) THEN
+    PERFORM app.fail('MRS_INVALID', 'pickup_owner_user_id');
+  END IF;
+  IF NEW.pickup_backup_user_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.pickup_backup_user_id IS DISTINCT FROM OLD.pickup_backup_user_id)
+     AND NOT app.creg_is_branch_staff(NEW.pickup_backup_user_id, NEW.org_id, v_branch) THEN
+    PERFORM app.fail('MRS_INVALID', 'pickup_backup_user_id');
+  END IF;
+  IF NEW.pickup_owner_user_id = NEW.pickup_backup_user_id THEN PERFORM app.fail('MRS_INVALID', 'pickup_backup_user_id'); END IF;
+  IF TG_OP = 'INSERT' OR NEW.drop_driver_id IS DISTINCT FROM OLD.drop_driver_id THEN PERFORM app.creg_check_driver(NEW.org_id, NEW.drop_driver_id, 'driver_id'); END IF;
+  IF TG_OP = 'INSERT' OR NEW.out_driver_id IS DISTINCT FROM OLD.out_driver_id THEN PERFORM app.creg_check_driver(NEW.org_id, NEW.out_driver_id, 'driver_id'); END IF;
+  NEW.position := nullif(btrim(coalesce(NEW.position, '')), '');
+  NEW.receiver_name := btrim(NEW.receiver_name);
+  NEW.note := nullif(btrim(coalesce(NEW.note, '')), '');
+  NEW.final_location := nullif(btrim(coalesce(NEW.final_location, '')), '');
+  NEW.out_note := nullif(btrim(coalesce(NEW.out_note, '')), '');
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_tyc_before ON public.temp_yard_custody;
+CREATE TRIGGER trg_tyc_before BEFORE INSERT OR UPDATE ON public.temp_yard_custody
+  FOR EACH ROW EXECUTE FUNCTION app.tg_temp_yard_custody_before();
+
+-- ---------------------------------------------------------------------
+-- 4. the daily reconciliation of a temporary yard (one row per branch / yard / Riyadh day)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.temp_yard_recon (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id         uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  branch_id      uuid NOT NULL,
+  yard_party_id  uuid NOT NULL,
+  day            date NOT NULL,
+  opening        text[] NOT NULL DEFAULT '{}'::text[],
+  ins            text[] NOT NULL DEFAULT '{}'::text[],
+  outs           text[] NOT NULL DEFAULT '{}'::text[],
+  expected       text[] NOT NULL DEFAULT '{}'::text[],
+  counted        text[],
+  missing        text[] NOT NULL DEFAULT '{}'::text[],
+  extra          text[] NOT NULL DEFAULT '{}'::text[],
+  note           text CHECK (char_length(note) <= 1000),
+  prepared_by    uuid,
+  prepared_at    timestamptz,
+  confirmed_by   uuid,
+  confirmed_at   timestamptz,
+  created_by     uuid,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_at     timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT temp_yard_recon_branch_fk FOREIGN KEY (branch_id, org_id) REFERENCES public.branches(id, org_id),
+  CONSTRAINT temp_yard_recon_yard_fk FOREIGN KEY (yard_party_id, org_id) REFERENCES public.parties(id, org_id),
+  CONSTRAINT temp_yard_recon_day_uniq UNIQUE (org_id, branch_id, yard_party_id, day),
+  CONSTRAINT temp_yard_recon_confirmed_chk CHECK (confirmed_at IS NULL OR (counted IS NOT NULL AND confirmed_by IS NOT NULL)),
+  CONSTRAINT temp_yard_recon_note_chk CHECK (confirmed_at IS NULL OR (cardinality(missing) = 0 AND cardinality(extra) = 0) OR note IS NOT NULL),
+  UNIQUE (id, org_id)
+);
+COMMENT ON TABLE public.temp_yard_recon IS 'owner ج8 phase 4 (20261226000100): the daily reconciliation of a temporary yard — opening + in − out = expected closing (container numbers), the numbers the staff counted, missing / extra matched by number; a note on any mismatch; confirmed = frozen. Staff of the branch read; written only by temp_yard_recon_prepare / temp_yard_recon_confirm.';
+
+CREATE OR REPLACE FUNCTION app.tg_temp_yard_recon_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.confirmed_at IS NOT NULL THEN PERFORM app.fail('MRS_IMMUTABLE', 'recon_confirmed'); END IF;
+  IF TG_OP = 'INSERT' OR NEW.yard_party_id IS DISTINCT FROM OLD.yard_party_id THEN
+    PERFORM app.g3_check_party(NEW.org_id, NEW.yard_party_id, ARRAY['yard','terminal_operator'], 'yard_party_id');
+  END IF;
+  NEW.note := nullif(btrim(coalesce(NEW.note, '')), '');
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_tyr_before ON public.temp_yard_recon;
+CREATE TRIGGER trg_tyr_before BEFORE INSERT OR UPDATE ON public.temp_yard_recon
+  FOR EACH ROW EXECUTE FUNCTION app.tg_temp_yard_recon_before();
+
+-- ---------------------------------------------------------------------
+-- 5. the shift handover (only the receiving person confirms, one case at a time)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.shift_handovers (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id        uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  branch_id     uuid NOT NULL,
+  from_user_id  uuid NOT NULL,
+  to_user_id    uuid NOT NULL,
+  note          text CHECK (char_length(note) <= 1000),
+  closed_at     timestamptz,
+  created_by    uuid,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT shift_handovers_branch_fk FOREIGN KEY (branch_id, org_id) REFERENCES public.branches(id, org_id),
+  CONSTRAINT shift_handovers_people_chk CHECK (from_user_id <> to_user_id),
+  UNIQUE (id, org_id)
+);
+CREATE INDEX IF NOT EXISTS shift_handovers_branch_idx ON public.shift_handovers (org_id, branch_id, created_at);
+CREATE INDEX IF NOT EXISTS shift_handovers_to_idx ON public.shift_handovers (to_user_id) WHERE closed_at IS NULL;
+COMMENT ON TABLE public.shift_handovers IS 'owner ج8 phase 4 (20261226000100): a shift handover from one staff member to a colleague of the branch; closed when every case was confirmed by the receiving person. Staff of the branch read; written only by start_shift_handover / confirm_handover_item.';
+
+CREATE TABLE IF NOT EXISTS public.shift_handover_items (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id          uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  handover_id     uuid NOT NULL,
+  transaction_id  uuid NOT NULL,
+  container_id    uuid NOT NULL,
+  summary         text CHECK (char_length(summary) <= 500),
+  confirmed_at    timestamptz,
+  confirmed_by    uuid,
+  confirm_note    text CHECK (char_length(confirm_note) <= 1000),
+  created_by      uuid,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT shift_handover_items_handover_fk FOREIGN KEY (handover_id, org_id) REFERENCES public.shift_handovers(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT shift_handover_items_container_fk FOREIGN KEY (container_id, transaction_id)
+    REFERENCES public.containers(id, transaction_id) ON DELETE CASCADE,
+  CONSTRAINT shift_handover_items_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT shift_handover_items_uniq UNIQUE (handover_id, container_id),
+  CONSTRAINT shift_handover_items_confirmed_chk CHECK ((confirmed_at IS NULL) = (confirmed_by IS NULL)),
+  UNIQUE (id, org_id)
+);
+CREATE INDEX IF NOT EXISTS shift_handover_items_tx_idx ON public.shift_handover_items (transaction_id);
+CREATE INDEX IF NOT EXISTS shift_handover_items_ctr_idx ON public.shift_handover_items (container_id);
+COMMENT ON TABLE public.shift_handover_items IS 'owner ج8 phase 4 (20261226000100): one container of a shift handover; confirmed only by the receiving person. Staff of the branch read.';
+
+CREATE OR REPLACE FUNCTION app.tg_shift_handover_items_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.confirmed_at IS NOT NULL THEN PERFORM app.fail('MRS_IMMUTABLE', 'handover_item_confirmed'); END IF;
+  NEW.confirm_note := nullif(btrim(coalesce(NEW.confirm_note, '')), '');
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_shi_before ON public.shift_handover_items;
+CREATE TRIGGER trg_shi_before BEFORE INSERT OR UPDATE ON public.shift_handover_items
+  FOR EACH ROW EXECUTE FUNCTION app.tg_shift_handover_items_before();
+
+-- ---------------------------------------------------------------------
+-- 6. the next action (what, who, by when) on the follow-up log of phase 3
+-- ---------------------------------------------------------------------
+ALTER TABLE public.container_followups ADD COLUMN IF NOT EXISTS next_action text;
+ALTER TABLE public.container_followups ADD COLUMN IF NOT EXISTS action_owner_id uuid;
+ALTER TABLE public.container_followups ADD COLUMN IF NOT EXISTS action_due_at timestamptz;
+ALTER TABLE public.container_followups DROP CONSTRAINT IF EXISTS container_followups_next_action_len_chk;
+ALTER TABLE public.container_followups ADD CONSTRAINT container_followups_next_action_len_chk CHECK (char_length(next_action) <= 300);
+CREATE INDEX IF NOT EXISTS container_followups_next_idx ON public.container_followups (container_id, occurred_at) WHERE kind = 'next_action';
+
+-- a 'next_action' row carries all three (what, who: staff of the container's branch, by when); other kinds carry none
+CREATE OR REPLACE FUNCTION app.tg_container_followups_next() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  NEW.next_action := nullif(btrim(coalesce(NEW.next_action, '')), '');
+  IF NEW.kind = 'next_action' THEN
+    IF NEW.next_action IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'next_action'); END IF;
+    IF NEW.action_owner_id IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'owner_user_id'); END IF;
+    IF NEW.action_due_at IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'due_at'); END IF;
+    IF NOT app.creg_is_branch_staff(NEW.action_owner_id, NEW.org_id, app.creg_tx_branch(NEW.transaction_id)) THEN
+      PERFORM app.fail('MRS_INVALID', 'owner_user_id');
+    END IF;
+  ELSIF NEW.next_action IS NOT NULL OR NEW.action_owner_id IS NOT NULL OR NEW.action_due_at IS NOT NULL THEN
+    PERFORM app.fail('MRS_INVALID', 'next_action');
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_cfu_next ON public.container_followups;
+CREATE TRIGGER trg_cfu_next BEFORE INSERT ON public.container_followups
+  FOR EACH ROW EXECUTE FUNCTION app.tg_container_followups_next();
+
+-- a verified return while the empty is still in a temporary yard (an open stay) is refused: the staff records the time out
+-- first (temp_yard_out), so the yard's daily count never keeps a returned container. Adds a refusal only; writes nothing.
+CREATE OR REPLACE FUNCTION app.tg_containers_creg_custody() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NEW.return_status = 'returned_verified' AND OLD.return_status IS DISTINCT FROM 'returned_verified'
+     AND EXISTS (SELECT 1 FROM public.temp_yard_custody k WHERE k.container_id = NEW.id AND k.out_at IS NULL) THEN
+    PERFORM app.fail('MRS_BAD_TRANSITION', 'custody_open');
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_creg_custody ON public.containers;
+CREATE TRIGGER trg_creg_custody BEFORE UPDATE OF return_status ON public.containers
+  FOR EACH ROW EXECUTE FUNCTION app.tg_containers_creg_custody();
+
+-- common triggers, RLS, grants of the new tables
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['container_return_ops','temp_yard_custody','temp_yard_recon','shift_handovers','shift_handover_items'] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_touch ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_touch BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION app.touch_updated_at()', t);
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_stamp ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_stamp BEFORE INSERT ON public.%I FOR EACH ROW EXECUTE FUNCTION app.tg_stamp_creator()', t);
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_audit ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_audit AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION app.tg_audit()', t);
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC, anon, authenticated', t);
+    EXECUTE format('GRANT SELECT ON public.%I TO authenticated', t);
+  END LOOP;
+END $$;
+DROP TRIGGER IF EXISTS trg_guard ON public.container_return_ops;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.container_return_ops
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'transaction_id', 'container_id', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.temp_yard_custody;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.temp_yard_custody
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'transaction_id', 'container_id', 'yard_party_id', 'in_at',
+                                                     'opened_by', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.temp_yard_recon;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.temp_yard_recon
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'branch_id', 'yard_party_id', 'day', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.shift_handovers;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.shift_handovers
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'branch_id', 'from_user_id', 'to_user_id', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.shift_handover_items;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.shift_handover_items
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'handover_id', 'transaction_id', 'container_id', 'created_by', 'created_at');
+
+SELECT app.drop_policies(t) FROM unnest(ARRAY['container_return_ops','temp_yard_custody','temp_yard_recon','shift_handovers','shift_handover_items']) t;
+-- every staff member of the branch (ops included); never a portal client; no money in these tables
+CREATE POLICY container_return_ops_select ON public.container_return_ops FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.staff_roles()));
+CREATE POLICY temp_yard_custody_select ON public.temp_yard_custody FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.staff_roles()));
+CREATE POLICY temp_yard_recon_select ON public.temp_yard_recon FOR SELECT TO authenticated
+  USING (app.has_branch_role(org_id, branch_id, app.staff_roles()));
+CREATE POLICY shift_handovers_select ON public.shift_handovers FOR SELECT TO authenticated
+  USING (app.has_branch_role(org_id, branch_id, app.staff_roles()));
+CREATE POLICY shift_handover_items_select ON public.shift_handover_items FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.staff_roles()));
+
+-- ---------------------------------------------------------------------
+-- 7. helpers (json, the row of a container, the due time, the reconciliation lists)
+-- ---------------------------------------------------------------------
+-- the ops row of a container, created empty when missing, locked
+CREATE OR REPLACE FUNCTION app.creg_ops_row(p_c public.containers) RETURNS public.container_return_ops
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE o public.container_return_ops;
+BEGIN
+  INSERT INTO public.container_return_ops (org_id, transaction_id, container_id) VALUES (p_c.org_id, p_c.transaction_id, p_c.id)
+  ON CONFLICT (container_id) DO NOTHING;
+  SELECT * INTO o FROM public.container_return_ops x WHERE x.container_id = p_c.id FOR UPDATE;
+  RETURN o;
+END $$;
+-- the end of the Riyadh day of least(the plan of the last free day, the return deadline) (NULL when both are unknown)
+CREATE OR REPLACE FUNCTION app.creg_due_at(p_plan date, p_deadline date) RETURNS timestamptz
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT CASE WHEN least(p_plan, p_deadline) IS NULL THEN NULL
+              ELSE ((least(p_plan, p_deadline) + 1)::timestamp AT TIME ZONE 'Asia/Riyadh') END
+$$;
+CREATE OR REPLACE FUNCTION app.creg_ops_json(o public.container_return_ops) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT CASE WHEN o.id IS NULL THEN NULL ELSE jsonb_build_object('id', o.id, 'container_id', o.container_id,
+    'owner_user_id', o.owner_user_id, 'owner_name', app.creg_user_name(o.owner_user_id),
+    'backup_user_id', o.backup_user_id, 'backup_name', app.creg_user_name(o.backup_user_id), 'owners_set_at', o.owners_set_at,
+    'shipper_owned', o.shipper_owned, 'soc_note', o.soc_note, 'soc_set_at', o.soc_set_at,
+    'empty_pickup_at', o.empty_pickup_at, 'pickup_driver_id', o.pickup_driver_id,
+    'pickup_driver_name', (SELECT d.full_name FROM public.drivers d WHERE d.id = o.pickup_driver_id), 'pickup_note', o.pickup_note,
+    'route_state', o.route_state, 'route_note', o.route_note, 'route_changed_at', o.route_changed_at, 'updated_at', o.updated_at) END
+$$;
+CREATE OR REPLACE FUNCTION app.creg_custody_json(k public.temp_yard_custody) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT CASE WHEN k.id IS NULL THEN NULL ELSE jsonb_build_object('id', k.id, 'container_id', k.container_id, 'transaction_id', k.transaction_id,
+    'yard_party_id', k.yard_party_id, 'yard_name', (SELECT pa.name_ar FROM public.parties pa WHERE pa.id = k.yard_party_id),
+    'yard_name_en', (SELECT pa.name_en FROM public.parties pa WHERE pa.id = k.yard_party_id),
+    'position', k.position, 'in_at', k.in_at, 'reason', k.reason, 'receiver_name', k.receiver_name,
+    'receipt_document_id', k.receipt_document_id, 'photo_document_ids', to_jsonb(k.photo_document_ids), 'note', k.note,
+    'drop_driver_id', k.drop_driver_id,
+    'pickup_owner_user_id', k.pickup_owner_user_id, 'pickup_owner_name', app.creg_user_name(k.pickup_owner_user_id),
+    'pickup_backup_user_id', k.pickup_backup_user_id, 'pickup_backup_name', app.creg_user_name(k.pickup_backup_user_id),
+    'planned_pickup_at', k.planned_pickup_at, 'final_yard_party_id', k.final_yard_party_id,
+    'final_yard_name', (SELECT pa.name_ar FROM public.parties pa WHERE pa.id = k.final_yard_party_id), 'final_location', k.final_location,
+    'plan_set_at', k.plan_set_at, 'plan_complete', k.pickup_owner_user_id IS NOT NULL AND k.pickup_backup_user_id IS NOT NULL
+      AND k.planned_pickup_at IS NOT NULL AND (k.final_yard_party_id IS NOT NULL OR k.final_location IS NOT NULL),
+    'driver_left_at', k.driver_left_at, 'out_at', k.out_at, 'out_driver_id', k.out_driver_id, 'out_note', k.out_note,
+    'open', k.out_at IS NULL, 'created_at', k.created_at) END
+$$;
+CREATE OR REPLACE FUNCTION app.creg_na_json(f public.container_followups) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT CASE WHEN f.id IS NULL THEN NULL ELSE jsonb_build_object('id', f.id, 'container_id', f.container_id, 'next_action', f.next_action,
+    'owner_user_id', f.action_owner_id, 'owner_name', app.creg_user_name(f.action_owner_id), 'due_at', f.action_due_at,
+    'note', f.note, 'occurred_at', f.occurred_at, 'by_name', app.creg_user_name(f.created_by)) END
+$$;
+-- the latest next action of a container (or NULL)
+CREATE OR REPLACE FUNCTION app.creg_last_next_action(p_container uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT app.creg_na_json(f) FROM public.container_followups f
+   WHERE f.container_id = p_container AND f.kind = 'next_action'
+   ORDER BY f.occurred_at DESC, f.created_at DESC, f.id LIMIT 1
+$$;
+-- the numbers of the stays of a yard (branch's transactions) on a Riyadh day: opening, in, out, closing (normalised, sorted)
+CREATE OR REPLACE FUNCTION app.creg_recon_lists(p_org uuid, p_branch uuid, p_yard uuid, p_day date)
+RETURNS TABLE (opening text[], ins text[], outs text[], closing text[])
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  WITH b AS (SELECT (p_day::timestamp AT TIME ZONE 'Asia/Riyadh') AS d0, ((p_day + 1)::timestamp AT TIME ZONE 'Asia/Riyadh') AS d1),
+  s AS (SELECT app.rpt_norm_container(c.container_no) AS n, k.in_at, k.out_at
+          FROM public.temp_yard_custody k JOIN public.containers c ON c.id = k.container_id
+          JOIN public.transactions t ON t.id = k.transaction_id
+         WHERE k.org_id = p_org AND t.branch_id = p_branch AND k.yard_party_id = p_yard)
+  SELECT coalesce((SELECT array_agg(s.n ORDER BY s.n) FROM s, b WHERE s.in_at < b.d0 AND (s.out_at IS NULL OR s.out_at >= b.d0)), '{}'::text[]),
+         coalesce((SELECT array_agg(s.n ORDER BY s.n) FROM s, b WHERE s.in_at >= b.d0 AND s.in_at < b.d1), '{}'::text[]),
+         coalesce((SELECT array_agg(s.n ORDER BY s.n) FROM s, b WHERE s.out_at >= b.d0 AND s.out_at < b.d1), '{}'::text[]),
+         coalesce((SELECT array_agg(s.n ORDER BY s.n) FROM s, b WHERE s.in_at < b.d1 AND (s.out_at IS NULL OR s.out_at >= b.d1)), '{}'::text[])
+$$;
+-- a − b as multisets (sorted)
+CREATE OR REPLACE FUNCTION app.creg_arr_minus(a text[], b text[]) RETURNS text[]
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT coalesce(array_agg(z ORDER BY z), '{}'::text[])
+    FROM (SELECT x FROM unnest(coalesce(a, '{}'::text[])) x EXCEPT ALL SELECT y FROM unnest(coalesce(b, '{}'::text[])) y) q(z)
+$$;
+CREATE OR REPLACE FUNCTION app.creg_recon_json(r public.temp_yard_recon) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', r.id, 'branch_id', r.branch_id, 'yard_party_id', r.yard_party_id,
+    'yard_name', (SELECT pa.name_ar FROM public.parties pa WHERE pa.id = r.yard_party_id),
+    'yard_name_en', (SELECT pa.name_en FROM public.parties pa WHERE pa.id = r.yard_party_id), 'day', r.day,
+    'opening', to_jsonb(r.opening), 'ins', to_jsonb(r.ins), 'outs', to_jsonb(r.outs), 'expected', to_jsonb(r.expected),
+    'counted', to_jsonb(r.counted), 'missing', to_jsonb(r.missing), 'extra', to_jsonb(r.extra),
+    -- counted (or, for a draft, looked at) before the Riyadh day ended: later movements of that day show in the next opening
+    'partial_day', r.day >= app.creg_day(coalesce(r.confirmed_at, now())),
+    'matched', r.confirmed_at IS NOT NULL AND cardinality(r.missing) = 0 AND cardinality(r.extra) = 0,
+    'note', r.note, 'prepared_at', r.prepared_at, 'prepared_by_name', app.creg_user_name(r.prepared_by),
+    'confirmed_at', r.confirmed_at, 'confirmed_by_name', app.creg_user_name(r.confirmed_by))
+$$;
+CREATE OR REPLACE FUNCTION app.creg_handover_json(h public.shift_handovers) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', h.id, 'branch_id', h.branch_id, 'from_user_id', h.from_user_id, 'from_name', app.creg_user_name(h.from_user_id),
+    'to_user_id', h.to_user_id, 'to_name', app.creg_user_name(h.to_user_id), 'note', h.note, 'closed_at', h.closed_at, 'created_at', h.created_at,
+    'can_confirm', h.to_user_id = auth.uid() AND h.closed_at IS NULL,
+    'items', coalesce((SELECT jsonb_agg(jsonb_build_object('id', i.id, 'container_id', i.container_id, 'transaction_id', i.transaction_id,
+               'container_no', c.container_no, 'ref', t.ref, 'summary', i.summary, 'confirmed_at', i.confirmed_at,
+               'confirmed_by_name', app.creg_user_name(i.confirmed_by), 'confirm_note', i.confirm_note) ORDER BY c.container_no, i.id)
+         FROM public.shift_handover_items i JOIN public.containers c ON c.id = i.container_id JOIN public.transactions t ON t.id = i.transaction_id
+        WHERE i.handover_id = h.id), '[]'::jsonb))
+$$;
+-- a branch the caller writes for (transport writers) → its org
+CREATE OR REPLACE FUNCTION app.creg_branch_writer(p_branch uuid) RETURNS uuid
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_org uuid;
+BEGIN
+  SELECT b.org_id INTO v_org FROM public.branches b WHERE b.id = p_branch;
+  IF v_org IS NULL OR NOT app.has_branch_role(v_org, p_branch, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'branch'); END IF;
+  IF NOT app.has_branch_role(v_org, p_branch, app.transport_writer_roles()) THEN PERFORM app.fail('MRS_FORBIDDEN', 'role'); END IF;
+  RETURN v_org;
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 8. the escalating alerts of the register (called from app.alert_causes)
+-- ---------------------------------------------------------------------
+-- open shipping-line containers of live sea transactions that left the port, not shipper-owned:
+--   creg_escalation:<container>:<hours> — one level of escalation_hours (the smallest level not below the hours left);
+--     warning, from the 2nd level naming the responsible person + backup, the last level critical «للمشرف». Gone only when a
+--     next action recorded inside the level (occurred_at ≥ due − level hours) still has a date not passed.
+--   creg_impossible:<container> — critical at once: the planned pickup is after the due time, or the last level is reached
+--     with no pickup planned. Gone when a next action is recorded after the plan (or inside the last level) and not passed.
+--   creg_no_owner:<container> — no responsible person.
+--   creg_stale:<container> — only when not_updated_hours is set: no change of the container, its ops row, its free time or
+--     its follow-ups for that long.
+CREATE OR REPLACE FUNCTION app.creg_alert_causes(p_org uuid, p_now timestamptz)
+RETURNS TABLE (dedupe_key text, kind text, severity text, branch_id uuid, transaction_id uuid, container_id uuid,
+               subject_id uuid, title_ar text, title_en text, due_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  WITH ru AS (SELECT app.creg_rules(p_org) AS r),
+  -- the cut-over day (container_register_rules.alerts_from): NULL = the register's alerts are off (so applying this file never
+  -- floods the alerts with every old container); else only containers out of the port on or after that Riyadh day
+  cut AS (SELECT CASE WHEN jsonb_typeof(ru.r -> 'alerts_from') = 'string'
+                      THEN ((ru.r ->> 'alerts_from')::date::timestamp AT TIME ZONE 'Asia/Riyadh') END AS t FROM ru),
+  lv AS (SELECT (x.e #>> '{}')::int AS h, x.o::int AS i, jsonb_array_length(ru.r -> 'escalation_hours') AS n
+           FROM ru, jsonb_array_elements(ru.r -> 'escalation_hours') WITH ORDINALITY x(e, o)),
+  base AS (
+    SELECT c.id, c.container_no, c.updated_at AS c_upd, t.id AS tx, t.branch_id AS br, t.ref,
+           app.creg_due_at(ft.plan_lfd, c.return_deadline) AS due,
+           ro.owner_user_id, ro.backup_user_id, ro.empty_pickup_at, ro.plan_updated_at, ro.updated_at AS ro_upd, ft.updated_at AS ft_upd,
+           ky.planned_pickup_at, ky.plan_set_at,
+           (SELECT max(f.occurred_at) FROM public.container_followups f WHERE f.container_id = c.id) AS fu_last
+      FROM public.containers c
+      JOIN public.transactions t ON t.id = c.transaction_id
+      LEFT JOIN public.container_free_time ft ON ft.container_id = c.id
+      LEFT JOIN public.container_return_ops ro ON ro.container_id = c.id
+      LEFT JOIN public.temp_yard_custody ky ON ky.container_id = c.id AND ky.out_at IS NULL
+      CROSS JOIN cut
+     WHERE c.org_id = p_org AND t.org_id = p_org AND t.mode = 'sea' AND NOT coalesce(t.is_draft, false) AND t.cancelled_at IS NULL
+       AND coalesce(t.cargo_unit_type, 'container') <> 'roro' AND c.container_type IS DISTINCT FROM 'LCL'
+       AND NOT coalesce(ro.shipper_owned, false)
+       AND c.return_status IN ('pending','evidence_submitted','disputed')
+       AND (c.gate_out_at IS NOT NULL OR c.delivered_at IS NOT NULL OR c.operational_state IN ('gated_out','delivered'))
+       AND cut.t IS NOT NULL AND coalesce(c.gate_out_at, c.delivered_at, c.created_at) >= cut.t),
+  esc AS (
+    SELECT b.*, l.h, l.i, l.n, extract(epoch FROM (b.due - p_now)) / 3600.0 AS left_h
+      FROM base b
+      JOIN LATERAL (SELECT lv.* FROM lv WHERE extract(epoch FROM (b.due - p_now)) / 3600.0 <= lv.h ORDER BY lv.h LIMIT 1) l ON true
+     WHERE b.due IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM public.container_followups f
+                        WHERE f.container_id = b.id AND f.kind = 'next_action'
+                          AND f.occurred_at >= b.due - make_interval(hours => l.h) AND f.action_due_at >= p_now)),
+  imp AS (
+    SELECT b.*, coalesce(b.planned_pickup_at, b.empty_pickup_at) AS pick, (SELECT min(lv.h) FROM lv) AS last_h
+      FROM base b WHERE b.due IS NOT NULL),
+  imp2 AS (
+    SELECT i.* FROM imp i
+     WHERE ((i.pick IS NOT NULL AND i.pick > i.due) OR (i.pick IS NULL AND i.due - p_now <= make_interval(hours => i.last_h)))
+       AND NOT EXISTS (SELECT 1 FROM public.container_followups f
+                        WHERE f.container_id = i.id AND f.kind = 'next_action' AND f.action_due_at >= p_now
+                          AND f.occurred_at >= CASE WHEN i.pick IS NOT NULL THEN coalesce(greatest(i.plan_updated_at, i.plan_set_at), '-infinity'::timestamptz)
+                                                    ELSE i.due - make_interval(hours => i.last_h) END))
+  SELECT 'creg_escalation:' || e.id || ':' || e.h, 'creg_escalation', CASE WHEN e.i = e.n THEN 'critical' ELSE 'warning' END,
+         e.br, e.tx, e.id, e.id,
+         CASE WHEN e.left_h <= 0 THEN 'فات آخر موعد لإرجاع الحاوية الفارغة ' ELSE 'بقي أقل من ' || e.h || ' ساعة على آخر موعد لإرجاع الحاوية الفارغة ' END
+           || e.container_no || ' — ' || e.ref
+           || CASE WHEN e.i >= 2 THEN ' — المسؤول: ' || coalesce(app.creg_user_name(e.owner_user_id), 'غير محدد')
+                                      || '، البديل: ' || coalesce(app.creg_user_name(e.backup_user_id), 'غير محدد') ELSE '' END
+           || CASE WHEN e.i = e.n THEN ' — للمشرف' ELSE '' END || ' — سجّل الإجراء التالي',
+         CASE WHEN e.left_h <= 0 THEN 'Empty return deadline passed ' ELSE 'Less than ' || e.h || ' h to the empty return deadline ' END
+           || e.container_no || ' — ' || e.ref
+           || CASE WHEN e.i >= 2 THEN ' — responsible: ' || coalesce(app.creg_user_name(e.owner_user_id), 'not set')
+                                      || ', backup: ' || coalesce(app.creg_user_name(e.backup_user_id), 'not set') ELSE '' END
+           || CASE WHEN e.i = e.n THEN ' — for the supervisor' ELSE '' END || ' — record the next action',
+         e.due
+    FROM esc e
+  UNION ALL
+  SELECT 'creg_impossible:' || i.id, 'creg_impossible', 'critical', i.br, i.tx, i.id, i.id,
+         'إرجاع الحاوية الفارغة ' || i.container_no || ' غير ممكن في الموعد — ' || i.ref
+           || CASE WHEN i.pick IS NOT NULL THEN ' — الاستلام المخطط بعد آخر موعد' ELSE ' — لا يوجد استلام مخطط' END || ' — سجّل الإجراء التالي',
+         'Empty return of ' || i.container_no || ' not possible in time — ' || i.ref
+           || CASE WHEN i.pick IS NOT NULL THEN ' — the planned pickup is after the deadline' ELSE ' — no pickup planned' END || ' — record the next action',
+         i.due
+    FROM imp2 i
+  UNION ALL
+  SELECT 'creg_no_owner:' || b.id, 'creg_no_owner', 'warning', b.br, b.tx, b.id, b.id,
+         'حاوية بلا مسؤول ' || b.container_no || ' — ' || b.ref || ' — حدّد المسؤول وبديله',
+         'Container without a responsible person ' || b.container_no || ' — ' || b.ref || ' — set the responsible person and the backup',
+         b.due
+    FROM base b WHERE b.owner_user_id IS NULL
+  UNION ALL
+  SELECT 'creg_stale:' || b.id, 'creg_stale', 'warning', b.br, b.tx, b.id, b.id,
+         'حاوية لم تُحدَّث منذ أكثر من ' || (ru.r ->> 'not_updated_hours') || ' ساعة ' || b.container_no || ' — ' || b.ref,
+         'Container not updated for more than ' || (ru.r ->> 'not_updated_hours') || ' h ' || b.container_no || ' — ' || b.ref,
+         greatest(b.c_upd, b.ro_upd, b.ft_upd, b.fu_last) + make_interval(hours => (ru.r ->> 'not_updated_hours')::int)
+    FROM base b CROSS JOIN ru
+   WHERE jsonb_typeof(ru.r -> 'not_updated_hours') = 'number'
+     AND greatest(b.c_upd, b.ro_upd, b.ft_upd, b.fu_last) < p_now - make_interval(hours => (ru.r ->> 'not_updated_hours')::int)
+$$;
+
+-- from 20261220000100_tx_archive_entry.sql (latest), lines changed are marked «CR4»
+CREATE OR REPLACE FUNCTION app.alert_causes(p_org uuid, p_now timestamptz)
+RETURNS TABLE (dedupe_key text, kind text, severity text, branch_id uuid, transaction_id uuid, container_id uuid,
+               subject_id uuid, title_ar text, title_en text, due_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT z.* FROM (
+  WITH today AS (SELECT (p_now AT TIME ZONE 'Asia/Riyadh')::date AS d,
+                        (app.empty_return_rules(p_org) ->> 'lead_days')::int AS lead_days),                  -- RX
+  active_tx AS (
+    SELECT t.* FROM public.transactions t
+     WHERE t.org_id = p_org AND t.cancelled_at IS NULL
+       AND app.code_sort('operational_status', t.operational_status) < app.code_sort('operational_status', 'operationally_complete')),
+  -- mandatory documents missing for the NEXT stage of an open transaction
+  docs AS (
+    SELECT t.id AS tx, t.branch_id, t.ref, nx.code AS next_stage,
+           coalesce(os.label_ar, nx.label_ar)                                                                          -- OS
+             || CASE WHEN os.n > 1 AND nx.label_ar <> os.label_ar THEN ' — ' || nx.label_ar ELSE '' END AS stage_ar,     -- SD
+           coalesce(os.label_en, os.label_ar, nx.label_en)                                                             -- OS
+             || CASE WHEN os.n > 1 AND coalesce(nx.label_en, nx.label_ar) <> coalesce(os.label_en, os.label_ar)          -- SD
+                     THEN ' — ' || coalesce(nx.label_en, nx.label_ar) ELSE '' END AS stage_en,                          -- SD
+           string_agg(x.label_ar, '، ' ORDER BY x.document_kind) AS kinds_ar,
+           string_agg(x.label_en, ', ' ORDER BY x.document_kind) AS kinds_en
+      FROM active_tx t
+      JOIN LATERAL (SELECT l.code, l.label_ar, l.label_en FROM public.status_labels l
+                     WHERE l.domain = 'operational_status' AND l.sort > app.code_sort('operational_status', t.operational_status)
+                     ORDER BY l.sort LIMIT 1) nx ON true
+      -- OS: the owner step (the transaction's stage set, else the defaults) that holds the next internal stage
+      -- SD: n = how many internal stages that owner step groups (the internal name is added when it holds more than one)
+      LEFT JOIN LATERAL (SELECT o.label_ar, o.label_en, cardinality(o.internal_codes) AS n FROM app.tx_steps_of(t.id) o   -- SD
+                          WHERE nx.code = ANY (o.internal_codes) ORDER BY o.sort_order, o.code LIMIT 1) os ON true
+      JOIN LATERAL app.tx_requirements(t.id) x ON x.required_for_stage = nx.code AND NOT x.is_optional
+                                               AND x.status IN ('missing','unreviewed')
+     GROUP BY t.id, t.branch_id, t.ref, nx.code, nx.label_ar, nx.label_en, os.label_ar, os.label_en, os.n),   -- SD
+  att AS (SELECT x.* FROM app.att_reasons(p_org, NULL, p_now) x WHERE x.reason IN ('status_stale','appointment_not_updated'))  -- RPT
+  SELECT 'docs_missing:' || d.tx || ':' || d.next_stage, 'docs_missing', 'warning', d.branch_id, d.tx, NULL::uuid, NULL::uuid,
+         'مستندات ناقصة قبل مرحلة «' || d.stage_ar || '» — ' || d.ref || ': ' || d.kinds_ar,
+         'Documents missing before "' || d.stage_en || '" — ' || d.ref || ': ' || d.kinds_en, NULL::timestamptz
+    FROM docs d
+  UNION ALL
+  SELECT 'appointment_soon:' || a.id, 'appointment_soon', CASE WHEN a.status = 'requested' THEN 'warning' ELSE 'info' END,
+         t.branch_id, t.id, a.container_id, a.id,
+         CASE WHEN a.status = 'requested' THEN 'موعد خلال 24 ساعة ولم يُؤكَّد — ' ELSE 'موعد خلال 24 ساعة — ' END || t.ref,
+         CASE WHEN a.status = 'requested' THEN 'Unconfirmed appointment within 24 h — ' ELSE 'Appointment within 24 h — ' END || t.ref,
+         a.appointment_at
+    FROM public.port_appointments a JOIN public.transactions t ON t.id = a.transaction_id
+   WHERE a.org_id = p_org AND a.status IN ('requested','confirmed') AND t.cancelled_at IS NULL
+     AND a.appointment_at > p_now AND a.appointment_at <= p_now + interval '24 hours'
+  UNION ALL
+  -- window over without an outcome, or marked missed and not rescheduled / cancelled yet
+  SELECT 'appointment_missed:' || a.id, 'appointment_missed', 'critical', t.branch_id, t.id, a.container_id, a.id,
+         'موعد فائت يحتاج إعادة جدولة — ' || t.ref, 'Missed appointment needs a new slot — ' || t.ref, a.appointment_at
+    FROM public.port_appointments a JOIN public.transactions t ON t.id = a.transaction_id
+   WHERE a.org_id = p_org AND t.cancelled_at IS NULL
+     AND (a.status = 'missed'
+          OR (a.status IN ('requested','confirmed')
+              AND a.appointment_at + make_interval(mins => coalesce(a.window_minutes, 0)) < p_now))
+  UNION ALL
+  -- RX: the lead time of the org (empty_return_rules.lead_days, default 3) + what to do next in the title: request an extension
+  -- from the shipping agent, or the open request (a draft not sent yet / sent, awaiting the agent). A request never silences the
+  -- alert: the deadline is real until the agent's answer is recorded (decide_return_extension moves it).
+  SELECT CASE WHEN c.return_deadline < today.d THEN 'empty_return_overdue:' ELSE 'empty_return_due:' END || c.id,
+         CASE WHEN c.return_deadline < today.d THEN 'empty_return_overdue' ELSE 'empty_return_due' END,
+         CASE WHEN c.return_deadline < today.d THEN 'critical' ELSE 'warning' END,
+         t.branch_id, t.id, c.id, c.id,
+         CASE WHEN c.return_deadline < today.d THEN 'تأخر إرجاع الحاوية الفارغة ' ELSE 'موعد إرجاع الحاوية الفارغة قريب ' END
+           || c.container_no || ' — ' || t.ref
+           || CASE rx.status WHEN 'sent' THEN ' — طلب التمديد مُرسَل بانتظار رد الوكيل الملاحي'
+                             WHEN 'draft' THEN ' — طلب التمديد جاهز ولم يُرسَل بعد'
+                             ELSE ' — اطلب تمديدًا من الوكيل الملاحي' END,
+         CASE WHEN c.return_deadline < today.d THEN 'Empty return overdue ' ELSE 'Empty return due ' END
+           || c.container_no || ' — ' || t.ref
+           || CASE rx.status WHEN 'sent' THEN ' — extension requested, awaiting the shipping agent'
+                             WHEN 'draft' THEN ' — extension request prepared, not sent yet'
+                             ELSE ' — request an extension from the shipping agent' END,
+         ((c.return_deadline + 1)::timestamp AT TIME ZONE 'Asia/Riyadh')
+    FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id CROSS JOIN today
+    LEFT JOIN LATERAL (SELECT r.status FROM public.return_extension_requests r
+                        WHERE r.transaction_id = c.transaction_id AND r.status IN ('draft','sent') AND c.id = ANY (r.container_ids)
+                        ORDER BY (r.status = 'sent') DESC, r.created_at DESC LIMIT 1) rx ON true
+   WHERE c.org_id = p_org AND c.return_status IN ('pending','evidence_submitted','disputed') AND t.cancelled_at IS NULL
+     AND c.return_deadline IS NOT NULL AND c.return_deadline <= today.d + today.lead_days
+  UNION ALL
+  -- RX: a container that left the port (gate-out) with no empty-return deadline: no deadline, no warning — ask for one
+  SELECT 'empty_return_no_deadline:' || c.id, 'empty_return_no_deadline', 'warning', t.branch_id, t.id, c.id, c.id,
+         'حاوية خرجت من الميناء بلا موعد إرجاع للفارغ ' || c.container_no || ' — ' || t.ref || ' — أدخل الموعد من إيصال الخروج (EIR)',
+         'Container gated out without an empty-return deadline ' || c.container_no || ' — ' || t.ref || ' — enter the deadline from the EIR',
+         NULL::timestamptz
+    FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id
+   WHERE c.org_id = p_org AND c.return_status = 'pending' AND t.cancelled_at IS NULL
+     AND c.gate_out_at IS NOT NULL AND c.return_deadline IS NULL AND c.returned_at IS NULL
+  UNION ALL
+  SELECT 'exception_open:' || e.id, 'exception_open', CASE WHEN e.kind = 'customs_rejection' THEN 'critical' ELSE 'warning' END,
+         t.branch_id, t.id, e.container_id, e.id,
+         'استثناء مفتوح: ' || coalesce(l.label_ar, e.kind) || ' — ' || t.ref,
+         'Open exception: ' || coalesce(l.label_en, e.kind) || ' — ' || t.ref, NULL::timestamptz
+    FROM public.operational_exceptions e JOIN public.transactions t ON t.id = e.transaction_id
+    LEFT JOIN public.status_labels l ON l.domain = 'exception_kind' AND l.code = e.kind
+   WHERE e.org_id = p_org AND e.status IN ('open','in_progress') AND t.cancelled_at IS NULL
+  UNION ALL
+  -- an active declaration with no status change for 3 days on an open transaction
+  SELECT 'declaration_stalled:' || d.id || ':' || d.status, 'declaration_stalled', 'warning', t.branch_id, t.id, NULL::uuid, d.id,
+         'بيان جمركي ' || d.declaration_no || ' بلا تحديث منذ 3 أيام — ' || t.ref,
+         'Declaration ' || d.declaration_no || ' not updated for 3 days — ' || t.ref, d.updated_at + interval '3 days'
+    FROM public.customs_declarations d JOIN active_tx t ON t.id = d.transaction_id
+   WHERE d.status IN ('draft','submitted','accepted','under_inspection','cco_review_done','awaiting_duty_payment',
+                      'release_ready') AND d.updated_at < p_now - interval '3 days'
+  UNION ALL
+  -- RPT: no update for longer than the aging rule of the (effective) status
+  SELECT 'status_stale:' || x.transaction_id || ':' || x.effective_status, 'status_stale', x.level, x.branch_id, x.transaction_id,
+         NULL::uuid, x.transaction_id,
+         'معاملة بلا تحديث في حالة «' || coalesce(os.label_ar, l.label_ar, x.effective_status) || '» أكثر من '
+           || CASE WHEN x.level = 'critical' THEN x.critical_hours ELSE x.warning_hours END || ' ساعة — ' || x.ref,
+         'Transaction not updated in "' || coalesce(os.label_en, os.label_ar, l.label_en, x.effective_status) || '" for more than '
+           || CASE WHEN x.level = 'critical' THEN x.critical_hours ELSE x.warning_hours END || ' h — ' || x.ref,
+         x.since + make_interval(hours => x.critical_hours)
+    FROM att x LEFT JOIN public.status_labels l ON l.domain = 'operational_status' AND l.code = x.effective_status
+    -- OS: the owner step that holds the (effective) internal stage
+    LEFT JOIN LATERAL (SELECT o.label_ar, o.label_en FROM app.tx_steps_of(x.transaction_id) o
+                        WHERE x.effective_status = ANY (o.internal_codes) ORDER BY o.sort_order, o.code LIMIT 1) os ON true
+   WHERE x.reason = 'status_stale'
+  UNION ALL
+  -- RPT: the gate-out appointment passed and the movement was not updated
+  SELECT 'appointment_not_updated:' || x.subject_id, 'appointment_not_updated', x.level, x.branch_id, x.transaction_id,
+         x.container_id, x.subject_id,
+         'موعد الخروج مضى عليه أكثر من ' || CASE WHEN x.level = 'critical' THEN x.critical_hours ELSE x.warning_hours END
+           || ' ساعة دون تحديث الحركة — ' || x.ref || coalesce(' — ' || x.container_no, ''),
+         'Gate-out appointment passed more than ' || CASE WHEN x.level = 'critical' THEN x.critical_hours ELSE x.warning_hours END
+           || ' h ago without a movement update — ' || x.ref || coalesce(' — ' || x.container_no, ''),
+         x.since + make_interval(hours => x.critical_hours)
+    FROM att x WHERE x.reason = 'appointment_not_updated'
+  UNION ALL                                                                                      -- CR4
+  -- CR4: the register's escalating alerts (owner ج8 phase 4)
+  SELECT g.* FROM app.creg_alert_causes(p_org, p_now) g                                          -- CR4
+  ) z (dedupe_key, kind, severity, branch_id, transaction_id, container_id, subject_id, title_ar, title_en, due_at)
+  -- LI: no alert for an imported billed / closed transaction
+   WHERE NOT EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = z.transaction_id   -- AR
+                        AND (app.li_quiet_tx(t.import_run_id, t.operational_status) OR (t.is_archive AND t.import_run_id IS NULL)))  -- AR
+$$;
+
+-- from 20261103000200_g3_operations.sql (latest), lines changed are marked «CR4»
+CREATE OR REPLACE FUNCTION public.resolve_alert(p_id uuid, p_note text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_a public.operational_alerts; v_note text := nullif(btrim(coalesce(p_note, '')), '');
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  SELECT * INTO v_a FROM public.operational_alerts a WHERE a.id = p_id FOR UPDATE;
+  IF v_a.id IS NULL OR NOT app.has_tx_role(v_a.transaction_id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND'); END IF;
+  -- a register alert closes only with a recorded next action (record_next_action), never by hand     -- CR4
+  IF v_a.kind LIKE 'creg\_%' AND v_a.status <> 'resolved' THEN PERFORM app.fail('MRS_NEXT_ACTION_REQUIRED', v_a.kind); END IF; -- CR4
+  IF v_note IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'note'); END IF;
+  IF char_length(v_note) > 1000 THEN PERFORM app.fail('MRS_TOO_LONG', 'note'); END IF;
+  IF v_a.status = 'resolved' THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'resolved'); END IF;
+  UPDATE public.operational_alerts a SET status = 'resolved', resolved_by = auth.uid(), resolved_at = now(),
+         resolution = 'manual', note = v_note
+   WHERE a.id = v_a.id RETURNING * INTO v_a;
+  RETURN app.alert_json(v_a);
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 9. RPCs — the responsible person, SOC, the pickup, the route (transport writers of the branch)
+-- ---------------------------------------------------------------------
+-- set_container_owners(p_container, p {owner_user_id, backup_user_id}) — both required, staff of the container's branch, not the
+--   same person. → {ops}
+CREATE OR REPLACE FUNCTION public.set_container_owners(p_container uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; o public.container_return_ops; v_owner uuid; v_backup uuid;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['owner_user_id','backup_user_id']);
+  v_c := app.creg_lock_container(p_container, app.transport_writer_roles());
+  v_owner := app.puuid(p, 'owner_user_id');
+  v_backup := app.puuid(p, 'backup_user_id');
+  IF v_owner IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'owner_user_id'); END IF;
+  IF v_backup IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'backup_user_id'); END IF;
+  o := app.creg_ops_row(v_c);
+  UPDATE public.container_return_ops x SET owner_user_id = v_owner, backup_user_id = v_backup, owners_set_by = auth.uid(), owners_set_at = now()
+   WHERE x.id = o.id RETURNING * INTO o;
+  INSERT INTO public.transaction_events (org_id, transaction_id, event_type, visible_to_client, actor, payload)
+  VALUES (o.org_id, o.transaction_id, 'container_return', false, auth.uid(),
+          jsonb_build_object('op', 'owners_set', 'container_id', v_c.id, 'container_no', v_c.container_no,
+                             'owner_user_id', v_owner, 'backup_user_id', v_backup));
+  RETURN jsonb_build_object('ops', app.creg_ops_json(o));
+END $$;
+
+-- set_container_soc(p_container, p {shipper_owned, note}) — the shipper owns the container (SOC): out of ج8 (register, creg_*
+--   alerts, phase-5 checks). The note (why / what proves it) is required both ways. → {ops}
+CREATE OR REPLACE FUNCTION public.set_container_soc(p_container uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; o public.container_return_ops; v_soc boolean; v_note text;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['shipper_owned','note']);
+  v_c := app.creg_lock_container(p_container, app.transport_writer_roles());
+  IF jsonb_typeof(p -> 'shipper_owned') IS DISTINCT FROM 'boolean' THEN PERFORM app.fail('MRS_REQUIRED', 'shipper_owned'); END IF;
+  v_soc := (p ->> 'shipper_owned')::boolean;
+  v_note := app.ptext(p, 'note', 500);
+  IF v_note IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'note'); END IF;
+  o := app.creg_ops_row(v_c);
+  IF o.shipper_owned = v_soc THEN PERFORM app.fail('MRS_INVALID', 'no_change'); END IF;
+  UPDATE public.container_return_ops x SET shipper_owned = v_soc, soc_note = v_note, soc_set_by = auth.uid(), soc_set_at = now()
+   WHERE x.id = o.id RETURNING * INTO o;
+  INSERT INTO public.transaction_events (org_id, transaction_id, event_type, visible_to_client, actor, payload)
+  VALUES (o.org_id, o.transaction_id, 'container_return', false, auth.uid(),
+          jsonb_build_object('op', 'soc_set', 'container_id', v_c.id, 'container_no', v_c.container_no, 'shipper_owned', v_soc, 'note', v_note));
+  RETURN jsonb_build_object('ops', app.creg_ops_json(o));
+END $$;
+
+-- set_empty_pickup(p_container, p {empty_pickup_at | null, pickup_driver_id?, note?}) — the planned pickup of the empty (from the
+--   client); null clears it. → {ops}
+CREATE OR REPLACE FUNCTION public.set_empty_pickup(p_container uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; o public.container_return_ops; v_at timestamptz;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['empty_pickup_at','pickup_driver_id','note']);
+  IF NOT (p ? 'empty_pickup_at') THEN PERFORM app.fail('MRS_REQUIRED', 'empty_pickup_at'); END IF;
+  v_c := app.creg_lock_container(p_container, app.transport_writer_roles());
+  IF v_c.return_status IN ('returned_verified','waived') THEN PERFORM app.fail('MRS_BAD_TRANSITION', v_c.return_status); END IF;
+  v_at := app.pts(p, 'empty_pickup_at');
+  o := app.creg_ops_row(v_c);
+  UPDATE public.container_return_ops x SET empty_pickup_at = v_at, pickup_driver_id = CASE WHEN v_at IS NULL THEN NULL ELSE app.puuid(p, 'pickup_driver_id') END,
+         pickup_note = app.ptext(p, 'note', 500), plan_updated_at = now()
+   WHERE x.id = o.id RETURNING * INTO o;
+  RETURN jsonb_build_object('ops', app.creg_ops_json(o));
+END $$;
+
+-- set_container_route(p_container, p {route_state: with_client | on_way_to_return (or a later code of the settings list), note?}) —
+--   'temp_yard' only through temp_yard_in, 'returned' only through the verified proof; refused while a custody stay is open. → {ops}
+CREATE OR REPLACE FUNCTION public.set_container_route(p_container uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; o public.container_return_ops; v_state text;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['route_state','note']);
+  v_c := app.creg_lock_container(p_container, app.transport_writer_roles());
+  v_state := app.ptext(p, 'route_state', 40);
+  IF v_state IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'route_state'); END IF;
+  IF v_state IN ('temp_yard','returned') OR NOT app.is_code('creg_route_state', v_state) THEN PERFORM app.fail('MRS_INVALID', 'route_state'); END IF;
+  IF v_c.return_status IN ('returned_verified','waived') THEN PERFORM app.fail('MRS_BAD_TRANSITION', v_c.return_status); END IF;
+  IF EXISTS (SELECT 1 FROM public.temp_yard_custody k WHERE k.container_id = v_c.id AND k.out_at IS NULL) THEN
+    PERFORM app.fail('MRS_BAD_TRANSITION', 'custody_open');
+  END IF;
+  o := app.creg_ops_row(v_c);
+  UPDATE public.container_return_ops x SET route_state = v_state, route_note = app.ptext(p, 'note', 500), route_changed_at = now(), route_changed_by = auth.uid()
+   WHERE x.id = o.id RETURNING * INTO o;
+  INSERT INTO public.transaction_events (org_id, transaction_id, event_type, visible_to_client, actor, payload)
+  VALUES (o.org_id, o.transaction_id, 'container_return', false, auth.uid(),
+          jsonb_build_object('op', 'route_set', 'container_id', v_c.id, 'container_no', v_c.container_no, 'route_state', v_state));
+  RETURN jsonb_build_object('ops', app.creg_ops_json(o));
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 10. RPCs — the custody card of a temporary yard
+-- ---------------------------------------------------------------------
+-- temp_yard_in(p_container, p {yard_party_id, in_at, reason, receiver_name, position?, receipt_document_id?, photo_document_ids?,
+--   driver_id?, note?, idempotencyKey?}) — the empty is put down in a temporary yard (→ route 'temp_yard'). → the stay
+CREATE OR REPLACE FUNCTION public.temp_yard_in(p_container uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_c public.containers; v_key uuid; v_replay jsonb; v_at timestamptz; k public.temp_yard_custody; o public.container_return_ops; v_res jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['yard_party_id','in_at','reason','receiver_name','position','receipt_document_id','photo_document_ids',
+                                 'driver_id','note','idempotencyKey']);
+  v_c := app.creg_lock_container(p_container, app.transport_writer_roles());
+  v_key := app.idem_key_from(p);
+  v_replay := app.idem_begin('temp_yard_in', v_key, jsonb_build_object('container', p_container, 'p', p - 'idempotencyKey'), v_c.org_id);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  SELECT * INTO v_c FROM public.containers c WHERE c.id = v_c.id FOR UPDATE;
+  IF v_c.return_status IN ('returned_verified','waived') THEN PERFORM app.fail('MRS_BAD_TRANSITION', v_c.return_status); END IF;
+  IF EXISTS (SELECT 1 FROM public.temp_yard_custody x WHERE x.container_id = v_c.id AND x.out_at IS NULL) THEN
+    PERFORM app.fail('MRS_BAD_TRANSITION', 'custody_open');
+  END IF;
+  IF app.puuid(p, 'yard_party_id') IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'yard_party_id'); END IF;
+  v_at := app.pts(p, 'in_at');
+  IF v_at IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'in_at'); END IF;
+  IF v_at > now() + interval '1 hour' THEN PERFORM app.fail('MRS_INVALID', 'in_at'); END IF;
+  IF app.ptext(p, 'reason', 40) IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'reason'); END IF;
+  IF app.ptext(p, 'receiver_name', 120) IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'receiver_name'); END IF;
+  INSERT INTO public.temp_yard_custody (org_id, transaction_id, container_id, yard_party_id, position, in_at, reason, receiver_name,
+                                        receipt_document_id, photo_document_ids, drop_driver_id, note, opened_by)
+  VALUES (v_c.org_id, v_c.transaction_id, v_c.id, app.puuid(p, 'yard_party_id'), app.ptext(p, 'position', 80), v_at, app.ptext(p, 'reason', 40),
+          app.ptext(p, 'receiver_name', 120), app.puuid(p, 'receipt_document_id'), coalesce(app.rx_uuid_list(p, 'photo_document_ids'), '{}'::uuid[]),
+          app.puuid(p, 'driver_id'), app.ptext(p, 'note', 1000), auth.uid())
+  RETURNING * INTO k;
+  o := app.creg_ops_row(v_c);
+  UPDATE public.container_return_ops x SET route_state = 'temp_yard', route_note = NULL, route_changed_at = now(), route_changed_by = auth.uid()
+   WHERE x.id = o.id;
+  INSERT INTO public.transaction_events (org_id, transaction_id, event_type, visible_to_client, actor, payload)
+  VALUES (k.org_id, k.transaction_id, 'container_return', false, auth.uid(),
+          jsonb_build_object('op', 'temp_yard_in', 'custody_id', k.id, 'container_id', v_c.id, 'container_no', v_c.container_no,
+                             'yard_party_id', k.yard_party_id, 'in_at', k.in_at));
+  v_res := app.creg_custody_json(k);
+  RETURN app.idem_finish('temp_yard_in', v_key, v_res);
+END $$;
+
+-- the open stay p_id, locked through its container (transport writers) → the stay
+CREATE OR REPLACE FUNCTION app.creg_lock_custody(p_id uuid) RETURNS public.temp_yard_custody
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k public.temp_yard_custody;
+BEGIN
+  SELECT * INTO k FROM public.temp_yard_custody x WHERE x.id = p_id;
+  IF k.id IS NULL OR NOT app.has_tx_role(k.transaction_id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'custody'); END IF;
+  PERFORM app.creg_lock_container(k.container_id, app.transport_writer_roles());
+  SELECT * INTO k FROM public.temp_yard_custody x WHERE x.id = p_id FOR UPDATE;
+  IF k.out_at IS NOT NULL THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'custody_closed'); END IF;
+  RETURN k;
+END $$;
+
+-- set_custody_plan(p_id, p {pickup_owner_user_id, pickup_backup_user_id, planned_pickup_at, final_yard_party_id? | final_location?})
+--   — the plan written BEFORE the driver leaves (all four required); may be changed while the stay is open. → the stay
+CREATE OR REPLACE FUNCTION public.set_custody_plan(p_id uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k public.temp_yard_custody; v_at timestamptz;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['pickup_owner_user_id','pickup_backup_user_id','planned_pickup_at','final_yard_party_id','final_location']);
+  k := app.creg_lock_custody(p_id);
+  IF app.puuid(p, 'pickup_owner_user_id') IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'pickup_owner_user_id'); END IF;
+  IF app.puuid(p, 'pickup_backup_user_id') IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'pickup_backup_user_id'); END IF;
+  v_at := app.pts(p, 'planned_pickup_at');
+  IF v_at IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'planned_pickup_at'); END IF;
+  IF v_at < k.in_at THEN PERFORM app.fail('MRS_INVALID', 'planned_pickup_at'); END IF;
+  IF app.puuid(p, 'final_yard_party_id') IS NULL AND app.ptext(p, 'final_location', 120) IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'final_yard_party_id'); END IF;
+  UPDATE public.temp_yard_custody x
+     SET pickup_owner_user_id = app.puuid(p, 'pickup_owner_user_id'), pickup_backup_user_id = app.puuid(p, 'pickup_backup_user_id'),
+         planned_pickup_at = v_at, final_yard_party_id = app.puuid(p, 'final_yard_party_id'),
+         final_location = coalesce(app.ptext(p, 'final_location', 120), (SELECT left(pa.name_ar, 120) FROM public.parties pa WHERE pa.id = app.puuid(p, 'final_yard_party_id') AND pa.org_id = k.org_id)),
+         plan_set_by = auth.uid(), plan_set_at = now()
+   WHERE x.id = k.id RETURNING * INTO k;
+  RETURN app.creg_custody_json(k);
+END $$;
+
+-- confirm_driver_left(p_id, p {left_at?, driver_id?}) — the driver who put the empty down leaves; refused until the plan is
+--   complete (MRS_REQUIRED custody_plan). → the stay
+CREATE OR REPLACE FUNCTION public.confirm_driver_left(p_id uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k public.temp_yard_custody; v_at timestamptz;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  p := coalesce(p, '{}'::jsonb);
+  IF jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['left_at','driver_id']);
+  k := app.creg_lock_custody(p_id);
+  IF k.driver_left_at IS NOT NULL THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'driver_left'); END IF;
+  IF k.pickup_owner_user_id IS NULL OR k.pickup_backup_user_id IS NULL OR k.planned_pickup_at IS NULL
+     OR (k.final_yard_party_id IS NULL AND k.final_location IS NULL) THEN
+    PERFORM app.fail('MRS_REQUIRED', 'custody_plan');
+  END IF;
+  v_at := coalesce(app.pts(p, 'left_at'), now());
+  IF v_at > now() + interval '1 hour' OR v_at < k.in_at THEN PERFORM app.fail('MRS_INVALID', 'left_at'); END IF;
+  UPDATE public.temp_yard_custody x SET driver_left_at = v_at, driver_left_by = auth.uid(),
+         drop_driver_id = coalesce(app.puuid(p, 'driver_id'), x.drop_driver_id)
+   WHERE x.id = k.id RETURNING * INTO k;
+  RETURN app.creg_custody_json(k);
+END $$;
+
+-- temp_yard_out(p_id, p {out_at, driver_id?, note?}) — the empty leaves the temporary yard for the return (→ «في طريق الرد»);
+--   refused before the driver who put it down left (MRS_BAD_TRANSITION driver_not_left). → the stay
+CREATE OR REPLACE FUNCTION public.temp_yard_out(p_id uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k public.temp_yard_custody; v_at timestamptz; v_c public.containers; o public.container_return_ops;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['out_at','driver_id','note']);
+  k := app.creg_lock_custody(p_id);
+  IF k.driver_left_at IS NULL THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'driver_not_left'); END IF;
+  v_at := app.pts(p, 'out_at');
+  IF v_at IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'out_at'); END IF;
+  IF v_at > now() + interval '1 hour' OR v_at < k.in_at THEN PERFORM app.fail('MRS_INVALID', 'out_at'); END IF;
+  UPDATE public.temp_yard_custody x SET out_at = v_at, out_by = auth.uid(), out_driver_id = app.puuid(p, 'driver_id'), out_note = app.ptext(p, 'note', 1000)
+   WHERE x.id = k.id RETURNING * INTO k;
+  SELECT * INTO v_c FROM public.containers c WHERE c.id = k.container_id;
+  o := app.creg_ops_row(v_c);
+  UPDATE public.container_return_ops x SET route_state = 'on_way_to_return', route_note = NULL, route_changed_at = now(), route_changed_by = auth.uid()
+   WHERE x.id = o.id;
+  INSERT INTO public.transaction_events (org_id, transaction_id, event_type, visible_to_client, actor, payload)
+  VALUES (k.org_id, k.transaction_id, 'container_return', false, auth.uid(),
+          jsonb_build_object('op', 'temp_yard_out', 'custody_id', k.id, 'container_id', v_c.id, 'container_no', v_c.container_no, 'out_at', k.out_at));
+  RETURN app.creg_custody_json(k);
+END $$;
+
+-- list_container_ops(p_tx) — staff of the transaction: {containers [{id, container_no, return_status, returned, ops, custody
+--   (the open stay), stays (all), next_action}], staff [{user_id, full_name}] (staff of the branch, for the pickers), can_write}
+CREATE OR REPLACE FUNCTION public.list_container_ops(p_tx uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_t public.transactions;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  SELECT * INTO v_t FROM public.transactions t WHERE t.id = p_tx;
+  IF v_t.id IS NULL OR NOT app.has_tx_role(v_t.id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'transaction'); END IF;
+  RETURN jsonb_build_object(
+    'containers', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('id', c.id, 'container_no', c.container_no, 'return_status', c.return_status,
+               'returned', c.return_status = 'returned_verified',
+               'route_state', CASE WHEN c.return_status = 'returned_verified' THEN 'returned' ELSE ro.route_state END,
+               'ops', app.creg_ops_json(ro),
+               'custody', (SELECT app.creg_custody_json(k) FROM public.temp_yard_custody k WHERE k.container_id = c.id AND k.out_at IS NULL),
+               'stays', coalesce((SELECT jsonb_agg(app.creg_custody_json(k) ORDER BY k.in_at DESC) FROM public.temp_yard_custody k WHERE k.container_id = c.id), '[]'::jsonb),
+               'next_action', app.creg_last_next_action(c.id)) ORDER BY c.container_no)
+        FROM public.containers c LEFT JOIN public.container_return_ops ro ON ro.container_id = c.id
+       WHERE c.transaction_id = v_t.id), '[]'::jsonb),
+    'staff', coalesce((SELECT jsonb_agg(jsonb_build_object('user_id', s.user_id, 'full_name', s.full_name) ORDER BY s.full_name NULLS LAST, s.user_id)
+                         FROM (SELECT m.user_id, max(pr.full_name) AS full_name FROM public.memberships m LEFT JOIN public.profiles pr ON pr.id = m.user_id
+                                WHERE app.creg_is_branch_staff(m.user_id, v_t.org_id, v_t.branch_id) AND m.org_id = v_t.org_id
+                                GROUP BY m.user_id) s), '[]'::jsonb),
+    'can_write', v_t.cancelled_at IS NULL AND app.has_branch_role(v_t.org_id, v_t.branch_id, app.transport_writer_roles()));
+END $$;
+
+-- list_temp_yard_custody(p_org, p {branch_id?, yard_party_id?, open_only? (default true), limit? ≤ 1000}) — staff (branch scope):
+--   {items [stay + container_no, ref, branch_id, owner names], yards [{id, name_ar, name_en}] (yard parties of the org), total}
+CREATE OR REPLACE FUNCTION public.list_temp_yard_custody(p_org uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE f jsonb := coalesce(p, '{}'::jsonb); v_scope uuid[]; v_branch uuid; v_yard uuid; v_open boolean; v_lim int;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.rpt_gate_staff(p_org);
+  IF jsonb_typeof(f) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'filters'); END IF;
+  PERFORM app.only_keys(f, ARRAY['branch_id','yard_party_id','open_only','limit']);
+  v_scope := app.rpt_scope(p_org, app.staff_roles());
+  v_branch := app.puuid(f, 'branch_id');
+  v_yard := app.puuid(f, 'yard_party_id');
+  v_open := coalesce((f ->> 'open_only')::boolean, true);
+  v_lim := coalesce(app.pnum(f, 'limit', 1000)::int, 500);
+  RETURN jsonb_build_object(
+    'items', coalesce((SELECT jsonb_agg(x.j ORDER BY x.in_at, x.no) FROM (
+        SELECT app.creg_custody_json(k) || jsonb_build_object('container_no', c.container_no, 'ref', t.ref, 'branch_id', t.branch_id) AS j,
+               k.in_at, c.container_no AS no
+          FROM public.temp_yard_custody k JOIN public.containers c ON c.id = k.container_id JOIN public.transactions t ON t.id = k.transaction_id
+         WHERE k.org_id = p_org AND (v_scope IS NULL OR t.branch_id = ANY (v_scope)) AND (v_branch IS NULL OR t.branch_id = v_branch)
+           AND (v_yard IS NULL OR k.yard_party_id = v_yard) AND (NOT v_open OR k.out_at IS NULL)
+         ORDER BY k.in_at, c.container_no LIMIT v_lim) x), '[]'::jsonb),
+    'yards', coalesce((SELECT jsonb_agg(jsonb_build_object('id', pa.id, 'name_ar', pa.name_ar, 'name_en', pa.name_en) ORDER BY pa.name_ar)
+                         FROM public.parties pa WHERE pa.org_id = p_org AND pa.is_active AND pa.kinds && ARRAY['yard','terminal_operator']), '[]'::jsonb));
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 11. RPCs — the daily reconciliation of a temporary yard
+-- ---------------------------------------------------------------------
+-- temp_yard_recon_prepare(p_branch, p_yard, p_day) — transport writers of the branch: the lists of that Riyadh day (not a future
+--   day); a confirmed day is returned unchanged, a draft is refreshed. → the day
+CREATE OR REPLACE FUNCTION public.temp_yard_recon_prepare(p_branch uuid, p_yard uuid, p_day date) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_org uuid; r public.temp_yard_recon; l record;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  v_org := app.creg_branch_writer(p_branch);
+  IF p_yard IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'yard_party_id'); END IF;
+  PERFORM app.g3_check_party(v_org, p_yard, ARRAY['yard','terminal_operator'], 'yard_party_id');
+  IF p_day IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'day'); END IF;
+  IF p_day > app.creg_day(now()) THEN PERFORM app.fail('MRS_INVALID', 'day'); END IF;
+  SELECT * INTO r FROM public.temp_yard_recon x WHERE x.org_id = v_org AND x.branch_id = p_branch AND x.yard_party_id = p_yard AND x.day = p_day FOR UPDATE;
+  IF r.confirmed_at IS NOT NULL THEN RETURN app.creg_recon_json(r); END IF;
+  SELECT * INTO l FROM app.creg_recon_lists(v_org, p_branch, p_yard, p_day);
+  INSERT INTO public.temp_yard_recon (org_id, branch_id, yard_party_id, day, opening, ins, outs, expected, prepared_by, prepared_at)
+  VALUES (v_org, p_branch, p_yard, p_day, l.opening, l.ins, l.outs, l.closing, auth.uid(), now())
+  ON CONFLICT (org_id, branch_id, yard_party_id, day) DO UPDATE
+    SET opening = EXCLUDED.opening, ins = EXCLUDED.ins, outs = EXCLUDED.outs, expected = EXCLUDED.expected,
+        prepared_by = EXCLUDED.prepared_by, prepared_at = EXCLUDED.prepared_at
+  RETURNING * INTO r;
+  RETURN app.creg_recon_json(r);
+END $$;
+
+-- temp_yard_recon_confirm(p_id, p {counted [container numbers], note?}) — transport writers of the branch: the numbers counted in
+--   the yard; the lists are refreshed, then missing = expected − counted and extra = counted − expected BY NUMBER; any
+--   mismatch needs the note (MRS_NOTE_REQUIRED recon_mismatch). Confirmed = frozen. → the day
+CREATE OR REPLACE FUNCTION public.temp_yard_recon_confirm(p_id uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE r public.temp_yard_recon; l record; v_counted text[]; v_missing text[]; v_extra text[]; v_note text;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['counted','note']);
+  SELECT * INTO r FROM public.temp_yard_recon x WHERE x.id = p_id;
+  IF r.id IS NULL OR NOT app.has_branch_role(r.org_id, r.branch_id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'recon'); END IF;
+  PERFORM app.creg_branch_writer(r.branch_id);
+  SELECT * INTO r FROM public.temp_yard_recon x WHERE x.id = p_id FOR UPDATE;
+  IF r.confirmed_at IS NOT NULL THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'recon_confirmed'); END IF;
+  IF jsonb_typeof(p -> 'counted') IS DISTINCT FROM 'array' OR jsonb_array_length(p -> 'counted') > 2000 THEN PERFORM app.fail('MRS_INVALID', 'counted'); END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(p -> 'counted') e WHERE jsonb_typeof(e) <> 'string' OR char_length(e #>> '{}') > 20) THEN
+    PERFORM app.fail('MRS_INVALID', 'counted');
+  END IF;
+  SELECT coalesce(array_agg(n ORDER BY n), '{}'::text[]) INTO v_counted
+    FROM (SELECT app.rpt_norm_container(e #>> '{}') AS n FROM jsonb_array_elements(p -> 'counted') e) q WHERE n IS NOT NULL;
+  SELECT * INTO l FROM app.creg_recon_lists(r.org_id, r.branch_id, r.yard_party_id, r.day);
+  v_missing := app.creg_arr_minus(l.closing, v_counted);
+  v_extra := app.creg_arr_minus(v_counted, l.closing);
+  v_note := app.ptext(p, 'note', 1000);
+  IF (cardinality(v_missing) > 0 OR cardinality(v_extra) > 0) AND v_note IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'recon_mismatch'); END IF;
+  UPDATE public.temp_yard_recon x
+     SET opening = l.opening, ins = l.ins, outs = l.outs, expected = l.closing, counted = v_counted, missing = v_missing, extra = v_extra,
+         note = v_note, confirmed_by = auth.uid(), confirmed_at = now()
+   WHERE x.id = r.id RETURNING * INTO r;
+  RETURN app.creg_recon_json(r);
+END $$;
+
+-- list_temp_yard_recon(p_org, p {branch_id?, yard_party_id?, from?, to?, limit? ≤ 400}) — staff (branch scope): {items}
+CREATE OR REPLACE FUNCTION public.list_temp_yard_recon(p_org uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE f jsonb := coalesce(p, '{}'::jsonb); v_scope uuid[]; v_branch uuid; v_yard uuid; v_from date; v_to date; v_lim int;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.rpt_gate_staff(p_org);
+  IF jsonb_typeof(f) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'filters'); END IF;
+  PERFORM app.only_keys(f, ARRAY['branch_id','yard_party_id','from','to','limit']);
+  v_scope := app.rpt_scope(p_org, app.staff_roles());
+  v_branch := app.puuid(f, 'branch_id');
+  v_yard := app.puuid(f, 'yard_party_id');
+  BEGIN
+    v_from := nullif(f ->> 'from', '')::date;
+    v_to := nullif(f ->> 'to', '')::date;
+  EXCEPTION WHEN others THEN
+    PERFORM app.fail('MRS_INVALID', 'from');
+  END;
+  v_lim := coalesce(app.pnum(f, 'limit', 400)::int, 60);
+  RETURN jsonb_build_object('items', coalesce((SELECT jsonb_agg(x.j ORDER BY x.day DESC, x.yn) FROM (
+      SELECT app.creg_recon_json(r) AS j, r.day, (SELECT pa.name_ar FROM public.parties pa WHERE pa.id = r.yard_party_id) AS yn
+        FROM public.temp_yard_recon r
+       WHERE r.org_id = p_org AND (v_scope IS NULL OR r.branch_id = ANY (v_scope)) AND (v_branch IS NULL OR r.branch_id = v_branch)
+         AND (v_yard IS NULL OR r.yard_party_id = v_yard) AND (v_from IS NULL OR r.day >= v_from) AND (v_to IS NULL OR r.day <= v_to)
+       ORDER BY r.day DESC LIMIT v_lim) x), '[]'::jsonb));
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 12. RPCs — the shift handover
+-- ---------------------------------------------------------------------
+-- start_shift_handover(p_branch, p {to_user_id, container_ids?, note?, idempotencyKey?}) — a transport writer of the branch hands
+--   open containers to a colleague of the same branch (not themselves): the given ones (of this branch), else every open one
+--   they are responsible for or back up (not SOC) whose other person is the receiver (or not set). A container with a
+--   responsible person or backup goes only to one of them (MRS_INVALID not_backup): «البديل يؤكد استلام كل حالة».
+--   None → MRS_INVALID no_containers. → the handover with its items
+CREATE OR REPLACE FUNCTION public.start_shift_handover(p_branch uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_org uuid; v_to uuid; v_ids uuid[]; v_key uuid; v_replay jsonb; h public.shift_handovers; v_res jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['to_user_id','container_ids','note','idempotencyKey']);
+  v_org := app.creg_branch_writer(p_branch);
+  v_key := app.idem_key_from(p);
+  v_replay := app.idem_begin('start_shift_handover', v_key, jsonb_build_object('branch', p_branch, 'p', p - 'idempotencyKey'), v_org);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  v_to := app.puuid(p, 'to_user_id');
+  IF v_to IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'to_user_id'); END IF;
+  IF v_to = auth.uid() OR NOT app.creg_is_branch_staff(v_to, v_org, p_branch) THEN PERFORM app.fail('MRS_INVALID', 'to_user_id'); END IF;
+  IF p ? 'container_ids' THEN
+    v_ids := app.rx_uuid_list(p, 'container_ids');
+    IF v_ids IS NULL OR (SELECT count(*) FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id
+                          WHERE c.id = ANY (v_ids) AND t.branch_id = p_branch AND t.org_id = v_org AND t.cancelled_at IS NULL
+                            AND c.return_status IN ('pending','evidence_submitted','disputed')) <> cardinality(v_ids) THEN
+      PERFORM app.fail('MRS_INVALID', 'container_ids');
+    END IF;
+  ELSE
+    SELECT array_agg(c.id ORDER BY c.container_no) INTO v_ids
+      FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id
+      JOIN public.container_return_ops ro ON ro.container_id = c.id
+     WHERE t.org_id = v_org AND t.branch_id = p_branch AND t.cancelled_at IS NULL AND NOT coalesce(t.is_draft, false)
+       AND c.return_status IN ('pending','evidence_submitted','disputed') AND NOT ro.shipper_owned
+       AND (ro.owner_user_id = auth.uid() OR ro.backup_user_id = auth.uid())
+       -- only the containers whose other person (the backup, or the responsible person) is the receiver or not set
+       AND (CASE WHEN ro.owner_user_id = auth.uid() THEN ro.backup_user_id ELSE ro.owner_user_id END IS NULL
+            OR v_to = CASE WHEN ro.owner_user_id = auth.uid() THEN ro.backup_user_id ELSE ro.owner_user_id END);
+  END IF;
+  IF v_ids IS NULL OR cardinality(v_ids) = 0 THEN PERFORM app.fail('MRS_INVALID', 'no_containers'); END IF;
+  -- «البديل يؤكد استلام كل حالة»: a container with a responsible person or a backup is handed only to one of them (the
+  -- receiver confirms each case); a container with neither may go to any staff member of the branch
+  IF EXISTS (SELECT 1 FROM public.container_return_ops ro
+              WHERE ro.container_id = ANY (v_ids) AND (ro.owner_user_id IS NOT NULL OR ro.backup_user_id IS NOT NULL)
+                AND v_to IS DISTINCT FROM ro.owner_user_id AND v_to IS DISTINCT FROM ro.backup_user_id) THEN
+    PERFORM app.fail('MRS_INVALID', 'not_backup');
+  END IF;
+  INSERT INTO public.shift_handovers (org_id, branch_id, from_user_id, to_user_id, note)
+  VALUES (v_org, p_branch, auth.uid(), v_to, app.ptext(p, 'note', 1000)) RETURNING * INTO h;
+  INSERT INTO public.shift_handover_items (org_id, handover_id, transaction_id, container_id, summary)
+  SELECT v_org, h.id, c.transaction_id, c.id, left((app.creg_last_next_action(c.id) ->> 'next_action'), 500)
+    FROM public.containers c WHERE c.id = ANY (v_ids);
+  v_res := app.creg_handover_json(h);
+  RETURN app.idem_finish('start_shift_handover', v_key, v_res);
+END $$;
+
+-- confirm_handover_item(p_item, p {note?}) — ONLY the receiving person confirms a case (MRS_FORBIDDEN not_receiver otherwise);
+--   a follow-up row 'handover' is written; the handover closes when every case is confirmed. → the handover
+CREATE OR REPLACE FUNCTION public.confirm_handover_item(p_item uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE i public.shift_handover_items; h public.shift_handovers;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  p := coalesce(p, '{}'::jsonb);
+  IF jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['note']);
+  SELECT * INTO i FROM public.shift_handover_items x WHERE x.id = p_item;
+  IF i.id IS NULL OR NOT app.has_tx_role(i.transaction_id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'handover_item'); END IF;
+  SELECT * INTO h FROM public.shift_handovers x WHERE x.id = i.handover_id FOR UPDATE;
+  IF h.to_user_id IS DISTINCT FROM auth.uid() THEN PERFORM app.fail('MRS_FORBIDDEN', 'not_receiver'); END IF;
+  SELECT * INTO i FROM public.shift_handover_items x WHERE x.id = p_item FOR UPDATE;
+  IF i.confirmed_at IS NOT NULL THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'confirmed'); END IF;
+  UPDATE public.shift_handover_items x SET confirmed_at = now(), confirmed_by = auth.uid(), confirm_note = app.ptext(p, 'note', 1000)
+   WHERE x.id = i.id RETURNING * INTO i;
+  INSERT INTO public.container_followups (org_id, transaction_id, container_id, kind, note, created_by)
+  VALUES (i.org_id, i.transaction_id, i.container_id, 'handover', coalesce(i.confirm_note, 'handover'), auth.uid());
+  IF NOT EXISTS (SELECT 1 FROM public.shift_handover_items x WHERE x.handover_id = h.id AND x.confirmed_at IS NULL) THEN
+    UPDATE public.shift_handovers x SET closed_at = now() WHERE x.id = h.id RETURNING * INTO h;
+  END IF;
+  RETURN app.creg_handover_json(h);
+END $$;
+
+-- list_shift_handovers(p_org, p {branch_id?, status? open (default) | all, limit? ≤ 200}) — staff (branch scope): {items}
+CREATE OR REPLACE FUNCTION public.list_shift_handovers(p_org uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE f jsonb := coalesce(p, '{}'::jsonb); v_scope uuid[]; v_branch uuid; v_status text; v_lim int;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.rpt_gate_staff(p_org);
+  IF jsonb_typeof(f) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'filters'); END IF;
+  PERFORM app.only_keys(f, ARRAY['branch_id','status','limit']);
+  v_scope := app.rpt_scope(p_org, app.staff_roles());
+  v_branch := app.puuid(f, 'branch_id');
+  v_status := coalesce(app.ptext(f, 'status', 10), 'open');
+  IF v_status NOT IN ('open','all') THEN PERFORM app.fail('MRS_INVALID', 'status'); END IF;
+  v_lim := coalesce(app.pnum(f, 'limit', 200)::int, 50);
+  RETURN jsonb_build_object('items', coalesce((SELECT jsonb_agg(app.creg_handover_json(h) ORDER BY h.created_at DESC, h.id) FROM (
+      SELECT x.* FROM public.shift_handovers x
+       WHERE x.org_id = p_org AND (v_scope IS NULL OR x.branch_id = ANY (v_scope)) AND (v_branch IS NULL OR x.branch_id = v_branch)
+         AND (v_status = 'all' OR x.closed_at IS NULL)
+       ORDER BY x.created_at DESC, x.id LIMIT v_lim) h), '[]'::jsonb),
+    -- the staff of each branch in the caller's scope (to pick the receiving person / the owner of a next action)
+    'staff', coalesce((SELECT jsonb_agg(jsonb_build_object('branch_id', s.branch_id, 'user_id', s.user_id, 'full_name', s.full_name)
+                                ORDER BY s.branch_id, s.full_name NULLS LAST, s.user_id)
+                         FROM (SELECT DISTINCT br.id AS branch_id, m.user_id, pr.full_name
+                                 FROM public.branches br JOIN public.memberships m ON m.org_id = br.org_id
+                                 LEFT JOIN public.profiles pr ON pr.id = m.user_id
+                                WHERE br.org_id = p_org AND br.is_active AND (v_scope IS NULL OR br.id = ANY (v_scope))
+                                  AND (v_branch IS NULL OR br.id = v_branch)
+                                  AND app.creg_is_branch_staff(m.user_id, p_org, br.id)) s), '[]'::jsonb),
+    'me', auth.uid());
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 13. RPC — the next action (the only way the register's alerts close)
+-- ---------------------------------------------------------------------
+-- record_next_action(p {container_ids, next_action, owner_user_id, due_at, note?, idempotencyKey?}) — transport writers of every
+--   container's branch: what will be done, who does it (staff of each container's branch), by when (not in the past).
+--   One follow-up row per container; the alerts of those containers go away at the next refresh. → {items}
+CREATE OR REPLACE FUNCTION public.record_next_action(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_ids uuid[]; v_key uuid; v_replay jsonb; v_org uuid; v_due timestamptz; v_owner uuid; v_res jsonb; c public.containers;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['container_ids','next_action','owner_user_id','due_at','note','idempotencyKey']);
+  v_ids := app.creg_containers_of(p, app.transport_writer_roles());
+  SELECT x.org_id INTO v_org FROM public.containers x WHERE x.id = v_ids[1];
+  v_key := app.idem_key_from(p);
+  v_replay := app.idem_begin('record_next_action', v_key, p - 'idempotencyKey', v_org);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  IF app.ptext(p, 'next_action', 300) IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'next_action'); END IF;
+  v_owner := app.puuid(p, 'owner_user_id');
+  IF v_owner IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'owner_user_id'); END IF;
+  v_due := app.pts(p, 'due_at');
+  IF v_due IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'due_at'); END IF;
+  IF v_due < now() THEN PERFORM app.fail('MRS_INVALID', 'due_at'); END IF;
+  WITH ins AS (
+    INSERT INTO public.container_followups (org_id, transaction_id, container_id, kind, note, next_action, action_owner_id, action_due_at, created_by)
+    SELECT x.org_id, x.transaction_id, x.id, 'next_action', app.ptext(p, 'note', 1000), app.ptext(p, 'next_action', 300), v_owner, v_due, auth.uid()
+      FROM public.containers x WHERE x.id = ANY (v_ids)
+    RETURNING *)
+  SELECT jsonb_build_object('items', jsonb_agg(app.creg_na_json(ins) ORDER BY ins.container_id)) INTO v_res FROM ins;
+  FOR c IN SELECT * FROM public.containers x WHERE x.id = ANY (v_ids) ORDER BY x.id LOOP
+    PERFORM app.creg_ops_row(c);
+    UPDATE public.container_return_ops x SET updated_at = now() WHERE x.container_id = c.id;
+  END LOOP;
+  RETURN app.idem_finish('record_next_action', v_key, v_res);
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 14. the register reader: SOC left out; + responsible / backup, custody, route, pickup, the last next action; new tiles
+-- ---------------------------------------------------------------------
+-- from 20261225000100_creg_cannot_return.sql (latest), lines changed are marked «CR4»
+CREATE OR REPLACE FUNCTION public.containers_register(p_org uuid, p_filters jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE f jsonb := coalesce(p_filters, '{}'::jsonb); v_scope uuid[]; v_branch uuid; v_status text; v_tile text; v_q text; v_qs text;
+  v_lim int; v_off int; v_today date := app.creg_day(now()); v_lead int; v_hours int; v_src text; v_res jsonb;
+  v_last_h int; v_soc int;                                                                                              -- CR4
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.rpt_gate_staff(p_org);
+  IF jsonb_typeof(f) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'filters'); END IF;
+  PERFORM app.only_keys(f, ARRAY['status','tile','q','branch_id','limit','offset']);
+  v_scope := app.rpt_scope(p_org, app.staff_roles());
+  v_branch := app.puuid(f, 'branch_id');
+  IF v_branch IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.branches b WHERE b.id = v_branch AND b.org_id = p_org) THEN
+    PERFORM app.fail('MRS_INVALID', 'branch_id');
+  END IF;
+  v_status := coalesce(app.ptext(f, 'status', 10), 'open');
+  IF v_status NOT IN ('open','closed','all') THEN PERFORM app.fail('MRS_INVALID', 'status'); END IF;
+  v_tile := app.ptext(f, 'tile', 20);
+  IF v_tile IS NOT NULL AND v_tile NOT IN ('overdue','no_deadline','due_soon','proof','rx','stale','lfd_conflict','no_lfd','cannot_return', -- CR4
+                                           'temp_yard','on_way','no_owner','miss_driver','impossible') THEN             -- CR4
+    PERFORM app.fail('MRS_INVALID', 'tile');
+  END IF;
+  v_q := app.ptext(f, 'q', 80);
+  v_qs := CASE WHEN v_q IS NULL THEN NULL ELSE '%' || replace(app.norm_name(v_q), ' ', '') || '%' END;
+  v_lim := coalesce(app.pnum(f, 'limit', 2000)::int, 2000);
+  v_off := coalesce(app.pnum(f, 'offset', 1000000)::int, 0);
+  IF v_lim < 1 THEN PERFORM app.fail('MRS_INVALID', 'limit'); END IF;
+  v_lead := (app.empty_return_rules(p_org) ->> 'lead_days')::int;
+  v_hours := (app.creg_rules(p_org) ->> 'not_updated_hours')::int;
+  v_src := CASE WHEN v_hours IS NOT NULL THEN 'setting' END;
+  IF v_hours IS NULL THEN
+    v_hours := (app.status_aging_rules(p_org) -> 'empty_return' ->> 'warning_hours')::int;
+    v_src := CASE WHEN v_hours IS NOT NULL THEN 'aging' END;
+  END IF;
+  -- the last escalation level (hours) and the shipper-owned containers left out of the register (branch scope)         -- CR4
+  v_last_h := (SELECT min((e #>> '{}')::int) FROM jsonb_array_elements(app.creg_rules(p_org) -> 'escalation_hours') e); -- CR4
+  v_soc := (SELECT count(*)::int FROM public.container_return_ops ro JOIN public.transactions t ON t.id = ro.transaction_id -- CR4
+             WHERE ro.org_id = p_org AND ro.shipper_owned AND (v_scope IS NULL OR t.branch_id = ANY (v_scope))           -- CR4
+               AND (v_branch IS NULL OR t.branch_id = v_branch));                                                       -- CR4
+  WITH base AS (
+    SELECT c.*, t.ref AS t_ref, t.branch_id AS t_branch, t.client_id AS t_client, t.mode AS t_mode, t.operation AS t_operation,
+           t.cargo_unit_type AS t_cargo, t.bl_number AS t_bl, t.house_bl_number AS t_house, t.operational_status AS t_status,
+           t.status_changed_at AS t_changed, t.port_code AS t_port, cl.name_ar AS cl_ar, cl.name_en AS cl_en,
+           y.name_ar AS y_ar, y.name_en AS y_en, ft AS ft_row, ft.id AS ft_id, ft.plan_lfd AS ft_plan, ft.lfd_conflict AS ft_conflict,
+           ft.updated_at AS ft_updated,
+           c.return_status IN ('pending','evidence_submitted','disputed') AS is_open,
+           (c.gate_out_at IS NOT NULL OR c.delivered_at IS NOT NULL OR c.operational_state IN ('gated_out','delivered')) AS is_out,
+           (SELECT jsonb_build_object('id', r.id, 'status', r.status, 'created_at', r.created_at, 'sent_at', r.sent_at)
+              FROM public.return_extension_requests r
+             WHERE c.id = ANY (r.container_ids) AND r.status IN ('draft','sent')
+             ORDER BY (r.status = 'sent') DESC, r.created_at DESC LIMIT 1) AS rx,
+           EXISTS (SELECT 1 FROM public.empty_return_proofs pr WHERE pr.container_id = c.id AND pr.status IN ('pending_review','unreadable')) AS has_proof, -- CR3
+           (SELECT app.creg_cr_json(k) FROM public.container_cannot_return k WHERE k.container_id = c.id AND k.ended_at IS NULL) AS cr_open, -- CR4
+           ro AS ro_row, ro.owner_user_id AS ro_owner, ro.route_state AS ro_route, ro.updated_at AS ro_updated,        -- CR4
+           ky AS ky_row, ky.id AS ky_id, coalesce(ky.planned_pickup_at, ro.empty_pickup_at) AS pick_at,               -- CR4
+           app.creg_due_at(ft.plan_lfd, c.return_deadline) AS due_at,                                                 -- CR4
+           -- CR4: overdue / due soon plan on the earlier of the last free day plan and the return deadline
+           least(ft.plan_lfd, c.return_deadline) AS return_deadline_plan,                                             -- CR4
+           (SELECT max(fu.occurred_at) FROM public.container_followups fu WHERE fu.container_id = c.id) AS fu_last     -- CR4
+      FROM public.containers c
+      JOIN public.transactions t ON t.id = c.transaction_id
+      LEFT JOIN public.clients cl ON cl.id = t.client_id
+      LEFT JOIN public.parties y ON y.id = c.return_yard_party_id
+      LEFT JOIN public.container_free_time ft ON ft.container_id = c.id
+      LEFT JOIN public.container_return_ops ro ON ro.container_id = c.id                                              -- CR4
+      LEFT JOIN public.temp_yard_custody ky ON ky.container_id = c.id AND ky.out_at IS NULL                           -- CR4
+     WHERE c.org_id = p_org AND t.org_id = p_org AND t.mode = 'sea' AND NOT coalesce(t.is_draft, false) AND t.cancelled_at IS NULL
+       AND coalesce(t.cargo_unit_type, 'container') <> 'roro' AND c.container_type IS DISTINCT FROM 'LCL'
+       AND NOT coalesce(ro.shipper_owned, false)                                                                      -- CR4
+       AND (v_scope IS NULL OR t.branch_id = ANY (v_scope))
+       AND (v_branch IS NULL OR t.branch_id = v_branch)
+  ), flagged AS (
+    SELECT b.*,
+           (b.is_open AND b.return_deadline_plan < v_today) AS f_overdue,                                               -- CR4
+           (b.return_status = 'pending' AND b.is_out AND b.return_deadline IS NULL AND b.returned_at IS NULL) AS f_no_deadline,
+           (b.is_open AND b.return_deadline_plan IS NOT NULL AND v_lead IS NOT NULL AND b.return_deadline_plan >= v_today -- CR4
+              AND b.return_deadline_plan <= v_today + v_lead) AS f_due_soon,                                          -- CR4
+           (b.is_open AND (b.return_status = 'evidence_submitted' OR b.has_proof)) AS f_proof,
+           (b.is_open AND b.rx IS NOT NULL) AS f_rx,
+           (b.is_open AND v_hours IS NOT NULL
+              AND (CASE WHEN v_src = 'setting' THEN (b.is_out OR b.t_status = 'empty_return') ELSE b.t_status = 'empty_return' END)
+              AND now() - greatest(b.t_changed, b.updated_at, b.ft_updated, b.ro_updated, b.fu_last) >= make_interval(hours => v_hours)) AS f_stale, -- CR4
+           (b.is_open AND coalesce(b.ft_conflict, false)) AS f_lfd_conflict,
+           (b.is_open AND b.ft_plan IS NULL) AS f_no_lfd,                                                               -- CR3
+           (b.is_open AND b.cr_open IS NOT NULL) AS f_cannot_return,                                                    -- CR4
+           (b.is_open AND b.ky_id IS NOT NULL) AS f_temp_yard,                                                          -- CR4
+           (b.is_open AND b.ky_id IS NULL AND b.ro_route = 'on_way_to_return') AS f_on_way,                             -- CR4
+           (b.is_open AND b.is_out AND b.ro_owner IS NULL) AS f_no_owner,                                               -- CR4
+           (b.is_open AND b.pick_at IS NOT NULL AND b.due_at IS NOT NULL AND b.pick_at > b.due_at) AS f_miss_driver,    -- CR4
+           (b.is_open AND b.is_out AND b.due_at IS NOT NULL AND ((b.pick_at IS NOT NULL AND b.pick_at > b.due_at)       -- CR4
+              OR (b.pick_at IS NULL AND v_last_h IS NOT NULL AND b.due_at - now() <= make_interval(hours => v_last_h)))) AS f_impossible -- CR4
+      FROM base b
+  ), shown AS (
+    SELECT x.* FROM flagged x
+     WHERE (v_status = 'all' OR (v_status = 'open' AND x.is_open) OR (v_status = 'closed' AND x.return_status IN ('returned_verified','waived')))
+       AND (v_tile IS NULL OR (CASE v_tile WHEN 'overdue' THEN x.f_overdue WHEN 'no_deadline' THEN x.f_no_deadline
+                                 WHEN 'due_soon' THEN x.f_due_soon WHEN 'proof' THEN x.f_proof WHEN 'rx' THEN x.f_rx
+                                 WHEN 'stale' THEN x.f_stale WHEN 'lfd_conflict' THEN x.f_lfd_conflict WHEN 'no_lfd' THEN x.f_no_lfd -- CR3
+                                 WHEN 'cannot_return' THEN x.f_cannot_return WHEN 'temp_yard' THEN x.f_temp_yard WHEN 'on_way' THEN x.f_on_way -- CR4
+                                 WHEN 'no_owner' THEN x.f_no_owner WHEN 'miss_driver' THEN x.f_miss_driver WHEN 'impossible' THEN x.f_impossible END)) -- CR4
+       AND (v_qs IS NULL OR replace(app.norm_name(concat_ws(' ', x.container_no, x.t_ref, x.t_bl, x.t_house, x.cl_ar, x.cl_en,
+                                                             x.return_location, x.y_ar, x.y_en)), ' ', '') LIKE v_qs)
+  ), page AS (
+    SELECT s.* FROM shown s
+     ORDER BY CASE WHEN v_status = 'closed' THEN 0 WHEN s.f_overdue THEN 0 WHEN s.f_no_deadline OR s.f_miss_driver THEN 1 WHEN s.f_cannot_return THEN 2 WHEN s.f_temp_yard OR s.f_on_way THEN 3 WHEN s.f_no_owner OR s.f_stale THEN 4 ELSE 9 END, -- CR4
+              CASE WHEN v_status = 'closed' THEN s.returned_at END DESC NULLS LAST,
+              s.return_deadline NULLS FIRST, s.container_no, s.id
+     LIMIT v_lim OFFSET v_off
+  )
+  SELECT jsonb_build_object(
+    'items', coalesce((SELECT jsonb_agg(jsonb_build_object(
+        'id', p.id, 'transaction_id', p.transaction_id, 'container_no', p.container_no, 'container_type', p.container_type,
+        'size_type', p.size_type, 'bl_id', p.bl_id, 'operational_state', p.operational_state, 'gate_out_at', p.gate_out_at,
+        'delivered_at', p.delivered_at, 'return_deadline', p.return_deadline, 'return_location', p.return_location,
+        'return_yard_party_id', p.return_yard_party_id, 'return_status', p.return_status, 'returned_at', p.returned_at,
+        'evidence_received_at', p.evidence_received_at, 'updated_at', p.updated_at, 'created_at', p.created_at,
+        'transactions', jsonb_build_object('id', p.transaction_id, 'ref', p.t_ref, 'branch_id', p.t_branch, 'client_id', p.t_client,
+            'mode', p.t_mode, 'operation', p.t_operation, 'cargo_unit_type', p.t_cargo, 'bl_number', p.t_bl, 'house_bl_number', p.t_house,
+            'is_draft', false, 'cancelled_at', NULL, 'operational_status', p.t_status, 'status_changed_at', p.t_changed, 'port_code', p.t_port,
+            'clients', CASE WHEN p.t_client IS NULL THEN NULL ELSE jsonb_build_object('name_ar', p.cl_ar, 'name_en', p.cl_en) END),
+        'parties', CASE WHEN p.return_yard_party_id IS NULL THEN NULL ELSE jsonb_build_object('name_ar', p.y_ar, 'name_en', p.y_en) END,
+        'empty_return_proofs', coalesce((SELECT jsonb_agg(jsonb_build_object('id', pr.id, 'status', pr.status, 'created_at', pr.created_at) ORDER BY pr.created_at)
+                                           FROM public.empty_return_proofs pr WHERE pr.container_id = p.id), '[]'::jsonb),
+        -- the container's own B/L, else the transaction's primary B/L (own = false)
+        'bl', (SELECT jsonb_build_object('id', b.id, 'number', b.bl_number, 'own', p.bl_id IS NOT NULL, 'agent', CASE WHEN pa.id IS NULL THEN NULL
+                        ELSE jsonb_build_object('id', pa.id, 'name_ar', pa.name_ar, 'name_en', pa.name_en) END)
+                 FROM public.bills_of_lading b LEFT JOIN public.parties pa ON pa.id = b.shipping_agent_id
+                WHERE b.id = coalesce(p.bl_id, (SELECT tb.bl_id FROM public.transaction_bls tb
+                                                  WHERE tb.transaction_id = p.transaction_id AND tb.is_primary LIMIT 1))),
+        'free_time', CASE WHEN p.ft_id IS NULL THEN NULL ELSE app.creg_ft_json(p.ft_row) END,
+        'extensions', app.creg_extensions(p.id),
+        'rx', p.rx, 'cannot_return', p.cr_open,                                                                         -- CR3
+        'ops', app.creg_ops_json(p.ro_row), 'custody', CASE WHEN p.ky_id IS NULL THEN NULL ELSE app.creg_custody_json(p.ky_row) END, -- CR4
+        'route_state', CASE WHEN p.return_status = 'returned_verified' THEN 'returned' ELSE p.ro_route END,            -- CR4
+        'pickup_at', p.pick_at, 'due_at', p.due_at, 'next_action', app.creg_last_next_action(p.id),                     -- CR4
+        'flags', jsonb_build_object('overdue', p.f_overdue, 'no_deadline', p.f_no_deadline, 'due_soon', p.f_due_soon, 'proof', p.f_proof,
+                                    'rx', p.f_rx, 'stale', p.f_stale, 'lfd_conflict', p.f_lfd_conflict, 'no_lfd', p.f_no_lfd, -- CR3
+                                    'cannot_return', p.f_cannot_return, 'temp_yard', p.f_temp_yard, 'on_way', p.f_on_way, -- CR4
+                                    'no_owner', p.f_no_owner, 'miss_driver', p.f_miss_driver, 'impossible', p.f_impossible)) -- CR4
+        ORDER BY CASE WHEN v_status = 'closed' THEN 0 WHEN p.f_overdue THEN 0 WHEN p.f_no_deadline OR p.f_miss_driver THEN 1 WHEN p.f_cannot_return THEN 2 WHEN p.f_temp_yard OR p.f_on_way THEN 3 WHEN p.f_no_owner OR p.f_stale THEN 4 ELSE 9 END, -- CR4
+                 CASE WHEN v_status = 'closed' THEN p.returned_at END DESC NULLS LAST,
+                 p.return_deadline NULLS FIRST, p.container_no, p.id) FROM page p), '[]'::jsonb),
+    'total', (SELECT count(*)::int FROM shown),
+    'totals', (SELECT jsonb_build_object('open', count(*) FILTER (WHERE x.is_open)::int,
+                 'overdue', count(*) FILTER (WHERE x.f_overdue)::int, 'no_deadline', count(*) FILTER (WHERE x.is_open AND x.f_no_deadline)::int,
+                 'due_soon', count(*) FILTER (WHERE x.f_due_soon)::int, 'proof', count(*) FILTER (WHERE x.f_proof)::int,
+                 'rx', count(*) FILTER (WHERE x.f_rx)::int, 'stale', count(*) FILTER (WHERE x.f_stale)::int,
+                 'lfd_conflict', count(*) FILTER (WHERE x.f_lfd_conflict)::int, 'no_lfd', count(*) FILTER (WHERE x.f_no_lfd)::int, -- CR3
+                 'cannot_return', count(*) FILTER (WHERE x.f_cannot_return)::int,                                        -- CR4
+                 'temp_yard', count(*) FILTER (WHERE x.f_temp_yard)::int, 'on_way', count(*) FILTER (WHERE x.f_on_way)::int, -- CR4
+                 'no_owner', count(*) FILTER (WHERE x.f_no_owner)::int, 'miss_driver', count(*) FILTER (WHERE x.f_miss_driver)::int, -- CR4
+                 'impossible', count(*) FILTER (WHERE x.f_impossible)::int)                                              -- CR4
+                 FROM flagged x),
+    'truncated', (SELECT count(*) FROM shown) > v_off + (SELECT count(*) FROM page),
+    'today', v_today, 'lead_days', v_lead, 'stale_hours', v_hours, 'stale_source', v_src,                             -- CR4
+    'soc_excluded', v_soc, 'last_level_hours', v_last_h)                                                                -- CR4
+  INTO v_res;
+  RETURN v_res;
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 15. conversion: the five tables are deleted with the transactions
+-- ---------------------------------------------------------------------
+-- from 20261225000100_creg_cannot_return.sql (latest), lines changed are marked «CR4»
+CREATE OR REPLACE FUNCTION app.convert_delete_tables() RETURNS text[]
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT ARRAY[
+    -- intake / clients / access
+    'public.service_requests', 'public.clients', 'public.client_aliases', 'public.client_users', 'public.invitations',
+    'public.idempotency_keys', 'public.import_batches', 'public.import_rows', 'public.contact_messages',
+    -- operations
+    'public.tx_storage_overrides', 'public.container_storage',                                                    -- SG (20261206000100)
+    'public.container_free_time', 'public.return_extension_terms', 'public.return_extension_charges',            -- CR (20261224000100)
+    'public.free_time_rules',                                                                                     -- CR (20261224000100)
+    'public.container_cannot_return', 'public.container_return_changes', 'public.container_followups',  -- (20261225000100) -- CR3
+    'public.shift_handover_items', 'public.shift_handovers', 'public.temp_yard_recon', 'public.temp_yard_custody', 'public.container_return_ops', -- CR4
+    'public.tx_fee_invoices',                                                                                     -- FEE (20261218000100)
+    'public.archive_files', 'public.archive_groups', 'public.archive_batches',                                   -- AR (20261220000100)
+    'public.tx_mail_parts', 'public.tx_mail_messages',                                                            -- EM (20261222000100)
+    'public.inbox_items',                                                                                         -- IB (20261221000100)
+    'public.tx_action_answers',                                                                                   -- SA (20261216011100)
+    'public.transactions', 'public.transaction_events', 'public.transaction_bls', 'public.bills_of_lading',
+    'public.customs_declarations', 'public.containers', 'public.documents', 'public.document_extractions',
+    'public.document_matches',
+    'public.doc_batches', 'public.doc_batch_documents', 'public.transaction_shipment_data',
+    'public.shipment_invoice_items', 'public.shipment_packing_items',
+    'public.declaration_approvals', 'public.declaration_items', 'public.hs_reference',
+    'public.parties', 'public.party_ports',
+    'public.drivers', 'public.trucks', 'public.transport_trips', 'public.port_appointments',
+    'public.appointment_drafts', 'public.appointment_draft_cards', 'public.empty_return_proofs',
+    'public.demurrage_cases', 'public.operational_exceptions', 'public.operational_alerts',
+    -- costs (G4)
+    'public.cost_accruals', 'public.cost_adjustments', 'public.cost_allocations', 'public.client_charges',
+    'public.charge_collections', 'public.supplier_invoices', 'public.supplier_invoice_lines', 'public.supplier_payments',
+    'public.finance_documents',
+    'public.client_disbursements', 'public.disbursement_allocations', 'public.payment_documents',                -- PAY
+    'public.client_custody_entries',                                                                              -- PAY
+    -- billing (G5)
+    'public.billing_intents', 'public.billing_intent_lines', 'public.billing_review_items', 'public.billing_sync_jobs',
+    'public.billing_sync_attempts', 'public.daftra_client_links', 'public.daftra_mock_accounts',
+    'public.daftra_runs', 'public.daftra_client_import_rows', 'public.daftra_invoice_candidates',                -- L7
+    'public.daftra_supplier_links', 'public.daftra_purchase_drafts',                                              -- L7
+    'public.daftra_opening_searches',                                                                             -- AO (20261217000100)
+    -- inbox (G6b)
+    'public.msg_threads', 'public.msg_messages', 'public.msg_message_events', 'public.msg_attachments',
+    'public.msg_extractions', 'public.msg_summaries', 'public.msg_classifications', 'public.msg_ai_runs',
+    'public.msg_replies', 'public.msg_reply_versions', 'public.msg_reply_approvals', 'public.msg_outbound',
+    'public.msg_delivery_events', 'public.msg_jobs', 'public.msg_job_attempts', 'public.msg_thread_links',
+    'public.msg_contacts', 'public.msg_contact_addresses', 'public.msg_contact_authorizations', 'public.msg_mock_mailboxes',
+    -- legacy import (LI): staged rows, then the runs (transactions.import_run_id points to a run)
+    'public.legacy_import_rows', 'public.legacy_import_runs',
+    -- RX: empty-return extension requests
+    'public.return_extension_requests'
+  ]::text[]
+$$;
+
+-- ---------------------------------------------------------------------
+-- 16. privileges (app helpers are not exposed through the API; CREATE OR REPLACE keeps the re-created functions' privileges,
+--     restated here)
+-- ---------------------------------------------------------------------
+REVOKE EXECUTE ON FUNCTION app.creg_is_branch_staff(uuid, uuid, uuid), app.creg_tx_branch(uuid), app.creg_user_name(uuid),
+  app.creg_check_driver(uuid, uuid, text), app.tg_container_return_ops_before(), app.tg_temp_yard_custody_before(),
+  app.tg_temp_yard_recon_before(), app.tg_shift_handover_items_before(), app.tg_container_followups_next(), app.tg_containers_creg_custody(),
+  app.creg_ops_row(public.containers), app.creg_due_at(date, date), app.creg_ops_json(public.container_return_ops),
+  app.creg_custody_json(public.temp_yard_custody), app.creg_na_json(public.container_followups), app.creg_last_next_action(uuid),
+  app.creg_recon_lists(uuid, uuid, uuid, date), app.creg_arr_minus(text[], text[]), app.creg_recon_json(public.temp_yard_recon),
+  app.creg_handover_json(public.shift_handovers), app.creg_branch_writer(uuid), app.creg_alert_causes(uuid, timestamptz),
+  app.creg_lock_custody(uuid), app.convert_delete_tables()
+FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION app.alert_causes(uuid, timestamptz) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.resolve_alert(uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.resolve_alert(uuid, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.set_container_owners(uuid, jsonb), public.set_container_soc(uuid, jsonb), public.set_empty_pickup(uuid, jsonb),
+  public.set_container_route(uuid, jsonb), public.temp_yard_in(uuid, jsonb), public.set_custody_plan(uuid, jsonb),
+  public.confirm_driver_left(uuid, jsonb), public.temp_yard_out(uuid, jsonb), public.list_container_ops(uuid),
+  public.list_temp_yard_custody(uuid, jsonb), public.temp_yard_recon_prepare(uuid, uuid, date), public.temp_yard_recon_confirm(uuid, jsonb),
+  public.list_temp_yard_recon(uuid, jsonb), public.start_shift_handover(uuid, jsonb), public.confirm_handover_item(uuid, jsonb),
+  public.list_shift_handovers(uuid, jsonb), public.record_next_action(jsonb), public.containers_register(uuid, jsonb)
+FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.set_container_owners(uuid, jsonb), public.set_container_soc(uuid, jsonb), public.set_empty_pickup(uuid, jsonb),
+  public.set_container_route(uuid, jsonb), public.temp_yard_in(uuid, jsonb), public.set_custody_plan(uuid, jsonb),
+  public.confirm_driver_left(uuid, jsonb), public.temp_yard_out(uuid, jsonb), public.list_container_ops(uuid),
+  public.list_temp_yard_custody(uuid, jsonb), public.temp_yard_recon_prepare(uuid, uuid, date), public.temp_yard_recon_confirm(uuid, jsonb),
+  public.list_temp_yard_recon(uuid, jsonb), public.start_shift_handover(uuid, jsonb), public.confirm_handover_item(uuid, jsonb),
+  public.list_shift_handovers(uuid, jsonb), public.record_next_action(jsonb), public.containers_register(uuid, jsonb)
+TO authenticated;
+
+INSERT INTO public.schema_versions (version, name) VALUES ('20261226000100', 'creg_custody')
+ON CONFLICT (version) DO NOTHING;
+
+-- ===== migrations/20261227000100_creg_finance.sql =====
+-- =====================================================================
+-- 20261227000100_creg_finance — owner ج8 phase 5 (new-tx-flow-redesign-2026-12-01.md §ج8 item 5 + «قواعد»): the money side of
+-- the empty containers — the shipping line's container-charge invoice checked BEFORE approval against the last free day, the
+-- charge tiers of the line (per container type), the return date, the «تعذّر الرد» periods and the waivers; separate buckets
+-- (port storage, line detention, temporary yard, paid extension, damage, extra trip) that are never merged; one claim per wrong
+-- deduction, «قيد المراجعة» kept apart from «تحمّلها المكتب»; and the management numbers (daily open empties with an unknown place
+-- / deadline, the weekly agent response time, the monthly cost borne by the office per returned container).
+--   1. settings (status_labels; checked by triggers / RPCs against these rows, never by CHECK lists):
+--        container_charge_bucket (port_storage, line_detention, temp_yard, paid_extension, damage, extra_trip) ·
+--        charge_check_result (match, over, under, no_rule, incomplete, manual, soc) ·
+--        container_claim_status (under_review «قيد المراجعة», borne_by_office «تحمّلها المكتب», recovered, rejected) ·
+--        container_claim_reason (overcharge, cannot_return_days, waived, free_extension, not_ours, wrong_rate, other).
+--   2. public.line_charge_tiers — the charge tiers of a shipping line (a shipping_agent party) [+ port, + container type, + kind]:
+--        day from / to (day 1 = the first day after the last free day), net rate per day, currency, VAT rate, source_text +
+--        seen_on (REQUIRED: where the number came from and when it was seen), valid_from / valid_to, is_active (hidden, never
+--        deleted). Seeded EMPTY: no tariff of any line is in this file. FINANCE readers of the org read it (money); finance
+--        approvers of the whole org write it through save_line_charge_tier / set_line_charge_tier_active with a reason.
+--        Two active tiers of the same agent / port / type / kind whose days and validity overlap are refused (tier_overlap).
+--   3. public.container_charge_checks — one row per supplier-invoice line × container (finance readers of the container's
+--        branch; written only by the RPCs; audited): the bucket, the line's kind, what the invoice bills (days, period, net
+--        amount), what the office expects (days, excluded days, net amount) with the whole basis kept as JSON (last free day +
+--        its source, free extensions, the return date + its source, the «تعذّر الرد» periods, the paid-extension days, the
+--        waived cases, the tiers used, SOC), the result, who checked and when. The invoice line keeps its own figures; the
+--        link to the container is a manual pick (suggested from the line's container number). public.set_supplier_invoice_status
+--        is NOT changed: the check WARNS before approval (rule 15 «التنبيه بدل المنع»); the screen asks for a note (also when the
+--        check cannot be read). The summary recomputes each link (read only): a stored result that no longer holds is «stale».
+--        An agent date that differs and is not confirmed in writing makes the result «incomplete» (reason lfd_unconfirmed).
+--   4. public.container_claims — one claim per wrong deduction (finance readers of the branch; audited): invoice / line / check,
+--        bucket, reason, amount, evidence (documents of the same transaction), the staff statements «أُرسلت» / «ردّ الوكيل», the
+--        decision. under_review → recovered | rejected (finance writer + note) | borne_by_office (finance APPROVER + note + four
+--        eyes, app.fin_four_eyes). A decided claim never changes. Totals are per status and per currency, never mixed.
+--        The message to the agent is the phase-3 'agent_billing' draft (render only, nothing is sent from here).
+--   5. readers: invoice_charge_check (an invoice's lines, links, suggestions, results, summary), container_costs (the buckets
+--        of one container, each from its own records: demurrage_cases storage → port_storage, demurrage / detention →
+--        line_detention, return_extension_charges → paid_extension, cost_adjustments repair → damage, the return-place change's
+--        extra-trip reference → extra_trip, and the invoice lines linked here per bucket; a paid extension shared by several
+--        containers shows this container's equal share, the whole amount in shared_total), list_line_charge_tiers,
+--        list_container_claims, creg_metrics (counts for every staff member of the branch; money only for finance readers).
+--   6. conversion: app.convert_delete_tables re-created from 20261226000100 with a line marked «CR5» (+ the 3 tables); privileges.
+-- SENDING / STAGES / DAFTRA: nothing here sends a message, moves a transaction stage, writes public.containers or
+-- public.supplier_invoices, or writes to Daftra / billing (no daftra_*, billing_intents, daftra-sync). «تحت الفوترة» / «مغلقة» stay
+-- manual; the closing guard (containers_verified_chk + verify_empty_return_proof) is not touched.
+-- Re-runnable (IF NOT EXISTS, CREATE OR REPLACE, DROP … IF EXISTS + ADD, ON CONFLICT); re-running on itself leaves an identical
+-- catalog; changes no existing row (the new tables start empty).
+-- Re-pasting 20261226000100 (convert_delete_tables) after this file narrows it again: re-paste this file straight after.
+-- Down-path: re-create app.convert_delete_tables (20261226000100) verbatim; DROP FUNCTION the public RPCs and the app.cc_* helpers
+--   / trigger functions of this file; DROP TABLE public.container_claims, public.container_charge_checks, public.line_charge_tiers;
+--   DELETE FROM public.status_labels WHERE domain IN ('container_charge_bucket','charge_check_result','container_claim_status',
+--   'container_claim_reason'); DELETE FROM public.schema_versions WHERE version = '20261227000100'.
+--   No BEGIN/COMMIT (the SQL editor wraps the run).
+-- =====================================================================
+
+DO $guard$
+BEGIN
+  -- stops immediately if the Arabic text was pasted with the wrong encoding
+  IF 'جديد' <> U&'\062C\062F\064A\062F' THEN
+    RAISE EXCEPTION 'ENCODING ERROR: Arabic text was pasted incorrectly (not UTF-8). Nothing was changed.';
+  END IF;
+END $guard$;
+
+DO $pre$
+BEGIN
+  IF to_regclass('public.schema_versions') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM public.schema_versions WHERE version = '20261226000100') THEN
+    RAISE EXCEPTION 'CREG FINANCE preflight: apply creg_custody (20261226000100) first';
+  END IF;
+  IF to_regclass('public.supplier_invoices') IS NULL OR to_regclass('public.supplier_invoice_lines') IS NULL
+     OR to_regclass('public.demurrage_cases') IS NULL OR to_regclass('public.cost_adjustments') IS NULL
+     OR to_regclass('public.container_free_time') IS NULL OR to_regclass('public.container_cannot_return') IS NULL
+     OR to_regclass('public.container_return_ops') IS NULL OR to_regclass('public.return_extension_charges') IS NULL
+     OR to_regprocedure('app.fin_four_eyes(uuid,uuid)') IS NULL OR to_regprocedure('app.fin_lock_invoice(uuid,text[])') IS NULL
+     OR to_regprocedure('app.creg_agent_of(uuid)') IS NULL OR to_regprocedure('app.creg_day(timestamptz)') IS NULL THEN
+    RAISE EXCEPTION 'CREG FINANCE preflight: g4 costs / creg phase 2-4 objects missing';
+  END IF;
+END $pre$;
+
+SELECT set_config('lock_timeout', '5s', true);
+
+-- ---------------------------------------------------------------------
+-- 1. settings (value lists: rows, not CHECK lists)
+-- ---------------------------------------------------------------------
+INSERT INTO public.status_labels (domain, code, sort, label_ar, label_en, client_visible) VALUES
+  ('container_charge_bucket', 'port_storage', 1, 'أرضيات الميناء', 'Port storage', false),
+  ('container_charge_bucket', 'line_detention', 2, 'غرامة الخط (تأخير الحاوية)', 'Line detention / demurrage', false),
+  ('container_charge_bucket', 'temp_yard', 3, 'الساحة المؤقتة', 'Temporary yard', false),
+  ('container_charge_bucket', 'paid_extension', 4, 'تمديد مدفوع', 'Paid extension', false),
+  ('container_charge_bucket', 'damage', 5, 'أضرار', 'Damage', false),
+  ('container_charge_bucket', 'extra_trip', 6, 'رحلة إضافية', 'Extra trip', false),
+  ('charge_check_result', 'match', 1, 'مطابقة', 'Matches', false),
+  ('charge_check_result', 'over', 2, 'أعلى من المتوقع', 'Above the expected', false),
+  ('charge_check_result', 'under', 3, 'أقل من المتوقع', 'Below the expected', false),
+  ('charge_check_result', 'no_rule', 4, 'لا شريحة', 'No tier', false),
+  ('charge_check_result', 'incomplete', 5, 'بيانات ناقصة', 'Data missing', false),
+  ('charge_check_result', 'manual', 6, 'مراجعة يدوية', 'Manual review', false),
+  ('charge_check_result', 'soc', 7, 'حاوية ملك الشاحن (مستبعدة)', 'Shipper-owned (excluded)', false),
+  ('container_claim_status', 'under_review', 1, 'قيد المراجعة', 'Under review', false),
+  ('container_claim_status', 'borne_by_office', 2, 'تحمّلها المكتب', 'Borne by the office', false),
+  ('container_claim_status', 'recovered', 3, 'استُردّت', 'Recovered', false),
+  ('container_claim_status', 'rejected', 4, 'أُلغيت (لم تكن خطأ)', 'Withdrawn (not a mistake)', false),
+  ('container_claim_reason', 'overcharge', 1, 'مبلغ أعلى من الحساب', 'Billed above the calculation', false),
+  ('container_claim_reason', 'cannot_return_days', 2, 'أيام «تعذّر الرد» محسوبة', '«Could not return» days billed', false),
+  ('container_claim_reason', 'waived', 3, 'أيام معفاة محسوبة', 'Waived days billed', false),
+  ('container_claim_reason', 'free_extension', 4, 'تمديد مجاني محسوب', 'Free extension billed', false),
+  ('container_claim_reason', 'not_ours', 5, 'حاوية ليست لنا', 'Not our container', false),
+  ('container_claim_reason', 'wrong_rate', 6, 'سعر شريحة خاطئ', 'Wrong tier rate', false),
+  ('container_claim_reason', 'other', 9, 'سبب آخر', 'Other reason', false)
+ON CONFLICT (domain, code) DO NOTHING;
+
+-- ---------------------------------------------------------------------
+-- 2. the charge tiers of each shipping line (finance; seeded empty)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.line_charge_tiers (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id          uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  agent_party_id  uuid NOT NULL,
+  line_label      text CHECK (char_length(line_label) <= 80),
+  port_code       text REFERENCES public.customs_ports(code),
+  container_type  text CHECK (container_type ~ '^[A-Za-z0-9]{2,10}$'),
+  kind            text NOT NULL,
+  from_day        int NOT NULL CHECK (from_day BETWEEN 1 AND 3650),
+  to_day          int CHECK (to_day BETWEEN 1 AND 3650),
+  rate            numeric(12,2) NOT NULL CHECK (rate >= 0 AND rate <= 1000000),
+  currency        text NOT NULL DEFAULT 'SAR' CHECK (currency ~ '^[A-Z]{3}$'),
+  vat_rate        numeric(5,2) CHECK (vat_rate BETWEEN 0 AND 100),
+  source_text     text NOT NULL CHECK (char_length(source_text) BETWEEN 3 AND 300),
+  seen_on         date NOT NULL,
+  valid_from      date,
+  valid_to        date,
+  is_active       boolean NOT NULL DEFAULT true,
+  notes           text CHECK (char_length(notes) <= 500),
+  change_reason   text NOT NULL CHECK (char_length(change_reason) BETWEEN 1 AND 500),
+  created_by      uuid,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT line_charge_tiers_agent_fk FOREIGN KEY (agent_party_id, org_id) REFERENCES public.parties(id, org_id),
+  CONSTRAINT line_charge_tiers_days_chk CHECK (to_day IS NULL OR to_day >= from_day),
+  CONSTRAINT line_charge_tiers_valid_chk CHECK (valid_to IS NULL OR valid_from IS NULL OR valid_to >= valid_from),
+  UNIQUE (id, org_id)
+);
+CREATE INDEX IF NOT EXISTS line_charge_tiers_agent_idx ON public.line_charge_tiers (org_id, agent_party_id) WHERE is_active;
+COMMENT ON TABLE public.line_charge_tiers IS 'owner ج8 phase 5 (20261227000100): the container-charge tiers of a shipping agent (+ port, container type, kind), day 1 = the first day after the last free day, net rate per day, with the source and the date it was seen. Seeded empty; FINANCE readers of the org read; written only by save_line_charge_tier / set_line_charge_tier_active (finance approvers of the whole org + reason); hidden (is_active), never deleted.';
+
+CREATE OR REPLACE FUNCTION app.tg_line_charge_tiers_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NOT app.is_code('free_time_kind', NEW.kind) THEN PERFORM app.fail('MRS_INVALID', 'kind'); END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.parties pa WHERE pa.id = NEW.agent_party_id AND pa.org_id = NEW.org_id
+                    AND 'shipping_agent' = ANY (pa.kinds)) THEN
+    PERFORM app.fail('MRS_INVALID', 'agent_party_id');
+  END IF;
+  NEW.line_label := nullif(btrim(coalesce(NEW.line_label, '')), '');
+  NEW.source_text := btrim(NEW.source_text);
+  NEW.notes := nullif(btrim(coalesce(NEW.notes, '')), '');
+  NEW.container_type := nullif(btrim(coalesce(NEW.container_type, '')), '');
+  -- one active tier per agent / port / type / kind for a given day number on any date (serialised per org + agent so two
+  -- saves cannot both pass)
+  IF NEW.is_active THEN PERFORM pg_advisory_xact_lock(hashtext('creg_lct:' || NEW.org_id || ':' || NEW.agent_party_id)); END IF;
+  IF NEW.is_active AND EXISTS (
+       SELECT 1 FROM public.line_charge_tiers r
+        WHERE r.org_id = NEW.org_id AND r.id <> NEW.id AND r.is_active AND r.agent_party_id = NEW.agent_party_id
+          AND r.port_code IS NOT DISTINCT FROM NEW.port_code AND r.container_type IS NOT DISTINCT FROM NEW.container_type
+          AND r.kind = NEW.kind
+          AND int4range(r.from_day, r.to_day, '[]') && int4range(NEW.from_day, NEW.to_day, '[]')
+          AND daterange(r.valid_from, r.valid_to, '[]') && daterange(NEW.valid_from, NEW.valid_to, '[]')) THEN
+    PERFORM app.fail('MRS_INVALID', 'tier_overlap');
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_lct_before ON public.line_charge_tiers;
+CREATE TRIGGER trg_lct_before BEFORE INSERT OR UPDATE ON public.line_charge_tiers
+  FOR EACH ROW EXECUTE FUNCTION app.tg_line_charge_tiers_before();
+
+-- ---------------------------------------------------------------------
+-- 3. the check of an invoice line against a container (finance; one row per line × container)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.container_charge_checks (
+  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id               uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  transaction_id       uuid NOT NULL,
+  container_id         uuid NOT NULL,
+  supplier_invoice_id  uuid NOT NULL,
+  invoice_line_id      uuid NOT NULL,
+  bucket               text NOT NULL,
+  kind                 text,
+  billed_days          int CHECK (billed_days BETWEEN 0 AND 3650),
+  billed_from          date,
+  billed_to            date,
+  billed_amount        numeric(14,2) CHECK (billed_amount >= 0),
+  expected_days        int,
+  excluded_days        int,
+  expected_amount      numeric(14,2),
+  currency             text CHECK (currency ~ '^[A-Z]{3}$'),
+  basis                jsonb,
+  result               text,
+  checked_by           uuid,
+  checked_at           timestamptz,
+  note                 text CHECK (char_length(note) <= 1000),
+  is_active            boolean NOT NULL DEFAULT true,
+  change_reason        text CHECK (char_length(change_reason) <= 500),
+  created_by           uuid,
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  updated_at           timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT container_charge_checks_uniq UNIQUE (invoice_line_id, container_id),
+  CONSTRAINT container_charge_checks_container_fk FOREIGN KEY (container_id, transaction_id)
+    REFERENCES public.containers(id, transaction_id) ON DELETE CASCADE,
+  CONSTRAINT container_charge_checks_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT container_charge_checks_invoice_fk FOREIGN KEY (supplier_invoice_id, org_id) REFERENCES public.supplier_invoices(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT container_charge_checks_line_fk FOREIGN KEY (invoice_line_id, supplier_invoice_id)
+    REFERENCES public.supplier_invoice_lines(id, supplier_invoice_id) ON DELETE CASCADE,
+  CONSTRAINT container_charge_checks_period_chk CHECK (billed_to IS NULL OR billed_from IS NULL OR billed_to >= billed_from),
+  CONSTRAINT container_charge_checks_checked_chk CHECK ((result IS NULL) = (checked_at IS NULL)),
+  UNIQUE (id, org_id)
+);
+CREATE INDEX IF NOT EXISTS container_charge_checks_invoice_idx ON public.container_charge_checks (supplier_invoice_id);
+CREATE INDEX IF NOT EXISTS container_charge_checks_container_idx ON public.container_charge_checks (container_id);
+CREATE INDEX IF NOT EXISTS container_charge_checks_tx_idx ON public.container_charge_checks (transaction_id);
+COMMENT ON TABLE public.container_charge_checks IS 'owner ج8 phase 5 (20261227000100): a supplier-invoice line linked to a container (bucket + kind) with what it bills and what the office expects (last free day, return date, «تعذّر الرد», waivers, tiers) and the result. FINANCE readers of the container''s branch; written only by the RPCs; audited. Never changes the invoice or its approval.';
+
+CREATE OR REPLACE FUNCTION app.tg_container_charge_checks_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NOT app.is_code('container_charge_bucket', NEW.bucket) THEN PERFORM app.fail('MRS_INVALID', 'bucket'); END IF;
+  IF NEW.kind IS NOT NULL AND NOT app.is_code('free_time_kind', NEW.kind) THEN PERFORM app.fail('MRS_INVALID', 'kind'); END IF;
+  IF NEW.result IS NOT NULL AND NOT app.is_code('charge_check_result', NEW.result) THEN PERFORM app.fail('MRS_INVALID', 'result'); END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.supplier_invoice_lines l WHERE l.id = NEW.invoice_line_id AND l.org_id = NEW.org_id) THEN
+    PERFORM app.fail('MRS_INVALID', 'invoice_line_id');
+  END IF;
+  NEW.note := nullif(btrim(coalesce(NEW.note, '')), '');
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_ccc_before ON public.container_charge_checks;
+CREATE TRIGGER trg_ccc_before BEFORE INSERT OR UPDATE ON public.container_charge_checks
+  FOR EACH ROW EXECUTE FUNCTION app.tg_container_charge_checks_before();
+
+-- ---------------------------------------------------------------------
+-- 4. one claim per wrong deduction (finance)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.container_claims (
+  id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id                 uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+  transaction_id         uuid NOT NULL,
+  container_id           uuid NOT NULL,
+  supplier_invoice_id    uuid NOT NULL,
+  invoice_line_id        uuid,
+  check_id               uuid,
+  bucket                 text NOT NULL,
+  reason                 text NOT NULL,
+  amount                 numeric(14,2) NOT NULL CHECK (amount > 0 AND amount <= 100000000),
+  currency               text NOT NULL DEFAULT 'SAR' CHECK (currency ~ '^[A-Z]{3}$'),
+  evidence_document_ids  uuid[] NOT NULL DEFAULT '{}'::uuid[] CHECK (cardinality(evidence_document_ids) <= 20),
+  note                   text NOT NULL CHECK (char_length(note) BETWEEN 1 AND 1000),
+  status                 text NOT NULL DEFAULT 'under_review',
+  sent_at                timestamptz,
+  sent_by                uuid,
+  agent_answer           text CHECK (char_length(agent_answer) <= 1000),
+  answered_at            timestamptz,
+  decision_note          text CHECK (char_length(decision_note) <= 1000),
+  decided_by             uuid,
+  decided_at             timestamptz,
+  created_by             uuid,
+  created_at             timestamptz NOT NULL DEFAULT now(),
+  updated_at             timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT container_claims_container_fk FOREIGN KEY (container_id, transaction_id)
+    REFERENCES public.containers(id, transaction_id) ON DELETE CASCADE,
+  CONSTRAINT container_claims_tx_fk FOREIGN KEY (transaction_id, org_id) REFERENCES public.transactions(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT container_claims_invoice_fk FOREIGN KEY (supplier_invoice_id, org_id) REFERENCES public.supplier_invoices(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT container_claims_line_fk FOREIGN KEY (invoice_line_id, supplier_invoice_id)
+    REFERENCES public.supplier_invoice_lines(id, supplier_invoice_id) ON DELETE CASCADE,
+  CONSTRAINT container_claims_check_fk FOREIGN KEY (check_id, org_id) REFERENCES public.container_charge_checks(id, org_id) ON DELETE CASCADE,
+  CONSTRAINT container_claims_decided_chk CHECK ((status = 'under_review') = (decided_at IS NULL)
+                                                 AND (decided_at IS NULL) = (decided_by IS NULL)
+                                                 AND (decided_at IS NULL OR decision_note IS NOT NULL)),
+  CONSTRAINT container_claims_sent_chk CHECK ((sent_at IS NULL) = (sent_by IS NULL)),
+  UNIQUE (id, org_id)
+);
+CREATE INDEX IF NOT EXISTS container_claims_tx_idx ON public.container_claims (transaction_id);
+CREATE INDEX IF NOT EXISTS container_claims_status_idx ON public.container_claims (org_id, status);
+CREATE INDEX IF NOT EXISTS container_claims_invoice_idx ON public.container_claims (supplier_invoice_id);
+-- one open claim per check
+CREATE UNIQUE INDEX IF NOT EXISTS container_claims_open_check_uidx ON public.container_claims (check_id)
+  WHERE status = 'under_review' AND check_id IS NOT NULL;
+COMMENT ON TABLE public.container_claims IS 'owner ج8 phase 5 (20261227000100): one claim per wrong deduction on a line''s container-charge invoice. under_review «قيد المراجعة» → recovered | rejected | borne_by_office «تحمّلها المكتب» (finance approver + note + four eyes). FINANCE readers of the branch; written only by the RPCs; audited; a decided claim never changes.';
+
+CREATE OR REPLACE FUNCTION app.tg_container_claims_before() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE d uuid;
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.status <> 'under_review' THEN PERFORM app.fail('MRS_IMMUTABLE', 'claim_decided'); END IF;
+  IF NOT app.is_code('container_claim_status', NEW.status) THEN PERFORM app.fail('MRS_INVALID', 'status'); END IF;
+  IF NOT app.is_code('container_charge_bucket', NEW.bucket) THEN PERFORM app.fail('MRS_INVALID', 'bucket'); END IF;
+  IF NOT app.is_code('container_claim_reason', NEW.reason) THEN PERFORM app.fail('MRS_INVALID', 'reason'); END IF;
+  IF TG_OP = 'INSERT' OR NEW.evidence_document_ids IS DISTINCT FROM OLD.evidence_document_ids THEN
+    IF array_position(NEW.evidence_document_ids, NULL) IS NOT NULL THEN PERFORM app.fail('MRS_INVALID', 'evidence_document_ids'); END IF;
+    FOREACH d IN ARRAY NEW.evidence_document_ids LOOP
+      PERFORM app.g3_check_document(NEW.transaction_id, d, 'evidence_document_ids');
+    END LOOP;
+  END IF;
+  NEW.note := btrim(NEW.note);
+  NEW.agent_answer := nullif(btrim(coalesce(NEW.agent_answer, '')), '');
+  NEW.decision_note := nullif(btrim(coalesce(NEW.decision_note, '')), '');
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_ccl_before ON public.container_claims;
+CREATE TRIGGER trg_ccl_before BEFORE INSERT OR UPDATE ON public.container_claims
+  FOR EACH ROW EXECUTE FUNCTION app.tg_container_claims_before();
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['line_charge_tiers','container_charge_checks','container_claims'] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_touch ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_touch BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION app.touch_updated_at()', t);
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_stamp ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_stamp BEFORE INSERT ON public.%I FOR EACH ROW EXECUTE FUNCTION app.tg_stamp_creator()', t);
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_audit ON public.%I', t);
+    EXECUTE format('CREATE TRIGGER trg_audit AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION app.tg_audit()', t);
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC, anon, authenticated', t);
+    EXECUTE format('GRANT SELECT ON public.%I TO authenticated', t);
+  END LOOP;
+END $$;
+DROP TRIGGER IF EXISTS trg_guard ON public.line_charge_tiers;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.line_charge_tiers
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.container_charge_checks;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.container_charge_checks
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'transaction_id', 'container_id', 'supplier_invoice_id',
+                                                     'invoice_line_id', 'created_by', 'created_at');
+DROP TRIGGER IF EXISTS trg_guard ON public.container_claims;
+CREATE TRIGGER trg_guard BEFORE UPDATE ON public.container_claims
+  FOR EACH ROW EXECUTE FUNCTION app.tg_guard_generic('id', 'org_id', 'transaction_id', 'container_id', 'supplier_invoice_id',
+                                                     'invoice_line_id', 'check_id', 'bucket', 'reason', 'amount', 'currency',
+                                                     'created_by', 'created_at');
+
+SELECT app.drop_policies(t) FROM unnest(ARRAY['line_charge_tiers','container_charge_checks','container_claims']) t;
+-- the tiers are money: finance readers of the org (any branch); never ops staff, never a portal client
+CREATE POLICY line_charge_tiers_select ON public.line_charge_tiers FOR SELECT TO authenticated
+  USING (app.has_role(org_id, app.fin_read_roles()));
+-- the checks and the claims: finance readers of the container's branch
+CREATE POLICY container_charge_checks_select ON public.container_charge_checks FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.fin_read_roles()));
+CREATE POLICY container_claims_select ON public.container_claims FOR SELECT TO authenticated
+  USING (app.has_tx_role(transaction_id, app.fin_read_roles()));
+
+-- ---------------------------------------------------------------------
+-- 5. helpers
+-- ---------------------------------------------------------------------
+-- a container number reduced to letters + digits (the invoice's spelling may carry spaces or dashes)
+CREATE OR REPLACE FUNCTION app.cc_ctr_key(p text) RETURNS text
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT nullif(regexp_replace(upper(app.to_western(coalesce(p, ''))), '[^A-Z0-9]', '', 'g'), '')
+$$;
+-- the finance approver of the WHOLE org (tiers are org settings, like the free-day rules)
+CREATE OR REPLACE FUNCTION app.cc_tier_editor(p_org uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT p_org IS NOT NULL AND app.has_role(p_org, app.fin_approve_roles()) AND app.rpt_scope(p_org, app.fin_approve_roles()) IS NULL
+$$;
+CREATE OR REPLACE FUNCTION app.cc_tier_json(r public.line_charge_tiers) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', r.id, 'agent_party_id', r.agent_party_id,
+           'agent_name_ar', (SELECT pa.name_ar FROM public.parties pa WHERE pa.id = r.agent_party_id),
+           'agent_name_en', (SELECT pa.name_en FROM public.parties pa WHERE pa.id = r.agent_party_id),
+           'line_label', r.line_label, 'port_code', r.port_code, 'container_type', r.container_type, 'kind', r.kind,
+           'from_day', r.from_day, 'to_day', r.to_day, 'rate', r.rate, 'currency', r.currency, 'vat_rate', r.vat_rate,
+           'source_text', r.source_text, 'seen_on', r.seen_on, 'valid_from', r.valid_from, 'valid_to', r.valid_to,
+           'is_active', r.is_active, 'notes', r.notes, 'change_reason', r.change_reason, 'updated_at', r.updated_at)
+$$;
+-- the tier for day number p_idx (1 = the first day after the last free day) on calendar day p_day: the most specific active
+-- tier (a port over all ports, a container type over all types, the same kind over 'combined', the latest valid_from / seen_on)
+CREATE OR REPLACE FUNCTION app.cc_tier_for(p_org uuid, p_agent uuid, p_port text, p_type text, p_kind text, p_idx int, p_day date)
+RETURNS public.line_charge_tiers
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT r.* FROM public.line_charge_tiers r
+   WHERE r.org_id = p_org AND r.is_active AND r.agent_party_id = p_agent
+     AND (r.port_code IS NULL OR r.port_code = p_port) AND (r.container_type IS NULL OR r.container_type = p_type)
+     AND (r.kind = p_kind OR r.kind = 'combined')
+     AND p_idx >= r.from_day AND (r.to_day IS NULL OR p_idx <= r.to_day)
+     AND daterange(r.valid_from, r.valid_to, '[]') @> p_day
+   ORDER BY (r.port_code IS NOT NULL) DESC, (r.container_type IS NOT NULL) DESC, (r.kind = p_kind) DESC,
+            r.valid_from DESC NULLS LAST, r.seen_on DESC, r.created_at DESC, r.id
+   LIMIT 1
+$$;
+
+-- the expected charge of one link (pure read): {result, reasons, expected_days, excluded_days, expected_amount, currency,
+-- billed_amount_used, basis}. Only the 'line_detention' bucket is calculated (tiers); the other buckets are 'manual' (each has
+-- its own record, shown by container_costs). Day numbers count calendar days after the (free-extended) last free day: an
+-- excluded day is not charged but does not move the later days to a lower tier.
+CREATE OR REPLACE FUNCTION app.cc_compute(p_id uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k public.container_charge_checks; c public.containers; t public.transactions; l public.supplier_invoice_lines;
+  si public.supplier_invoices; tr public.line_charge_tiers; rq record;
+  v_soc boolean; v_billed numeric; v_lfd date; v_lfd_src text; v_orig date; v_conflict boolean; v_eff date; v_free jsonb := '[]'::jsonb;
+  v_paid daterange[] := '{}'; v_paid_j jsonb := '[]'::jsonb; v_untyped int := 0; v_end date; v_end_src text; v_from date; v_to date;
+  v_agent uuid; d date; v_ex_cr int := 0; v_ex_px int := 0; v_ex_w int := 0; v_days int := 0; v_amt numeric := 0; v_norule int := 0;
+  v_curs text[] := '{}'; v_tiers jsonb := '{}'::jsonb; v_reasons text[] := '{}'; v_result text; v_cr jsonb; v_w jsonb; v_cur text;
+BEGIN
+  SELECT * INTO k FROM public.container_charge_checks x WHERE x.id = p_id;
+  SELECT * INTO c FROM public.containers x WHERE x.id = k.container_id;
+  SELECT * INTO t FROM public.transactions x WHERE x.id = k.transaction_id;
+  SELECT * INTO l FROM public.supplier_invoice_lines x WHERE x.id = k.invoice_line_id;
+  SELECT * INTO si FROM public.supplier_invoices x WHERE x.id = k.supplier_invoice_id;
+  v_soc := coalesce((SELECT ro.shipper_owned FROM public.container_return_ops ro WHERE ro.container_id = c.id), false);
+  -- the billed net amount: the link's own figure, else the whole line when it is linked to this container only
+  v_billed := coalesce(k.billed_amount,
+    CASE WHEN (SELECT count(*) FROM public.container_charge_checks x WHERE x.invoice_line_id = k.invoice_line_id AND x.is_active) = 1
+         THEN l.net_amount END);
+  IF v_soc THEN
+    RETURN jsonb_build_object('result', 'soc', 'reasons', '[]'::jsonb, 'expected_days', NULL, 'excluded_days', NULL, 'expected_amount', NULL,
+      'currency', si.currency, 'billed_amount_used', v_billed, 'basis', jsonb_build_object('soc', true));
+  END IF;
+  IF k.bucket <> 'line_detention' THEN
+    RETURN jsonb_build_object('result', 'manual', 'reasons', '[]'::jsonb, 'expected_days', NULL, 'excluded_days', NULL, 'expected_amount', NULL,
+      'currency', si.currency, 'billed_amount_used', v_billed, 'basis', jsonb_build_object('soc', false, 'bucket', k.bucket));
+  END IF;
+  -- the last free day: the plan date (phase 2), else the free_until of a demurrage / detention case
+  SELECT f.plan_lfd, f.original_lfd, f.lfd_conflict INTO v_lfd, v_orig, v_conflict FROM public.container_free_time f WHERE f.container_id = c.id;
+  IF v_lfd IS NOT NULL THEN
+    v_lfd_src := 'plan_lfd';
+    -- the agent's date differs and is not confirmed in writing: the figures are shown, the result stays «incomplete»
+    IF coalesce(v_conflict, false) THEN v_reasons := v_reasons || 'lfd_unconfirmed'::text; END IF;
+  ELSE
+    -- the same clock as the line's kind (detention unless the line says demurrage), the earliest date (as the register)
+    SELECT min(dc.free_until) INTO v_lfd FROM public.demurrage_cases dc
+     WHERE dc.container_id = c.id AND dc.status <> 'void'
+       AND (dc.kind = coalesce(k.kind, 'detention')
+            OR (coalesce(k.kind, 'detention') NOT IN ('demurrage','detention') AND dc.kind IN ('demurrage','detention')));
+    IF v_lfd IS NOT NULL THEN v_lfd_src := 'demurrage_case'; END IF;
+  END IF;
+  IF v_lfd IS NULL THEN v_reasons := v_reasons || 'no_lfd'::text; END IF;
+  -- decided extensions: a free one moves the last free day; a paid one is its own bucket (its days are not line days)
+  v_eff := v_lfd;
+  FOR rq IN SELECT r.id, r.current_deadline, r.decided_until, te.extension_type
+              FROM public.return_extension_requests r LEFT JOIN public.return_extension_terms te ON te.request_id = r.id
+             WHERE c.id = ANY (r.container_ids) AND r.status IN ('approved','partially_approved') AND r.decided_until IS NOT NULL
+             ORDER BY r.decided_until, r.id LOOP
+    IF rq.extension_type = 'free' THEN
+      v_eff := greatest(v_eff, rq.decided_until);
+      v_free := v_free || jsonb_build_object('request_id', rq.id, 'from', rq.current_deadline, 'to', rq.decided_until);
+    ELSIF rq.extension_type = 'paid' THEN
+      v_paid := v_paid || daterange(rq.current_deadline + 1, rq.decided_until, '[]');
+      v_paid_j := v_paid_j || jsonb_build_object('request_id', rq.id, 'from', rq.current_deadline + 1, 'to', rq.decided_until);
+    ELSE
+      v_untyped := v_untyped + 1;
+    END IF;
+  END LOOP;
+  IF v_untyped > 0 THEN v_reasons := v_reasons || 'extension_type_missing'::text; END IF;
+  -- the end: the verified return day, else the end of the invoice's period (charges still running)
+  IF c.return_status = 'returned_verified' AND c.returned_at IS NOT NULL THEN
+    v_end := app.creg_day(c.returned_at); v_end_src := 'verified_return';
+  ELSIF k.billed_to IS NOT NULL THEN
+    v_end := k.billed_to; v_end_src := 'invoice_period';
+  ELSE
+    v_reasons := v_reasons || 'not_returned'::text;
+  END IF;
+  IF v_billed IS NULL THEN v_reasons := v_reasons || 'no_billed_amount'::text; END IF;
+  v_agent := app.creg_agent_of(c.id);
+  IF v_agent IS NULL THEN v_reasons := v_reasons || 'no_agent'::text; END IF;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'from', app.creg_day(x.started_at), 'to', app.creg_day(coalesce(x.ended_at, now())),
+                                               'open', x.ended_at IS NULL, 'reason', x.reason) ORDER BY x.started_at), '[]'::jsonb)
+    INTO v_cr FROM public.container_cannot_return x WHERE x.container_id = c.id;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('case_id', x.id, 'from', x.free_until + 1, 'to', x.charged_until) ORDER BY x.free_until), '[]'::jsonb)
+    INTO v_w FROM public.demurrage_cases x
+   WHERE x.container_id = c.id AND x.status = 'waived' AND x.free_until IS NOT NULL AND x.charged_until IS NOT NULL;
+  IF v_eff IS NOT NULL AND v_end IS NOT NULL THEN
+    v_from := greatest(v_eff + 1, coalesce(k.billed_from, v_eff + 1));
+    v_to := least(v_end, coalesce(k.billed_to, v_end));
+    IF v_to - v_from > 3650 THEN PERFORM app.fail('MRS_INVALID', 'period'); END IF;
+    d := v_from;
+    WHILE d <= v_to LOOP
+      IF EXISTS (SELECT 1 FROM public.container_cannot_return x WHERE x.container_id = c.id
+                   AND app.creg_day(x.started_at) <= d AND d <= app.creg_day(coalesce(x.ended_at, now()))) THEN
+        v_ex_cr := v_ex_cr + 1;
+      ELSIF EXISTS (SELECT 1 FROM unnest(v_paid) pr WHERE pr @> d) THEN
+        v_ex_px := v_ex_px + 1;
+      ELSIF EXISTS (SELECT 1 FROM public.demurrage_cases x WHERE x.container_id = c.id AND x.status = 'waived'
+                      AND x.free_until IS NOT NULL AND x.charged_until IS NOT NULL AND d > x.free_until AND d <= x.charged_until) THEN
+        v_ex_w := v_ex_w + 1;
+      ELSE
+        tr := app.cc_tier_for(c.org_id, v_agent, t.port_code, c.container_type, coalesce(k.kind, 'detention'), d - v_eff, d);
+        IF tr.id IS NULL THEN
+          v_norule := v_norule + 1;
+        ELSE
+          v_days := v_days + 1;
+          v_amt := v_amt + tr.rate;
+          IF NOT (tr.currency = ANY (v_curs)) THEN v_curs := v_curs || tr.currency; END IF;
+          v_tiers := jsonb_set(v_tiers, ARRAY[tr.id::text], jsonb_build_object('tier_id', tr.id, 'from_day', tr.from_day, 'to_day', tr.to_day,
+            'rate', tr.rate, 'currency', tr.currency, 'source_text', tr.source_text, 'seen_on', tr.seen_on,
+            'days', coalesce((v_tiers -> tr.id::text ->> 'days')::int, 0) + 1,
+            'amount', coalesce((v_tiers -> tr.id::text ->> 'amount')::numeric, 0) + tr.rate));
+        END IF;
+      END IF;
+      d := d + 1;
+    END LOOP;
+  END IF;
+  v_cur := CASE WHEN cardinality(v_curs) = 1 THEN v_curs[1] ELSE si.currency END;
+  IF cardinality(v_curs) > 1 OR v_cur <> si.currency THEN v_reasons := v_reasons || 'currency'::text; END IF;
+  v_result := CASE WHEN v_norule > 0 THEN 'no_rule'
+                   WHEN cardinality(v_reasons) > 0 THEN 'incomplete'
+                   WHEN abs(v_billed - v_amt) < 0.005 THEN 'match'
+                   WHEN v_billed > v_amt THEN 'over'
+                   ELSE 'under' END;
+  RETURN jsonb_build_object('result', v_result, 'reasons', to_jsonb(v_reasons),
+    'expected_days', CASE WHEN v_from IS NULL THEN NULL ELSE v_days END,
+    'excluded_days', CASE WHEN v_from IS NULL THEN NULL ELSE v_ex_cr + v_ex_px + v_ex_w END,
+    'expected_amount', CASE WHEN v_from IS NULL OR v_norule > 0 THEN NULL ELSE round(v_amt, 2) END,
+    'currency', v_cur, 'billed_amount_used', v_billed,
+    'basis', jsonb_build_object('soc', false, 'lfd', v_lfd, 'lfd_source', v_lfd_src, 'original_lfd', v_orig, 'effective_lfd', v_eff,
+      'free_extensions', v_free, 'paid_extensions', v_paid_j, 'untyped_extensions', v_untyped,
+      'end_day', v_end, 'end_source', v_end_src, 'period_from', v_from, 'period_to', v_to,
+      'days_without_tier', v_norule, 'excluded', jsonb_build_object('cannot_return', v_ex_cr, 'paid_extension', v_ex_px, 'waived', v_ex_w),
+      'cannot_return_periods', v_cr, 'waivers', v_w,
+      'tiers', coalesce((SELECT jsonb_agg(e.tv ORDER BY (e.tv ->> 'from_day')::int) FROM jsonb_each(v_tiers) e(tk, tv)), '[]'::jsonb),
+      'agent_party_id', v_agent, 'container_type', c.container_type, 'port_code', t.port_code));
+END $$;
+
+-- the result a fresh computation would give now (read only; an error → 'incomplete'), to tell a stored result that no longer
+-- holds (the free time, «تعذّر الرد», an extension or the return changed after the check)
+CREATE OR REPLACE FUNCTION app.cc_live_result(p_id uuid) RETURNS text
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  RETURN app.cc_compute(p_id) ->> 'result';
+EXCEPTION WHEN others THEN
+  RETURN 'incomplete';
+END $$;
+
+CREATE OR REPLACE FUNCTION app.cc_check_json(k public.container_charge_checks) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', k.id, 'transaction_id', k.transaction_id, 'container_id', k.container_id,
+    'container_no', (SELECT c.container_no FROM public.containers c WHERE c.id = k.container_id),
+    'tx_ref', (SELECT t.ref FROM public.transactions t WHERE t.id = k.transaction_id),
+    'supplier_invoice_id', k.supplier_invoice_id, 'invoice_line_id', k.invoice_line_id, 'bucket', k.bucket, 'kind', k.kind,
+    'billed_days', k.billed_days, 'billed_from', k.billed_from, 'billed_to', k.billed_to, 'billed_amount', k.billed_amount,
+    'expected_days', k.expected_days, 'excluded_days', k.excluded_days, 'expected_amount', k.expected_amount, 'currency', k.currency,
+    'basis', k.basis, 'result', k.result, 'checked_at', k.checked_at,
+    'checked_by_name', (SELECT p.full_name FROM public.profiles p WHERE p.id = k.checked_by),
+    'note', k.note, 'is_active', k.is_active, 'updated_at', k.updated_at,
+    'open_claim_id', (SELECT x.id FROM public.container_claims x WHERE x.check_id = k.id AND x.status = 'under_review' LIMIT 1))
+$$;
+
+CREATE OR REPLACE FUNCTION app.cc_claim_json(x public.container_claims) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object('id', x.id, 'transaction_id', x.transaction_id, 'container_id', x.container_id,
+    'container_no', (SELECT c.container_no FROM public.containers c WHERE c.id = x.container_id),
+    'tx_ref', (SELECT t.ref FROM public.transactions t WHERE t.id = x.transaction_id),
+    'supplier_invoice_id', x.supplier_invoice_id,
+    'invoice_number', (SELECT si.invoice_number FROM public.supplier_invoices si WHERE si.id = x.supplier_invoice_id),
+    'supplier_name_ar', (SELECT pa.name_ar FROM public.supplier_invoices si JOIN public.parties pa ON pa.id = si.supplier_id WHERE si.id = x.supplier_invoice_id),
+    'supplier_name_en', (SELECT pa.name_en FROM public.supplier_invoices si JOIN public.parties pa ON pa.id = si.supplier_id WHERE si.id = x.supplier_invoice_id),
+    'invoice_line_id', x.invoice_line_id, 'check_id', x.check_id, 'bucket', x.bucket, 'reason', x.reason,
+    'amount', x.amount, 'currency', x.currency, 'evidence_document_ids', to_jsonb(x.evidence_document_ids), 'note', x.note,
+    'status', x.status, 'sent_at', x.sent_at, 'agent_answer', x.agent_answer, 'answered_at', x.answered_at,
+    'decision_note', x.decision_note, 'decided_at', x.decided_at,
+    'decided_by_name', (SELECT p.full_name FROM public.profiles p WHERE p.id = x.decided_by),
+    'created_by', x.created_by, 'created_by_name', (SELECT p.full_name FROM public.profiles p WHERE p.id = x.created_by),
+    'created_at', x.created_at, 'updated_at', x.updated_at)
+$$;
+
+-- totals per status and per currency (never one sum across statuses or currencies): {status: {currency: amount}}
+CREATE OR REPLACE FUNCTION app.cc_claim_totals(p_ids uuid[]) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT jsonb_build_object(
+    'under_review', coalesce((SELECT jsonb_object_agg(s.currency, s.amount) FROM (SELECT x.currency, sum(x.amount) amount FROM public.container_claims x
+                     WHERE x.id = ANY (p_ids) AND x.status = 'under_review' GROUP BY x.currency) s), '{}'::jsonb),
+    'borne_by_office', coalesce((SELECT jsonb_object_agg(s.currency, s.amount) FROM (SELECT x.currency, sum(x.amount) amount FROM public.container_claims x
+                     WHERE x.id = ANY (p_ids) AND x.status = 'borne_by_office' GROUP BY x.currency) s), '{}'::jsonb),
+    'recovered', coalesce((SELECT jsonb_object_agg(s.currency, s.amount) FROM (SELECT x.currency, sum(x.amount) amount FROM public.container_claims x
+                     WHERE x.id = ANY (p_ids) AND x.status = 'recovered' GROUP BY x.currency) s), '{}'::jsonb),
+    'rejected', coalesce((SELECT jsonb_object_agg(s.currency, s.amount) FROM (SELECT x.currency, sum(x.amount) amount FROM public.container_claims x
+                     WHERE x.id = ANY (p_ids) AND x.status = 'rejected' GROUP BY x.currency) s), '{}'::jsonb))
+$$;
+
+-- an invoice line the caller may link (finance writers of the invoice's branch; the invoice not void) → the line
+CREATE OR REPLACE FUNCTION app.cc_lock_line(p_line uuid) RETURNS public.supplier_invoice_lines
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_l public.supplier_invoice_lines; v_si public.supplier_invoices;
+BEGIN
+  SELECT * INTO v_l FROM public.supplier_invoice_lines l WHERE l.id = p_line;
+  IF v_l.id IS NULL THEN PERFORM app.fail('MRS_NOT_FOUND', 'invoice_line'); END IF;
+  v_si := app.fin_lock_invoice(v_l.supplier_invoice_id, app.fin_write_roles());
+  IF v_si.status = 'void' THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'invoice_void'); END IF;
+  RETURN v_l;
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 6. RPCs — the tiers (finance)
+-- ---------------------------------------------------------------------
+-- list_line_charge_tiers(p_org, p_filters {agent_party_id?, include_inactive?}) — finance readers: {items, agents, can_edit}
+CREATE OR REPLACE FUNCTION public.list_line_charge_tiers(p_org uuid, p_filters jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE f jsonb := coalesce(p_filters, '{}'::jsonb); v_agent uuid; v_all boolean;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.fin_org_read(p_org);
+  IF jsonb_typeof(f) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'filters'); END IF;
+  PERFORM app.only_keys(f, ARRAY['agent_party_id','include_inactive']);
+  v_agent := app.puuid(f, 'agent_party_id');
+  v_all := app.pbool(f, 'include_inactive');
+  RETURN jsonb_build_object(
+    'items', coalesce((SELECT jsonb_agg(app.cc_tier_json(r) ORDER BY r.is_active DESC, pa.name_ar, r.port_code NULLS FIRST,
+                                        r.container_type NULLS FIRST, r.kind, r.from_day, r.valid_from NULLS FIRST)
+                         FROM public.line_charge_tiers r JOIN public.parties pa ON pa.id = r.agent_party_id
+                        WHERE r.org_id = p_org AND (v_all OR r.is_active) AND (v_agent IS NULL OR r.agent_party_id = v_agent)), '[]'::jsonb),
+    'agents', coalesce((SELECT jsonb_agg(jsonb_build_object('id', pa.id, 'name_ar', pa.name_ar, 'name_en', pa.name_en) ORDER BY pa.name_ar)
+                          FROM public.parties pa WHERE pa.org_id = p_org AND pa.is_active AND 'shipping_agent' = ANY (pa.kinds)), '[]'::jsonb),
+    'can_edit', app.cc_tier_editor(p_org));
+END $$;
+
+-- save_line_charge_tier(p_org, p_tier {id?, agent_party_id, line_label?, port_code?, container_type?, kind, from_day, to_day?,
+--   rate, currency?, vat_rate?, source_text, seen_on, valid_from?, valid_to?, notes?}, p_reason) — finance approvers of the whole
+--   org. A new tier without id; an edit replaces every field (stored checks keep their basis until finance re-checks). → the tier
+CREATE OR REPLACE FUNCTION public.save_line_charge_tier(p_org uuid, p_tier jsonb, p_reason text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE p jsonb := p_tier; v_reason text := nullif(btrim(coalesce(p_reason, '')), ''); v_id uuid; v_old public.line_charge_tiers;
+  v_from numeric; v_to numeric; v_rate numeric; v_vat numeric; v_port text; v_seen date; v_cur text; r public.line_charge_tiers;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF NOT app.cc_tier_editor(p_org) THEN PERFORM app.fail('MRS_FORBIDDEN', 'finance_approver_only'); END IF;
+  IF v_reason IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'reason'); END IF;
+  IF char_length(v_reason) > 500 THEN PERFORM app.fail('MRS_TOO_LONG', 'reason'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['id','agent_party_id','line_label','port_code','container_type','kind','from_day','to_day','rate',
+                                 'currency','vat_rate','source_text','seen_on','valid_from','valid_to','notes']);
+  v_id := app.puuid(p, 'id');
+  IF v_id IS NOT NULL THEN
+    SELECT * INTO v_old FROM public.line_charge_tiers x WHERE x.id = v_id AND x.org_id = p_org FOR UPDATE;
+    IF v_old.id IS NULL THEN PERFORM app.fail('MRS_NOT_FOUND', 'tier'); END IF;
+  END IF;
+  IF app.puuid(p, 'agent_party_id') IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'agent_party_id'); END IF;
+  IF app.ptext(p, 'kind', 40, true) IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'kind'); END IF;
+  v_from := app.pnum(p, 'from_day', 3650);
+  IF v_from IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'from_day'); END IF;
+  IF v_from <> trunc(v_from) OR v_from < 1 THEN PERFORM app.fail('MRS_INVALID', 'from_day'); END IF;
+  v_to := app.pnum(p, 'to_day', 3650);
+  IF v_to IS NOT NULL AND (v_to <> trunc(v_to) OR v_to < v_from) THEN PERFORM app.fail('MRS_INVALID', 'to_day'); END IF;
+  v_rate := app.fin_money(p, 'rate');
+  IF v_rate IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'rate'); END IF;
+  IF v_rate > 1000000 THEN PERFORM app.fail('MRS_INVALID', 'rate'); END IF;
+  v_vat := app.pnum(p, 'vat_rate', 100);
+  v_cur := coalesce(app.fin_currency(p, 'currency'), 'SAR');
+  v_seen := app.pdate(p, 'seen_on');
+  IF v_seen IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'seen_on'); END IF;
+  IF v_seen > app.creg_day(now()) THEN PERFORM app.fail('MRS_INVALID', 'seen_on'); END IF;
+  IF char_length(coalesce(app.ptext(p, 'source_text', 300, true), '')) < 3 THEN PERFORM app.fail('MRS_REQUIRED', 'source_text'); END IF;
+  v_port := upper(app.ptext(p, 'port_code', 10));
+  IF v_port IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.customs_ports cp WHERE cp.code = v_port) THEN PERFORM app.fail('MRS_INVALID', 'port_code'); END IF;
+  IF app.ptext(p, 'container_type', 10) IS NOT NULL AND app.ptext(p, 'container_type', 10) !~ '^[A-Za-z0-9]{2,10}$' THEN
+    PERFORM app.fail('MRS_INVALID', 'container_type');
+  END IF;
+  IF v_id IS NULL THEN
+    INSERT INTO public.line_charge_tiers (org_id, agent_party_id, line_label, port_code, container_type, kind, from_day, to_day, rate, currency,
+                                         vat_rate, source_text, seen_on, valid_from, valid_to, notes, change_reason, created_by)
+    VALUES (p_org, app.puuid(p, 'agent_party_id'), app.ptext(p, 'line_label', 80), v_port, app.ptext(p, 'container_type', 10),
+            app.ptext(p, 'kind', 40), v_from::int, v_to::int, v_rate, v_cur, v_vat, app.ptext(p, 'source_text', 300), v_seen,
+            app.pdate(p, 'valid_from'), app.pdate(p, 'valid_to'), app.ptext(p, 'notes', 500), v_reason, auth.uid())
+    RETURNING id INTO v_id;
+  ELSE
+    UPDATE public.line_charge_tiers x
+       SET agent_party_id = app.puuid(p, 'agent_party_id'), line_label = app.ptext(p, 'line_label', 80), port_code = v_port,
+           container_type = app.ptext(p, 'container_type', 10), kind = app.ptext(p, 'kind', 40), from_day = v_from::int, to_day = v_to::int,
+           rate = v_rate, currency = v_cur, vat_rate = v_vat, source_text = app.ptext(p, 'source_text', 300), seen_on = v_seen,
+           valid_from = app.pdate(p, 'valid_from'), valid_to = app.pdate(p, 'valid_to'), notes = app.ptext(p, 'notes', 500),
+           change_reason = v_reason
+     WHERE x.id = v_id;
+  END IF;
+  SELECT * INTO r FROM public.line_charge_tiers x WHERE x.id = v_id;
+  RETURN app.cc_tier_json(r);
+END $$;
+
+-- set_line_charge_tier_active(p_id, p_active, p_reason) — finance approvers of the whole org: hide (or show again); never deleted
+CREATE OR REPLACE FUNCTION public.set_line_charge_tier_active(p_id uuid, p_active boolean, p_reason text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v public.line_charge_tiers; v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  SELECT * INTO v FROM public.line_charge_tiers x WHERE x.id = p_id FOR UPDATE;
+  IF v.id IS NULL OR NOT app.has_role(v.org_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'tier'); END IF;
+  IF NOT app.cc_tier_editor(v.org_id) THEN PERFORM app.fail('MRS_FORBIDDEN', 'finance_approver_only'); END IF;
+  IF v_reason IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'reason'); END IF;
+  IF char_length(v_reason) > 500 THEN PERFORM app.fail('MRS_TOO_LONG', 'reason'); END IF;
+  IF p_active IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'active'); END IF;
+  UPDATE public.line_charge_tiers x SET is_active = p_active, change_reason = v_reason WHERE x.id = v.id RETURNING * INTO v;
+  RETURN app.cc_tier_json(v);
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 7. RPCs — the invoice check (finance)
+-- ---------------------------------------------------------------------
+-- link_invoice_line_container(p_line, p {container_id? | container_no?, bucket, kind? (line_detention: default 'detention'),
+--   billed_days?, billed_from?, billed_to?, billed_amount?, note?}) — finance writers of the invoice's branch; the container of
+--   the same org and readable for finance. Linking again updates the link and clears its result (check again). → the link
+CREATE OR REPLACE FUNCTION public.link_invoice_line_container(p_line uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_l public.supplier_invoice_lines; v_c public.containers; v_key text; v_n int; v_bucket text; v_kind text; v_days numeric;
+  k public.container_charge_checks;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['container_id','container_no','bucket','kind','billed_days','billed_from','billed_to','billed_amount','note']);
+  v_l := app.cc_lock_line(p_line);
+  IF app.puuid(p, 'container_id') IS NOT NULL THEN
+    SELECT * INTO v_c FROM public.containers c WHERE c.id = app.puuid(p, 'container_id') AND c.org_id = v_l.org_id;
+  ELSE
+    v_key := app.cc_ctr_key(app.ptext(p, 'container_no', 20));
+    IF v_key IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'container_id'); END IF;
+    SELECT count(*)::int INTO v_n FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id
+     WHERE c.org_id = v_l.org_id AND app.cc_ctr_key(c.container_no) = v_key AND t.cancelled_at IS NULL;
+    IF v_n > 1 THEN PERFORM app.fail('MRS_INVALID', 'container_ambiguous'); END IF;
+    SELECT c.* INTO v_c FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id
+     WHERE c.org_id = v_l.org_id AND app.cc_ctr_key(c.container_no) = v_key AND t.cancelled_at IS NULL;
+  END IF;
+  IF v_c.id IS NULL OR NOT app.has_tx_role(v_c.transaction_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'container'); END IF;
+  v_bucket := app.ptext(p, 'bucket', 40, true);
+  IF NOT app.is_code('container_charge_bucket', v_bucket) THEN PERFORM app.fail('MRS_INVALID', 'bucket'); END IF;
+  v_kind := app.ptext(p, 'kind', 40);
+  IF v_bucket = 'line_detention' THEN v_kind := coalesce(v_kind, 'detention');
+  ELSIF v_kind IS NOT NULL THEN PERFORM app.fail('MRS_INVALID', 'kind');
+  END IF;
+  v_days := app.pnum(p, 'billed_days', 3650);
+  IF v_days IS NOT NULL AND v_days <> trunc(v_days) THEN PERFORM app.fail('MRS_INVALID', 'billed_days'); END IF;
+  INSERT INTO public.container_charge_checks (org_id, transaction_id, container_id, supplier_invoice_id, invoice_line_id, bucket, kind,
+                                              billed_days, billed_from, billed_to, billed_amount, note, created_by)
+  VALUES (v_l.org_id, v_c.transaction_id, v_c.id, v_l.supplier_invoice_id, v_l.id, v_bucket, v_kind, v_days::int,
+          app.pdate(p, 'billed_from'), app.pdate(p, 'billed_to'), app.fin_money(p, 'billed_amount'), app.ptext(p, 'note', 1000), auth.uid())
+  ON CONFLICT (invoice_line_id, container_id) DO UPDATE
+     SET bucket = EXCLUDED.bucket, kind = EXCLUDED.kind, billed_days = EXCLUDED.billed_days, billed_from = EXCLUDED.billed_from,
+         billed_to = EXCLUDED.billed_to, billed_amount = EXCLUDED.billed_amount, note = EXCLUDED.note, is_active = true,
+         expected_days = NULL, excluded_days = NULL, expected_amount = NULL, currency = NULL, basis = NULL, result = NULL,
+         checked_by = NULL, checked_at = NULL
+  RETURNING * INTO k;
+  RETURN app.cc_check_json(k);
+END $$;
+
+-- set_charge_link_active(p_id, p_active, p_reason) — finance writers of the invoice's branch: hide a wrong link (never deleted);
+-- its result is cleared either way
+CREATE OR REPLACE FUNCTION public.set_charge_link_active(p_id uuid, p_active boolean, p_reason text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k public.container_charge_checks; v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  SELECT * INTO k FROM public.container_charge_checks x WHERE x.id = p_id;
+  IF k.id IS NULL OR NOT app.has_tx_role(k.transaction_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'charge_check'); END IF;
+  PERFORM app.cc_lock_line(k.invoice_line_id);
+  IF v_reason IS NULL THEN PERFORM app.fail('MRS_NOTE_REQUIRED', 'reason'); END IF;
+  IF char_length(v_reason) > 500 THEN PERFORM app.fail('MRS_TOO_LONG', 'reason'); END IF;
+  IF p_active IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'active'); END IF;
+  UPDATE public.container_charge_checks x
+     SET is_active = p_active, change_reason = v_reason, expected_days = NULL, excluded_days = NULL, expected_amount = NULL,
+         currency = NULL, basis = NULL, result = NULL, checked_by = NULL, checked_at = NULL
+   WHERE x.id = k.id RETURNING * INTO k;
+  RETURN app.cc_check_json(k);
+END $$;
+
+-- invoice_charge_check(p_si) — finance readers of the invoice's branch: {invoice, lines [{…, links, suggestions}], summary,
+--   can_write, can_approve}. summary.n_unchecked / n_over / n_no_rule tell the approve screen to ask for a note.
+CREATE OR REPLACE FUNCTION public.invoice_charge_check(p_si uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE si public.supplier_invoices;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  SELECT * INTO si FROM public.supplier_invoices x WHERE x.id = p_si;
+  IF si.id IS NULL OR NOT app.has_branch_role(si.org_id, si.branch_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'supplier_invoice'); END IF;
+  RETURN jsonb_build_object(
+    'invoice', jsonb_build_object('id', si.id, 'invoice_number', si.invoice_number, 'invoice_date', si.invoice_date, 'status', si.status,
+      'currency', si.currency, 'subtotal', si.subtotal, 'total_amount', si.total_amount, 'branch_id', si.branch_id,
+      'supplier_id', si.supplier_id,
+      'supplier_name_ar', (SELECT pa.name_ar FROM public.parties pa WHERE pa.id = si.supplier_id),
+      'supplier_name_en', (SELECT pa.name_en FROM public.parties pa WHERE pa.id = si.supplier_id)),
+    'lines', coalesce((SELECT jsonb_agg(jsonb_build_object('id', l.id, 'line_no', l.line_no, 'description', l.description,
+        'net_amount', l.net_amount, 'quantity', l.quantity, 'container_no_hint', l.container_no_hint, 'review_status', l.review_status,
+        'links', coalesce((SELECT jsonb_agg(app.cc_check_json(k) ORDER BY k.is_active DESC, k.created_at)
+                             FROM public.container_charge_checks k WHERE k.invoice_line_id = l.id
+                              AND app.has_tx_role(k.transaction_id, app.fin_read_roles())), '[]'::jsonb),
+        'suggestions', coalesce((SELECT jsonb_agg(jsonb_build_object('container_id', c.id, 'container_no', c.container_no,
+                                    'transaction_id', c.transaction_id, 'tx_ref', t.ref) ORDER BY c.container_no)
+                                   FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id
+                                  WHERE c.org_id = si.org_id AND t.cancelled_at IS NULL AND l.container_no_hint IS NOT NULL
+                                    AND app.cc_ctr_key(c.container_no) = app.cc_ctr_key(l.container_no_hint)
+                                    AND app.has_tx_role(c.transaction_id, app.fin_read_roles())
+                                    AND NOT EXISTS (SELECT 1 FROM public.container_charge_checks k WHERE k.invoice_line_id = l.id
+                                                      AND k.container_id = c.id AND k.is_active)), '[]'::jsonb))
+        ORDER BY l.line_no)
+      FROM public.supplier_invoice_lines l WHERE l.supplier_invoice_id = si.id), '[]'::jsonb),
+    -- the summary counts only the links the caller may read; a stored result that a fresh computation no longer gives counts
+    -- as stale (needs a new «فحص»); needs_note covers every active link (a note always clears it)
+    'summary', (SELECT jsonb_build_object('n_links', count(*)::int, 'n_unchecked', count(*) FILTER (WHERE k.result IS NULL)::int,
+        'n_stale', count(*) FILTER (WHERE k.result IS NOT NULL AND k.result IS DISTINCT FROM k.live)::int,
+        'n_match', count(*) FILTER (WHERE k.result = 'match')::int, 'n_over', count(*) FILTER (WHERE k.result = 'over')::int,
+        'n_under', count(*) FILTER (WHERE k.result = 'under')::int, 'n_no_rule', count(*) FILTER (WHERE k.result = 'no_rule')::int,
+        'n_incomplete', count(*) FILTER (WHERE k.result = 'incomplete')::int, 'n_manual', count(*) FILTER (WHERE k.result = 'manual')::int,
+        'n_soc', count(*) FILTER (WHERE k.result = 'soc')::int,
+        'needs_note', count(*) = 0 OR count(*) FILTER (WHERE k.result IS NULL OR k.result IN ('over','no_rule','incomplete')
+                                                        OR k.result IS DISTINCT FROM k.live) > 0
+                      OR EXISTS (SELECT 1 FROM public.container_charge_checks h WHERE h.supplier_invoice_id = si.id AND h.is_active
+                                   AND NOT app.has_tx_role(h.transaction_id, app.fin_read_roles())
+                                   AND (h.result IS NULL OR h.result IN ('over','no_rule','incomplete') OR h.result IS DISTINCT FROM app.cc_live_result(h.id))),
+        'checked_at', max(k.checked_at))
+      FROM (SELECT x.*, app.cc_live_result(x.id) AS live FROM public.container_charge_checks x
+             WHERE x.supplier_invoice_id = si.id AND x.is_active AND app.has_tx_role(x.transaction_id, app.fin_read_roles())) k),
+    'can_write', app.has_branch_role(si.org_id, si.branch_id, app.fin_write_roles()) AND si.status <> 'void',
+    'can_approve', app.has_branch_role(si.org_id, si.branch_id, app.fin_approve_roles()));
+END $$;
+
+-- check_line_charge_invoice(p_si) — finance writers of the invoice's branch: computes every active link and stores the result
+-- (running it again gives the same figures). Writes nothing on the invoice or its lines. → invoice_charge_check
+CREATE OR REPLACE FUNCTION public.check_line_charge_invoice(p_si uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE si public.supplier_invoices; k record; x jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  si := app.fin_lock_invoice(p_si, app.fin_write_roles());
+  IF si.status = 'void' THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'invoice_void'); END IF;
+  FOR k IN SELECT c.id FROM public.container_charge_checks c WHERE c.supplier_invoice_id = si.id AND c.is_active
+             AND app.has_tx_role(c.transaction_id, app.fin_read_roles()) ORDER BY c.id FOR UPDATE LOOP
+    x := app.cc_compute(k.id);
+    UPDATE public.container_charge_checks c
+       SET result = x ->> 'result', expected_days = (x ->> 'expected_days')::int, excluded_days = (x ->> 'excluded_days')::int,
+           expected_amount = (x ->> 'expected_amount')::numeric, currency = x ->> 'currency',
+           basis = (x -> 'basis') || jsonb_build_object('reasons', x -> 'reasons', 'billed_amount_used', x -> 'billed_amount_used'),
+           checked_by = auth.uid(), checked_at = now()
+     WHERE c.id = k.id;
+  END LOOP;
+  PERFORM app.fin_event(si.org_id, (SELECT c.transaction_id FROM public.container_charge_checks c WHERE c.supplier_invoice_id = si.id
+                                     AND c.is_active ORDER BY c.created_at LIMIT 1), 'charge_check', 'supplier_invoice', si.id);
+  RETURN public.invoice_charge_check(si.id);
+END $$;
+
+-- container_costs(p_container) — finance readers of the container's branch: the buckets of one container, each from its own
+--   records, never merged: {container, buckets [{bucket, items, totals {currency: amount}}], claims {items, totals}}
+CREATE OR REPLACE FUNCTION public.container_costs(p_container uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE c public.containers; v_items jsonb; v_ids uuid[];
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  SELECT * INTO c FROM public.containers x WHERE x.id = p_container;
+  IF c.id IS NULL OR NOT app.has_tx_role(c.transaction_id, app.staff_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'container'); END IF;
+  IF NOT app.has_tx_role(c.transaction_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_FORBIDDEN', 'finance'); END IF;
+  WITH src AS (
+    -- demurrage cases: storage → port storage; demurrage / detention → line detention (estimated net amount)
+    SELECT CASE WHEN dc.kind = 'storage' THEN 'port_storage' ELSE 'line_detention' END AS bucket, 'demurrage_case' AS source, dc.id,
+           dc.estimated_amount AS amount, dc.currency, dc.status, NULL::text AS ref, dc.free_until AS d_from, dc.charged_until AS d_to,
+           NULL::numeric AS shared_total
+      FROM public.demurrage_cases dc WHERE dc.container_id = c.id AND dc.status <> 'void'
+    UNION ALL
+    -- a paid extension (the amount is the request's: this container's equal share; the whole amount kept in shared_total)
+    SELECT 'paid_extension', 'extension_charge', ch.id, round(ch.amount / greatest(cardinality(r.container_ids), 1), 2), ch.currency, r.status,
+           cardinality(r.container_ids)::text, r.current_deadline, r.decided_until,
+           CASE WHEN cardinality(r.container_ids) > 1 THEN ch.amount END
+      FROM public.return_extension_charges ch JOIN public.return_extension_requests r ON r.id = ch.request_id
+     WHERE c.id = ANY (r.container_ids)
+    UNION ALL
+    -- damage (repair fees)
+    SELECT 'damage', 'cost_adjustment', ca.id, ca.amount, ca.currency, ca.status, NULL, NULL, NULL, NULL
+      FROM public.cost_adjustments ca WHERE ca.container_id = c.id AND ca.kind = 'repair' AND ca.status <> 'rejected'
+    UNION ALL
+    -- an extra trip after a change of the return place (the reference only; its money is an invoice line linked here)
+    SELECT 'extra_trip', 'return_change', rc.id, NULL, NULL, NULL, rc.extra_trip_ref, NULL, NULL, NULL
+      FROM public.container_return_changes rc WHERE rc.container_id = c.id AND rc.extra_trip_ref IS NOT NULL
+    UNION ALL
+    -- the invoice lines linked to this container, per bucket (billed net amount)
+    -- (the link's own amount, else the whole line when it is linked to this container only)
+    SELECT k.bucket, 'invoice_line', k.id,
+           coalesce(k.billed_amount, CASE WHEN (SELECT count(*) FROM public.container_charge_checks x
+                                                 WHERE x.invoice_line_id = k.invoice_line_id AND x.is_active) = 1 THEN l.net_amount END),
+           coalesce(k.currency, si.currency), k.result, si.invoice_number, k.billed_from, k.billed_to, NULL
+      FROM public.container_charge_checks k JOIN public.supplier_invoices si ON si.id = k.supplier_invoice_id
+      JOIN public.supplier_invoice_lines l ON l.id = k.invoice_line_id
+     WHERE k.container_id = c.id AND k.is_active AND si.status <> 'void'
+  ), b AS (
+    SELECT s.bucket, jsonb_agg(jsonb_build_object('source', s.source, 'id', s.id, 'amount', s.amount, 'currency', s.currency,
+             'status', s.status, 'ref', s.ref, 'from', s.d_from, 'to', s.d_to,
+             'shared', s.shared_total IS NOT NULL, 'shared_total', s.shared_total) ORDER BY s.source, s.d_from NULLS LAST, s.id) AS items
+      FROM src s GROUP BY s.bucket
+  )
+  SELECT coalesce(jsonb_agg(jsonb_build_object('bucket', l.code, 'label_ar', l.label_ar, 'label_en', l.label_en,
+           'items', coalesce(b.items, '[]'::jsonb),
+           'totals', coalesce((SELECT jsonb_object_agg(z.cur, z.amt) FROM (
+              SELECT e ->> 'currency' cur, sum((e ->> 'amount')::numeric) amt FROM jsonb_array_elements(coalesce(b.items, '[]'::jsonb)) e
+               WHERE e ->> 'amount' IS NOT NULL AND e ->> 'source' <> 'invoice_line' GROUP BY 1) z), '{}'::jsonb),
+           'billed', coalesce((SELECT jsonb_object_agg(z.cur, z.amt) FROM (
+              SELECT e ->> 'currency' cur, sum((e ->> 'amount')::numeric) amt FROM jsonb_array_elements(coalesce(b.items, '[]'::jsonb)) e
+               WHERE e ->> 'amount' IS NOT NULL AND e ->> 'source' = 'invoice_line' GROUP BY 1) z), '{}'::jsonb))
+           ORDER BY l.sort), '[]'::jsonb)
+    INTO v_items
+    FROM public.status_labels l LEFT JOIN b ON b.bucket = l.code
+   WHERE l.domain = 'container_charge_bucket';
+  SELECT coalesce(array_agg(x.id), '{}') INTO v_ids FROM public.container_claims x WHERE x.container_id = c.id;
+  RETURN jsonb_build_object('container', jsonb_build_object('id', c.id, 'container_no', c.container_no, 'transaction_id', c.transaction_id,
+      'return_status', c.return_status, 'returned_at', c.returned_at,
+      'soc', coalesce((SELECT ro.shipper_owned FROM public.container_return_ops ro WHERE ro.container_id = c.id), false)),
+    'buckets', v_items,
+    'claims', jsonb_build_object('items', coalesce((SELECT jsonb_agg(app.cc_claim_json(x) ORDER BY x.created_at)
+                                                      FROM public.container_claims x WHERE x.id = ANY (v_ids)), '[]'::jsonb),
+                                 'totals', app.cc_claim_totals(v_ids)));
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 8. RPCs — the claims (finance)
+-- ---------------------------------------------------------------------
+-- open_container_claim(p {check_id? | (container_id, supplier_invoice_id, invoice_line_id?, bucket), reason, amount?, currency?,
+--   evidence_document_ids?, note, idempotencyKey?}) — finance writers of the container's branch. From a check: the amount
+--   defaults to billed − expected when the check is 'over'. One open claim per check. → the claim
+CREATE OR REPLACE FUNCTION public.open_container_claim(p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k public.container_charge_checks; v_c public.containers; si public.supplier_invoices; v_key uuid; v_replay jsonb;
+  v_amount numeric; v_cur text; v_line uuid; v_bucket text; v_ids uuid[]; x public.container_claims;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['check_id','container_id','supplier_invoice_id','invoice_line_id','bucket','reason','amount','currency',
+                                 'evidence_document_ids','note','idempotencyKey']);
+  IF app.puuid(p, 'check_id') IS NOT NULL THEN
+    SELECT * INTO k FROM public.container_charge_checks y WHERE y.id = app.puuid(p, 'check_id');
+    IF k.id IS NULL OR NOT app.has_tx_role(k.transaction_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'charge_check'); END IF;
+    IF NOT k.is_active THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'check_hidden'); END IF;
+    SELECT * INTO v_c FROM public.containers y WHERE y.id = k.container_id;
+    SELECT * INTO si FROM public.supplier_invoices y WHERE y.id = k.supplier_invoice_id;
+    v_line := k.invoice_line_id; v_bucket := k.bucket;
+  ELSE
+    SELECT * INTO v_c FROM public.containers y WHERE y.id = app.puuid(p, 'container_id');
+    IF v_c.id IS NULL OR NOT app.has_tx_role(v_c.transaction_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'container'); END IF;
+    SELECT * INTO si FROM public.supplier_invoices y WHERE y.id = app.puuid(p, 'supplier_invoice_id') AND y.org_id = v_c.org_id;
+    IF si.id IS NULL OR NOT app.has_branch_role(si.org_id, si.branch_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'supplier_invoice'); END IF;
+    v_line := app.puuid(p, 'invoice_line_id');
+    IF v_line IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.supplier_invoice_lines l WHERE l.id = v_line AND l.supplier_invoice_id = si.id) THEN
+      PERFORM app.fail('MRS_INVALID', 'invoice_line_id');
+    END IF;
+    v_bucket := app.ptext(p, 'bucket', 40, true);
+  END IF;
+  IF NOT app.has_tx_role(v_c.transaction_id, app.fin_write_roles()) THEN PERFORM app.fail('MRS_FORBIDDEN', 'role'); END IF;
+  IF si.status = 'void' THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'invoice_void'); END IF;
+  v_key := app.idem_key_from(p);
+  v_replay := app.idem_begin('open_container_claim', v_key, p - 'idempotencyKey', v_c.org_id);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  v_amount := app.fin_money(p, 'amount');
+  IF v_amount IS NULL AND k.id IS NOT NULL AND k.result = 'over' THEN
+    v_amount := coalesce(k.billed_amount, (k.basis ->> 'billed_amount_used')::numeric) - k.expected_amount;
+  END IF;
+  IF v_amount IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'amount'); END IF;
+  IF v_amount <= 0 THEN PERFORM app.fail('MRS_INVALID', 'amount'); END IF;
+  v_cur := coalesce(app.fin_currency(p, 'currency'), k.currency, si.currency);
+  PERFORM app.fin_note(app.ptext(p, 'note', 1000), 'note', 1000);
+  IF p ? 'evidence_document_ids' THEN
+    IF jsonb_typeof(p -> 'evidence_document_ids') <> 'array' THEN PERFORM app.fail('MRS_INVALID', 'evidence_document_ids'); END IF;
+    BEGIN
+      SELECT coalesce(array_agg((e #>> '{}')::uuid), '{}') INTO v_ids FROM jsonb_array_elements(p -> 'evidence_document_ids') e;
+    EXCEPTION WHEN invalid_text_representation THEN
+      PERFORM app.fail('MRS_INVALID', 'evidence_document_ids');
+    END;
+  END IF;
+  IF k.id IS NOT NULL AND EXISTS (SELECT 1 FROM public.container_claims y WHERE y.check_id = k.id AND y.status = 'under_review') THEN
+    PERFORM app.fail('MRS_BAD_TRANSITION', 'claim_open');
+  END IF;
+  INSERT INTO public.container_claims (org_id, transaction_id, container_id, supplier_invoice_id, invoice_line_id, check_id, bucket, reason,
+                                       amount, currency, evidence_document_ids, note, created_by)
+  VALUES (v_c.org_id, v_c.transaction_id, v_c.id, si.id, v_line, k.id, v_bucket, app.ptext(p, 'reason', 40, true), v_amount, v_cur,
+          coalesce(v_ids, '{}'), app.ptext(p, 'note', 1000), auth.uid())
+  RETURNING * INTO x;
+  PERFORM app.fin_event(x.org_id, x.transaction_id, 'claim_open', 'container_claim', x.id, NULL, 'under_review');
+  RETURN app.idem_finish('open_container_claim', v_key, app.cc_claim_json(x));
+END $$;
+
+-- record_claim_progress(p_id, p {sent_at?, agent_answer?, answered_at?}) — finance writers: the staff statements «أُرسلت للوكيل»
+--   (nothing is sent from here) and the agent's answer as read. Only while under review. → the claim
+CREATE OR REPLACE FUNCTION public.record_claim_progress(p_id uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE x public.container_claims; v_sent timestamptz; v_ans text; v_at timestamptz;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['sent_at','agent_answer','answered_at']);
+  SELECT * INTO x FROM public.container_claims y WHERE y.id = p_id FOR UPDATE;
+  IF x.id IS NULL OR NOT app.has_tx_role(x.transaction_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'claim'); END IF;
+  IF NOT app.has_tx_role(x.transaction_id, app.fin_write_roles()) THEN PERFORM app.fail('MRS_FORBIDDEN', 'role'); END IF;
+  IF x.status <> 'under_review' THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'claim_decided'); END IF;
+  v_sent := app.pts(p, 'sent_at');
+  v_ans := app.ptext(p, 'agent_answer', 1000);
+  v_at := app.pts(p, 'answered_at');
+  IF v_sent IS NULL AND v_ans IS NULL THEN PERFORM app.fail('MRS_REQUIRED', 'sent_at'); END IF;
+  IF v_sent > now() + interval '1 hour' OR v_at > now() + interval '1 hour' THEN PERFORM app.fail('MRS_INVALID', 'date'); END IF;
+  UPDATE public.container_claims y
+     SET sent_at = coalesce(v_sent, y.sent_at), sent_by = CASE WHEN v_sent IS NOT NULL THEN auth.uid() ELSE y.sent_by END,
+         agent_answer = coalesce(v_ans, y.agent_answer),
+         answered_at = CASE WHEN v_ans IS NOT NULL THEN coalesce(v_at, now()) ELSE y.answered_at END
+   WHERE y.id = x.id RETURNING * INTO x;
+  RETURN app.cc_claim_json(x);
+END $$;
+
+-- decide_container_claim(p_id, p {status: recovered | rejected | borne_by_office, note}) — recovered / rejected: finance writers
+--   of the branch; borne_by_office «تحمّلها المكتب»: finance APPROVERS of the branch, not the one who opened it (admin excepted).
+--   A note always. A decided claim never changes. → the claim
+CREATE OR REPLACE FUNCTION public.decide_container_claim(p_id uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE x public.container_claims; v_status text; v_note text;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  IF p IS NULL OR jsonb_typeof(p) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'payload'); END IF;
+  PERFORM app.only_keys(p, ARRAY['status','note']);
+  SELECT * INTO x FROM public.container_claims y WHERE y.id = p_id FOR UPDATE;
+  IF x.id IS NULL OR NOT app.has_tx_role(x.transaction_id, app.fin_read_roles()) THEN PERFORM app.fail('MRS_NOT_FOUND', 'claim'); END IF;
+  IF x.status <> 'under_review' THEN PERFORM app.fail('MRS_BAD_TRANSITION', 'claim_decided'); END IF;
+  v_status := app.ptext(p, 'status', 40, true);
+  IF v_status = 'under_review' OR NOT app.is_code('container_claim_status', v_status) THEN PERFORM app.fail('MRS_INVALID', 'status'); END IF;
+  v_note := app.fin_note(app.ptext(p, 'note', 1000), 'note', 1000);
+  IF v_status = 'borne_by_office' THEN
+    IF NOT app.has_tx_role(x.transaction_id, app.fin_approve_roles()) THEN PERFORM app.fail('MRS_FORBIDDEN', 'role'); END IF;
+    PERFORM app.fin_four_eyes(x.org_id, x.created_by);
+  ELSIF NOT app.has_tx_role(x.transaction_id, app.fin_write_roles()) THEN
+    PERFORM app.fail('MRS_FORBIDDEN', 'role');
+  END IF;
+  UPDATE public.container_claims y SET status = v_status, decision_note = v_note, decided_by = auth.uid(), decided_at = now()
+   WHERE y.id = x.id RETURNING * INTO x;
+  PERFORM app.fin_event(x.org_id, x.transaction_id, 'claim_decide', 'container_claim', x.id, 'under_review', v_status);
+  RETURN app.cc_claim_json(x);
+END $$;
+
+-- list_container_claims(p_org, p {status?, branch_id?, container_id?, supplier_invoice_id?, limit?, offset?}) — finance readers
+--   (branch scope): {items, total, totals {under_review, borne_by_office, recovered, rejected: {currency: amount}}}
+CREATE OR REPLACE FUNCTION public.list_container_claims(p_org uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE f jsonb := coalesce(p, '{}'::jsonb); v_status text; v_branch uuid; v_ids uuid[]; v_lim int; v_off int;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.fin_org_read(p_org);
+  IF jsonb_typeof(f) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'filters'); END IF;
+  PERFORM app.only_keys(f, ARRAY['status','branch_id','container_id','supplier_invoice_id','limit','offset']);
+  v_status := app.ptext(f, 'status', 40);
+  IF v_status IS NOT NULL AND NOT app.is_code('container_claim_status', v_status) THEN PERFORM app.fail('MRS_INVALID', 'status'); END IF;
+  v_branch := app.puuid(f, 'branch_id');
+  v_lim := coalesce(app.pnum(f, 'limit', 500)::int, 200);
+  v_off := coalesce(app.pnum(f, 'offset', 1000000)::int, 0);
+  SELECT coalesce(array_agg(x.id), '{}') INTO v_ids
+    FROM public.container_claims x JOIN public.transactions t ON t.id = x.transaction_id
+   WHERE x.org_id = p_org AND app.has_tx_role(x.transaction_id, app.fin_read_roles())
+     AND (v_branch IS NULL OR t.branch_id = v_branch)
+     AND (app.puuid(f, 'container_id') IS NULL OR x.container_id = app.puuid(f, 'container_id'))
+     AND (app.puuid(f, 'supplier_invoice_id') IS NULL OR x.supplier_invoice_id = app.puuid(f, 'supplier_invoice_id'));
+  RETURN jsonb_build_object(
+    'items', coalesce((SELECT jsonb_agg(app.cc_claim_json(z) ORDER BY (z.status = 'under_review') DESC, z.created_at DESC, z.id)
+                         FROM (SELECT y.id FROM public.container_claims y WHERE y.id = ANY (v_ids) AND (v_status IS NULL OR y.status = v_status)
+                                ORDER BY (y.status = 'under_review') DESC, y.created_at DESC, y.id LIMIT v_lim OFFSET v_off) s
+                         JOIN public.container_claims z ON z.id = s.id), '[]'::jsonb),
+    'total', (SELECT count(*)::int FROM public.container_claims y WHERE y.id = ANY (v_ids) AND (v_status IS NULL OR y.status = v_status)),
+    'totals', app.cc_claim_totals(v_ids),
+    'can_write', app.has_role(p_org, app.fin_write_roles()), 'can_approve', app.has_role(p_org, app.fin_approve_roles()));
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 9. the management numbers
+-- ---------------------------------------------------------------------
+-- creg_metrics(p_org, p {branch_id?, week_end? (date, default today), month? ('YYYY-MM', default this month)}) — staff (branch
+--   scope). daily: open empties out of the port (sea, not LCL / Ro-Ro / SOC), of which the place or the deadline is unknown;
+--   weekly (week_end − 6 … week_end): the agent's response time (extension request sent → decided; a message statement to the
+--   agent → the next agent answer), median + average hours, per agent; monthly: the returned containers and — finance readers
+--   only, else null — the cost borne by the office (claims «تحمّلها المكتب» decided that month) per returned container, with the
+--   claims still «قيد المراجعة» apart. Riyadh days throughout.
+CREATE OR REPLACE FUNCTION public.creg_metrics(p_org uuid, p jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE f jsonb := coalesce(p, '{}'::jsonb); v_scope uuid[]; v_fscope uuid[]; v_branch uuid; v_today date := app.creg_day(now());
+  v_wend date; v_wfrom date; v_month text; v_mfrom date; v_mto date; v_fin boolean; v_daily jsonb; v_week jsonb; v_monthly jsonb;
+  v_ret int; v_ret_fin int;
+BEGIN
+  IF auth.uid() IS NULL THEN PERFORM app.fail('MRS_AUTH_REQUIRED'); END IF;
+  PERFORM app.rpt_gate_staff(p_org);
+  IF jsonb_typeof(f) <> 'object' THEN PERFORM app.fail('MRS_INVALID', 'filters'); END IF;
+  PERFORM app.only_keys(f, ARRAY['branch_id','week_end','month']);
+  v_scope := app.rpt_scope(p_org, app.staff_roles());
+  v_branch := app.puuid(f, 'branch_id');
+  IF v_branch IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.branches b WHERE b.id = v_branch AND b.org_id = p_org) THEN
+    PERFORM app.fail('MRS_INVALID', 'branch_id');
+  END IF;
+  v_wend := coalesce(app.pdate(f, 'week_end'), v_today);
+  v_wfrom := v_wend - 6;
+  v_month := coalesce(app.ptext(f, 'month', 7), to_char(v_today, 'YYYY-MM'));
+  IF v_month !~ '^[0-9]{4}-(0[1-9]|1[0-2])$' THEN PERFORM app.fail('MRS_INVALID', 'month'); END IF;
+  v_mfrom := (v_month || '-01')::date;
+  v_mto := (v_mfrom + interval '1 month')::date - 1;
+  v_fin := app.has_role(p_org, app.fin_read_roles());
+  v_fscope := CASE WHEN v_fin THEN app.rpt_scope(p_org, app.fin_read_roles()) END;
+  -- daily: the open empties out of the port (the register's scope)
+  SELECT jsonb_build_object('as_of', v_today, 'open_empties', count(*)::int,
+           'unknown_place', count(*) FILTER (WHERE c.return_yard_party_id IS NULL AND nullif(btrim(coalesce(c.return_location, '')), '') IS NULL)::int,
+           'unknown_deadline', count(*) FILTER (WHERE c.return_deadline IS NULL AND ft.plan_lfd IS NULL)::int)
+    INTO v_daily
+    FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id
+    LEFT JOIN public.container_free_time ft ON ft.container_id = c.id
+    LEFT JOIN public.container_return_ops ro ON ro.container_id = c.id
+   WHERE c.org_id = p_org AND t.mode = 'sea' AND NOT coalesce(t.is_draft, false) AND t.cancelled_at IS NULL
+     AND coalesce(t.cargo_unit_type, 'container') <> 'roro' AND c.container_type IS DISTINCT FROM 'LCL' AND NOT coalesce(ro.shipper_owned, false)
+     AND c.return_status IN ('pending','evidence_submitted','disputed')
+     AND (c.gate_out_at IS NOT NULL OR c.delivered_at IS NOT NULL OR c.operational_state IN ('gated_out','delivered'))
+     AND (v_scope IS NULL OR t.branch_id = ANY (v_scope)) AND (v_branch IS NULL OR t.branch_id = v_branch);
+  -- weekly: the agent's response time
+  WITH ext AS (
+    SELECT r.agent_party_id AS agent, extract(epoch FROM (r.decided_at - r.sent_at)) / 3600.0 AS h
+      FROM public.return_extension_requests r JOIN public.transactions t ON t.id = r.transaction_id
+     WHERE r.org_id = p_org AND r.sent_at IS NOT NULL AND r.decided_at IS NOT NULL AND r.decided_at >= r.sent_at
+       AND app.creg_day(r.decided_at) BETWEEN v_wfrom AND v_wend
+       AND (v_scope IS NULL OR t.branch_id = ANY (v_scope)) AND (v_branch IS NULL OR t.branch_id = v_branch)
+  ), msg AS (
+    SELECT app.creg_agent_of(a.container_id) AS agent,
+           extract(epoch FROM (a.occurred_at - (SELECT max(m.occurred_at) FROM public.container_followups m
+                                                 WHERE m.container_id = a.container_id AND m.kind = 'message_sent'
+                                                   AND m.template_code LIKE 'agent\_%' AND m.occurred_at <= a.occurred_at))) / 3600.0 AS h
+      FROM public.container_followups a JOIN public.transactions t ON t.id = a.transaction_id
+     WHERE a.org_id = p_org AND a.kind = 'agent_answer' AND app.creg_day(a.occurred_at) BETWEEN v_wfrom AND v_wend
+       AND (v_scope IS NULL OR t.branch_id = ANY (v_scope)) AND (v_branch IS NULL OR t.branch_id = v_branch)
+  ), allr AS (
+    SELECT 'extension' AS src, e.agent, e.h FROM ext e
+    UNION ALL SELECT 'message', m.agent, m.h FROM msg m WHERE m.h IS NOT NULL
+  )
+  SELECT jsonb_build_object('from', v_wfrom, 'to', v_wend,
+    'extension', (SELECT jsonb_build_object('n', count(*)::int, 'median_hours', round((percentile_cont(0.5) WITHIN GROUP (ORDER BY x.h))::numeric, 1),
+                                            'avg_hours', round(avg(x.h)::numeric, 1)) FROM allr x WHERE x.src = 'extension'),
+    'messages', (SELECT jsonb_build_object('n', count(*)::int, 'median_hours', round((percentile_cont(0.5) WITHIN GROUP (ORDER BY x.h))::numeric, 1),
+                                           'avg_hours', round(avg(x.h)::numeric, 1)) FROM allr x WHERE x.src = 'message'),
+    'by_agent', coalesce((SELECT jsonb_agg(jsonb_build_object('agent_party_id', g.agent, 'name_ar', pa.name_ar, 'name_en', pa.name_en,
+                                    'n', g.n, 'median_hours', g.med) ORDER BY g.med DESC NULLS LAST, pa.name_ar)
+                            FROM (SELECT x.agent, count(*)::int n, round((percentile_cont(0.5) WITHIN GROUP (ORDER BY x.h))::numeric, 1) med
+                                    FROM allr x GROUP BY x.agent) g LEFT JOIN public.parties pa ON pa.id = g.agent), '[]'::jsonb))
+    INTO v_week;
+  -- monthly: the returned containers; the cost borne by the office (finance readers only)
+  SELECT count(*)::int, count(*) FILTER (WHERE v_fin AND (v_fscope IS NULL OR t.branch_id = ANY (v_fscope)))::int INTO v_ret, v_ret_fin
+    FROM public.containers c JOIN public.transactions t ON t.id = c.transaction_id
+    LEFT JOIN public.container_return_ops ro ON ro.container_id = c.id
+   WHERE c.org_id = p_org AND t.mode = 'sea' AND NOT coalesce(t.is_draft, false) AND t.cancelled_at IS NULL AND c.container_type IS DISTINCT FROM 'LCL'
+     AND coalesce(t.cargo_unit_type, 'container') <> 'roro' AND NOT coalesce(ro.shipper_owned, false)
+     AND c.return_status = 'returned_verified' AND app.creg_day(c.returned_at) BETWEEN v_mfrom AND v_mto
+     AND (v_scope IS NULL OR t.branch_id = ANY (v_scope)) AND (v_branch IS NULL OR t.branch_id = v_branch);
+  v_monthly := jsonb_build_object('month', v_month, 'from', v_mfrom, 'to', v_mto, 'returned_containers', v_ret, 'fin', v_fin,
+    'returned_containers_fin', CASE WHEN v_fin THEN v_ret_fin END,
+    'borne', CASE WHEN v_fin THEN coalesce((SELECT jsonb_agg(jsonb_build_object('currency', s.currency, 'amount', s.amount, 'claims', s.n,
+                                          'per_container', CASE WHEN v_ret_fin > 0 THEN round(s.amount / v_ret_fin, 2) END) ORDER BY s.currency)
+              FROM (SELECT x.currency, sum(x.amount) amount, count(*)::int n FROM public.container_claims x JOIN public.transactions t ON t.id = x.transaction_id
+                     WHERE x.org_id = p_org AND x.status = 'borne_by_office' AND app.creg_day(x.decided_at) BETWEEN v_mfrom AND v_mto
+                       AND app.has_tx_role(x.transaction_id, app.fin_read_roles()) AND (v_branch IS NULL OR t.branch_id = v_branch)
+                     GROUP BY x.currency) s), '[]'::jsonb) END,
+    'under_review', CASE WHEN v_fin THEN coalesce((SELECT jsonb_agg(jsonb_build_object('currency', s.currency, 'amount', s.amount, 'claims', s.n) ORDER BY s.currency)
+              FROM (SELECT x.currency, sum(x.amount) amount, count(*)::int n FROM public.container_claims x JOIN public.transactions t ON t.id = x.transaction_id
+                     WHERE x.org_id = p_org AND x.status = 'under_review'
+                       AND app.has_tx_role(x.transaction_id, app.fin_read_roles()) AND (v_branch IS NULL OR t.branch_id = v_branch)
+                     GROUP BY x.currency) s), '[]'::jsonb) END);
+  RETURN jsonb_build_object('daily', v_daily, 'weekly', v_week, 'monthly', v_monthly, 'fin', v_fin);
+END $$;
+
+-- ---------------------------------------------------------------------
+-- 10. conversion: the three tables are deleted with the transactions / parties
+-- ---------------------------------------------------------------------
+-- from 20261226000100_creg_custody.sql (latest), lines changed are marked «CR5»
+CREATE OR REPLACE FUNCTION app.convert_delete_tables() RETURNS text[]
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT ARRAY[
+    -- intake / clients / access
+    'public.service_requests', 'public.clients', 'public.client_aliases', 'public.client_users', 'public.invitations',
+    'public.idempotency_keys', 'public.import_batches', 'public.import_rows', 'public.contact_messages',
+    -- operations
+    'public.tx_storage_overrides', 'public.container_storage',                                                    -- SG (20261206000100)
+    'public.container_free_time', 'public.return_extension_terms', 'public.return_extension_charges',            -- CR (20261224000100)
+    'public.free_time_rules',                                                                                     -- CR (20261224000100)
+    'public.container_cannot_return', 'public.container_return_changes', 'public.container_followups',  -- (20261225000100) -- CR3
+    'public.shift_handover_items', 'public.shift_handovers', 'public.temp_yard_recon', 'public.temp_yard_custody', 'public.container_return_ops', -- CR4
+    'public.container_claims', 'public.container_charge_checks', 'public.line_charge_tiers',                     -- CR5
+    'public.tx_fee_invoices',                                                                                     -- FEE (20261218000100)
+    'public.archive_files', 'public.archive_groups', 'public.archive_batches',                                   -- AR (20261220000100)
+    'public.tx_mail_parts', 'public.tx_mail_messages',                                                            -- EM (20261222000100)
+    'public.inbox_items',                                                                                         -- IB (20261221000100)
+    'public.tx_action_answers',                                                                                   -- SA (20261216011100)
+    'public.transactions', 'public.transaction_events', 'public.transaction_bls', 'public.bills_of_lading',
+    'public.customs_declarations', 'public.containers', 'public.documents', 'public.document_extractions',
+    'public.document_matches',
+    'public.doc_batches', 'public.doc_batch_documents', 'public.transaction_shipment_data',
+    'public.shipment_invoice_items', 'public.shipment_packing_items',
+    'public.declaration_approvals', 'public.declaration_items', 'public.hs_reference',
+    'public.parties', 'public.party_ports',
+    'public.drivers', 'public.trucks', 'public.transport_trips', 'public.port_appointments',
+    'public.appointment_drafts', 'public.appointment_draft_cards', 'public.empty_return_proofs',
+    'public.demurrage_cases', 'public.operational_exceptions', 'public.operational_alerts',
+    -- costs (G4)
+    'public.cost_accruals', 'public.cost_adjustments', 'public.cost_allocations', 'public.client_charges',
+    'public.charge_collections', 'public.supplier_invoices', 'public.supplier_invoice_lines', 'public.supplier_payments',
+    'public.finance_documents',
+    'public.client_disbursements', 'public.disbursement_allocations', 'public.payment_documents',                -- PAY
+    'public.client_custody_entries',                                                                              -- PAY
+    -- billing (G5)
+    'public.billing_intents', 'public.billing_intent_lines', 'public.billing_review_items', 'public.billing_sync_jobs',
+    'public.billing_sync_attempts', 'public.daftra_client_links', 'public.daftra_mock_accounts',
+    'public.daftra_runs', 'public.daftra_client_import_rows', 'public.daftra_invoice_candidates',                -- L7
+    'public.daftra_supplier_links', 'public.daftra_purchase_drafts',                                              -- L7
+    'public.daftra_opening_searches',                                                                             -- AO (20261217000100)
+    -- inbox (G6b)
+    'public.msg_threads', 'public.msg_messages', 'public.msg_message_events', 'public.msg_attachments',
+    'public.msg_extractions', 'public.msg_summaries', 'public.msg_classifications', 'public.msg_ai_runs',
+    'public.msg_replies', 'public.msg_reply_versions', 'public.msg_reply_approvals', 'public.msg_outbound',
+    'public.msg_delivery_events', 'public.msg_jobs', 'public.msg_job_attempts', 'public.msg_thread_links',
+    'public.msg_contacts', 'public.msg_contact_addresses', 'public.msg_contact_authorizations', 'public.msg_mock_mailboxes',
+    -- legacy import (LI): staged rows, then the runs (transactions.import_run_id points to a run)
+    'public.legacy_import_rows', 'public.legacy_import_runs',
+    -- RX: empty-return extension requests
+    'public.return_extension_requests'
+  ]::text[]
+$$;
+
+-- ---------------------------------------------------------------------
+-- 11. privileges (app helpers are not exposed through the API; CREATE OR REPLACE keeps the re-created function's privileges,
+--     restated here)
+-- ---------------------------------------------------------------------
+REVOKE EXECUTE ON FUNCTION app.tg_line_charge_tiers_before(), app.tg_container_charge_checks_before(), app.tg_container_claims_before(),
+  app.cc_ctr_key(text), app.cc_tier_editor(uuid), app.cc_tier_json(public.line_charge_tiers),
+  app.cc_tier_for(uuid, uuid, text, text, text, int, date), app.cc_compute(uuid), app.cc_live_result(uuid), app.cc_check_json(public.container_charge_checks),
+  app.cc_claim_json(public.container_claims), app.cc_claim_totals(uuid[]), app.cc_lock_line(uuid), app.convert_delete_tables()
+FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.list_line_charge_tiers(uuid, jsonb), public.save_line_charge_tier(uuid, jsonb, text),
+  public.set_line_charge_tier_active(uuid, boolean, text), public.link_invoice_line_container(uuid, jsonb),
+  public.set_charge_link_active(uuid, boolean, text), public.invoice_charge_check(uuid), public.check_line_charge_invoice(uuid),
+  public.container_costs(uuid), public.open_container_claim(jsonb), public.record_claim_progress(uuid, jsonb),
+  public.decide_container_claim(uuid, jsonb), public.list_container_claims(uuid, jsonb), public.creg_metrics(uuid, jsonb)
+FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.list_line_charge_tiers(uuid, jsonb), public.save_line_charge_tier(uuid, jsonb, text),
+  public.set_line_charge_tier_active(uuid, boolean, text), public.link_invoice_line_container(uuid, jsonb),
+  public.set_charge_link_active(uuid, boolean, text), public.invoice_charge_check(uuid), public.check_line_charge_invoice(uuid),
+  public.container_costs(uuid), public.open_container_claim(jsonb), public.record_claim_progress(uuid, jsonb),
+  public.decide_container_claim(uuid, jsonb), public.list_container_claims(uuid, jsonb), public.creg_metrics(uuid, jsonb)
+TO authenticated;
+
+INSERT INTO public.schema_versions (version, name) VALUES ('20261227000100', 'creg_finance')
 ON CONFLICT (version) DO NOTHING;

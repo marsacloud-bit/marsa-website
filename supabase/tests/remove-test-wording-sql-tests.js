@@ -72,7 +72,12 @@ const pilot = async () => one(`SELECT code, name_ar, name_en, updated_at FROM pu
 
 async function secFiles() {
   section('1. file conventions, all_migrations.sql');
-  await check('this file is the latest migration', () => migFiles().slice(-1)[0] === MIG || 'latest: ' + migFiles().slice(-1)[0]);
+  // later phases (each has its own suite) follow it, in order
+  const LATER_PHASES = ['20261224000100_creg_free_time.sql', '20261225000100_creg_cannot_return.sql', '20261226000100_creg_custody.sql', '20261227000100_creg_finance.sql'];
+  await check('this file is the latest migration (later phases excepted)', () => {
+    const later = migFiles().filter(f => f > MIG);
+    return (migFiles().includes(MIG) && J(later) === J(LATER_PHASES)) || 'later ' + J(later);
+  });
   await check('no BEGIN / COMMIT; encoding guard; one schema_versions row (ON CONFLICT DO NOTHING)', () =>
     (!/^\s*(BEGIN|COMMIT)\s*;/mi.test(code) && code.includes("U&'\\062C\\062F\\064A\\062F'")
       && code.includes("VALUES ('20261223000100', 'remove_test_wording')") && /ON CONFLICT \(version\) DO NOTHING/.test(code)) || 'conventions');

@@ -730,7 +730,25 @@ const NOT_EXERCISED = ['accept_invitation', 'ack_alert', 'import_commit', 'porta
   'inbox_set_kind',
   // tx email intake (20261222000100): they take a message / sender rule id (the builder sends a transaction id → MRS_NOT_FOUND);
   // isolation (other org / roles / client / anon) is asserted by tx-email-intake-sql-tests.js and rls-tests.js
-  'tx_mail_ignore', 'tx_mail_release[min]', 'tx_mail_sender_hide'];
+  'tx_mail_ignore', 'tx_mail_release[min]', 'tx_mail_sender_hide',
+  // containers register phase 2 (20261224000100): set_free_time_rule_active takes a rule id, set_extension_terms / set_extension_charge
+  // an extension request id (the builder sends a transaction id → MRS_NOT_FOUND); the minimal save_free_time_rule payload has no
+  // agent / free days / source (MRS_REQUIRED for B too); isolation (other branch / org / roles / client / anon) is asserted by
+  // creg-free-time-sql-tests.js and rls-tests.js
+  'save_free_time_rule[min]', 'set_extension_charge[min]', 'set_extension_terms[min]', 'set_free_time_rule_active',
+  // containers register phase 3 (20261225000100): close_cannot_return takes a period id and set_return_change_trip_ref a change id
+  // (the builder sends a transaction id → MRS_NOT_FOUND on both sides); proven per org in creg-cannot-return-sql-tests.js and rls-tests.js
+  'close_cannot_return[min]', 'set_return_change_trip_ref',
+  // containers register phase 4 (20261226000100): set_custody_plan / confirm_driver_left / temp_yard_out take a custody stay id,
+  // temp_yard_recon_confirm a reconciliation id, confirm_handover_item a handover item id (the builder sends a transaction id →
+  // MRS_NOT_FOUND on both sides); proven per org / branch / role in creg-custody-sql-tests.js and rls-tests.js
+  'confirm_driver_left[min]', 'confirm_handover_item[min]', 'set_custody_plan[min]', 'temp_yard_out[min]', 'temp_yard_recon_confirm[min]',
+  // containers register phase 5 (20261227000100): invoice_charge_check / check_line_charge_invoice take a supplier invoice id,
+  // set_charge_link_active a link id, set_line_charge_tier_active a tier id (the builder sends a transaction id → MRS_NOT_FOUND on both
+  // sides); the minimal save_line_charge_tier / record_claim_progress / decide_container_claim payloads lack a required key or take a
+  // claim id (MRS_REQUIRED / MRS_NOT_FOUND for B too); proven per org / branch / role in creg-finance-sql-tests.js and rls-tests.js
+  'check_line_charge_invoice', 'decide_container_claim[min]', 'invoice_charge_check', 'record_claim_progress[min]', 'save_line_charge_tier[min]',
+  'set_charge_link_active', 'set_line_charge_tier_active'];
 async function positiveControl() {
   section('8. positive control: the §1 argument builder with B\'s own staff');
   const fns = (await listRpcs()).filter(f => !PUBLIC_BY_DESIGN[f.proname] && !/^platform_/.test(f.proname));

@@ -35,7 +35,7 @@
     { id: 'msg', items: ['inbox', 'messages', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
     { id: 'reports', items: ['reports', 'transport_sheet', 'fasah_recon', 'changes'] },
-    { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'errors', 'legacy_import'] },
+    { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'container_rules', 'audit', 'errors', 'legacy_import'] },
     { id: 'account', items: ['portal', 'request', 'tracking'] }
   ];
   // owner 2026-11-29: «قراءة المستندات» sits inside «المعاملات» — a sub-item right under it (alone when «المعاملات» is not shown)

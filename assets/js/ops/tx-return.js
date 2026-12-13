@@ -17,6 +17,20 @@
      presses «تم الإرسال» (mark_return_extension_sent — the program sends nothing); the agent's answer («تسجيل رد الوكيل»,
      decide_return_extension) moves the return deadline; «إلغاء الطلب» with a reason. #alerts opens this block through
      MarsaOps.pendingFocus = {tx, section: 'empty_return', open: 'rx'}.
+   * «آخر يوم مجاني» (owner ج8 phase 2, 20261224000100 — tx_free_time): per container the ACTUAL discharge time (entered by
+     staff, Riyadh time), the date computed from the line's rule (with the rule's source and the date it was seen; «لا قاعدة»
+     when none), the agent's date + how it was confirmed, the PLAN date — the earlier one, yellow, while the agent's
+     date is not confirmed in writing; the agent's written date, green, once it is — and the original deadline next to every decided extension (type + period;
+     the amount for finance only). Nothing here writes the return deadline by itself: «اعتماد كموعد الإرجاع» is a staff press
+     through the existing deadline save. A rule change moves nothing until staff press «إعادة الحساب» (with a reason).
+   * «تعذّر الرد والرسائل» (owner ج8 phase 3, 20261225000100 — list_cannot_return): per container the periods in which a ready
+     empty could not be returned (reason, start / end in Riyadh time, evidence = documents of this transaction, note,
+     circular reference), «انتهى التعذّر» to end one (a staff press: never ended by the return itself), «تغيير مكان الرد»
+     (the previous yard + instruction stay in the history next to the new ones, with the extra trip's invoice reference), the
+     follow-up log. «رسالة جاهزة»: the server renders a DRAFT from the office's text (copy / open in the user's own mail
+     program); the program sends nothing, and «تم الإرسال» records the user's statement. «رد الوكيل» records the answer.
+     The proof confirmation asks for a note when the depot differs from the approved return yard (MRS_NOTE_REQUIRED
+     yard_mismatch): a note, not a block.
    * Strings: namespace 'appt' (assets/i18n/appt.js). Server data only via textContent / createElement. ES5, no library.
    ========================================================================== */
 (function () {
@@ -131,6 +145,198 @@
     return EIR_REJECT.indexOf(r) !== -1 ? r : 'not_empty_return_receipt';
   }
 
+  /* ---------- last free day (20261224000100): pure helpers ---------- */
+  var DISCHARGE_SOURCES = ['agent_notice', 'port_system', 'eir', 'other'];
+  var CONFIRM_KINDS = ['written', 'verbal', 'portal'];
+  var EXT_TYPES = ['free', 'paid'];
+  // the discharge form (Riyadh local 'YYYY-MM-DDTHH:mm') → setContainerDischarge payload or {error}; empty = clear
+  function dischargePayload(v) {
+    v = v || {};
+    var st = dateTimeState(v.at);
+    if (st === 'empty') return { discharged_at: null };
+    if (st === 'date_only') return { error: 'lt_e_time' };
+    if (st !== 'ok') return { error: 'lt_e_time_format' };
+    var o = { discharged_at: western(v.at).trim() + ':00+03:00' };
+    if (v.source) o.discharge_source = String(v.source);
+    if (v.documentId) o.document_id = v.documentId;
+    return o;
+  }
+  // the agent form → setContainerAgentLfd payload or {error}; an empty date clears the agent's date
+  function agentLfdPayload(v) {
+    v = v || {};
+    var d = ymd(v.date);
+    if (!String(v.date || '').trim()) return { agent_lfd: null };
+    if (!d) return { error: 'lt_e_date' };
+    if (!v.kind) return { error: 'lt_e_kind' };
+    var o = { agent_lfd: d, confirm_kind: String(v.kind) };
+    var note = String(v.note || '').trim();
+    if (note) o.note = note.slice(0, 500);
+    if (v.documentId) o.document_id = v.documentId;
+    return o;
+  }
+  // the colour of a container's plan date: success (agreed / no agent date yet and a rule), warning (conflict or not written),
+  // muted (unknown)
+  function lfdTone(ft) {
+    if (!ft || !ft.plan_lfd) return 'muted';
+    return ft.lfd_conflict ? 'warning' : 'success';
+  }
+
+  /* ---------- «تعذّر الرد» (20261225000100): pure helpers ---------- */
+  // fallback code lists (the truth is status_labels: api.codes(domain) when loaded)
+  var CR_REASONS = ['yard_full', 'yard_refused', 'no_appointment', 'system_down', 'other'];
+  var RC_REASONS = ['agent_instruction', 'yard_full', 'client_request', 'other'];
+  var MSG_CODES = ['agent_opening', 'agent_cannot_return', 'agent_billing', 'client_carrier_pre_delivery', 'shift_handover'];
+  function riyIso(v) { return western(v).trim() + ':00+03:00'; }
+  // the open period of a container (list_cannot_return row) or null
+  function openPeriodOf(c) { return ((c && c.periods) || []).filter(function (k) { return k && k.open; })[0] || null; }
+  // the «تعذّر الرد» form → openCannotReturn payload or {error}
+  function crOpenPayload(v) {
+    v = v || {};
+    if (!String(v.reason || '').trim()) return { error: 'cr_e_reason' };
+    var st = dateTimeState(v.startedAt);
+    if (st === 'empty' || st === 'date_only') return { error: 'cr_e_start' };
+    if (st !== 'ok') return { error: 'lt_e_time_format' };
+    var docs = (v.docIds || []).filter(Boolean);
+    if (!docs.length) return { error: 'cr_e_docs' };
+    var o = { reason: String(v.reason), started_at: riyIso(v.startedAt), start_document_ids: docs.slice(0, 20) };
+    var rs = dateTimeState(v.readyAt);
+    if (rs === 'date_only') return { error: 'cr_e_ready' };
+    if (rs === 'invalid') return { error: 'lt_e_time_format' };
+    if (rs === 'ok') {
+      if (western(v.readyAt).trim() > western(v.startedAt).trim()) return { error: 'cr_e_ready_after' };
+      o.ready_at = riyIso(v.readyAt);
+      if (v.readyDocId) o.ready_document_id = v.readyDocId;
+    }
+    var note = String(v.note || '').trim(), circ = String(v.circular || '').trim();
+    if (note) o.note = note.slice(0, 1000);
+    if (circ) o.circular_ref = circ.slice(0, 120);
+    return o;
+  }
+  // the «انتهى التعذّر» form → closeCannotReturn payload or {error}; period = the open period (started_at ISO)
+  function crClosePayload(v, period) {
+    v = v || {};
+    var st = dateTimeState(v.endedAt);
+    if (st === 'empty' || st === 'date_only') return { error: 'cr_e_end' };
+    if (st !== 'ok') return { error: 'lt_e_time_format' };
+    var iso = riyIso(v.endedAt);
+    if (period && period.started_at && Date.parse(iso) < Date.parse(period.started_at)) return { error: 'cr_e_end_before' };
+    var o = { ended_at: iso };
+    var docs = (v.docIds || []).filter(Boolean);
+    if (docs.length) o.end_document_ids = docs.slice(0, 20);
+    var note = String(v.note || '').trim();
+    if (note) o.end_note = note.slice(0, 1000);
+    return o;
+  }
+  // the «تغيير مكان الرد» form → changeContainerReturnYard payload or {error}
+  function rcPayload(v) {
+    v = v || {};
+    var yard = String(v.yardId || '').trim(), loc = String(v.location || '').trim();
+    if (!yard && !loc) return { error: 'rc_e_place' };
+    if (!String(v.reason || '').trim()) return { error: 'rc_e_reason' };
+    var o = { reason: String(v.reason) };
+    if (yard) o.return_yard_party_id = yard;
+    if (loc) o.return_location = loc.slice(0, 120);
+    if (v.docId) o.return_instruction_document_id = v.docId;
+    var note = String(v.note || '').trim(), trip = String(v.tripRef || '').trim();
+    if (note) o.note = note.slice(0, 1000);
+    if (trip) o.extra_trip_ref = trip.slice(0, 80);
+    return o;
+  }
+
+  /* ---------- custody of empties (owner ج8 phase 4, 20261226000100): pure helpers ---------- */
+  // fallback code lists (the truth is status_labels: api.codes(domain) when loaded)
+  var TY_REASONS = ['return_yard_full', 'no_return_appointment', 'no_driver', 'awaiting_instruction', 'other'];
+  var ROUTE_STATES = ['with_client', 'temp_yard', 'on_way_to_return', 'returned'];
+  function optRiy(v) { var st = dateTimeState(v); return st === 'empty' ? { none: true } : st === 'ok' ? { iso: riyIso(v) } : { error: st === 'date_only' ? 'cu_e_time' : 'lt_e_time_format' }; }
+  // «المسؤول والبديل» → setContainerOwners payload or {error}
+  function ownersPayload(v) {
+    v = v || {};
+    if (!v.owner) return { error: 'cu_e_owner' };
+    if (!v.backup) return { error: 'cu_e_backup' };
+    if (v.owner === v.backup) return { error: 'cu_e_same' };
+    return { owner_user_id: v.owner, backup_user_id: v.backup };
+  }
+  // «ملك الشاحن (SOC)» → setContainerSoc payload or {error}; the note is required both ways
+  function socPayload(v) {
+    v = v || {};
+    var note = String(v.note || '').trim();
+    if (!note) return { error: 'cu_e_soc_note' };
+    return { shipper_owned: !!v.on, note: note.slice(0, 500) };
+  }
+  // «موعد استلام الفارغ» → setEmptyPickup payload or {error}; an empty time clears the plan
+  function pickupPayload(v) {
+    v = v || {};
+    var t = optRiy(v.at);
+    if (t.error) return { error: t.error };
+    var o = { empty_pickup_at: t.none ? null : t.iso };
+    var note = String(v.note || '').trim();
+    if (note && !t.none) o.note = note.slice(0, 500);
+    return o;
+  }
+  // «إدخال ساحة مؤقتة» → tempYardIn payload or {error}
+  function tyInPayload(v) {
+    v = v || {};
+    if (!v.yardId) return { error: 'ty_e_yard' };
+    var t = optRiy(v.inAt);
+    if (t.none) return { error: 'ty_e_in' };
+    if (t.error) return { error: t.error };
+    if (!String(v.reason || '').trim()) return { error: 'ty_e_reason' };
+    var rc = String(v.receiver || '').trim();
+    if (rc.length < 2) return { error: 'ty_e_receiver' };
+    var o = { yard_party_id: v.yardId, in_at: t.iso, reason: String(v.reason), receiver_name: rc.slice(0, 120) };
+    var pos = String(v.position || '').trim(), note = String(v.note || '').trim();
+    if (pos) o.position = pos.slice(0, 60);
+    if (v.receiptId) o.receipt_document_id = v.receiptId;
+    var ph = (v.photoIds || []).filter(Boolean);
+    if (ph.length) o.photo_document_ids = ph.slice(0, 20);
+    if (note) o.note = note.slice(0, 1000);
+    return o;
+  }
+  // «خطة السحب» (before the driver leaves the yard) → setCustodyPlan payload or {error}
+  function tyPlanPayload(v) {
+    v = v || {};
+    if (!v.owner) return { error: 'cu_e_owner' };
+    if (!v.backup) return { error: 'cu_e_backup' };
+    if (v.owner === v.backup) return { error: 'cu_e_same' };
+    var t = optRiy(v.at);
+    if (t.none) return { error: 'ty_e_plan_at' };
+    if (t.error) return { error: t.error };
+    var loc = String(v.finalLocation || '').trim();
+    if (!v.finalYardId && !loc) return { error: 'ty_e_final' };
+    var o = { pickup_owner_user_id: v.owner, pickup_backup_user_id: v.backup, planned_pickup_at: t.iso };
+    if (v.finalYardId) o.final_yard_party_id = v.finalYardId;
+    if (loc) o.final_location = loc.slice(0, 120);
+    return o;
+  }
+  // «خروج من الساحة» → tempYardOut payload or {error}; never before the time in
+  function tyOutPayload(v, stay) {
+    v = v || {};
+    var t = optRiy(v.outAt);
+    if (t.none) return { error: 'ty_e_out' };
+    if (t.error) return { error: t.error };
+    if (stay && stay.in_at && Date.parse(t.iso) < Date.parse(stay.in_at)) return { error: 'ty_e_out_before' };
+    var o = { out_at: t.iso }, note = String(v.note || '').trim();
+    if (note) o.note = note.slice(0, 1000);
+    return o;
+  }
+  // «سجّل الإجراء التالي» → recordNextAction payload or {error}: what, who, by when (not in the past)
+  function naPayload(v, nowMs) {
+    v = v || {};
+    var ids = (v.ids || []).filter(Boolean);
+    if (!ids.length) return { error: 'na_e_ctrs' };
+    var what = String(v.what || '').trim();
+    if (!what) return { error: 'na_e_what' };
+    if (!v.owner) return { error: 'na_e_owner' };
+    var t = optRiy(v.due);
+    if (t.none) return { error: 'na_e_due' };
+    if (t.error) return { error: t.error };
+    if (Date.parse(t.iso) < (nowMs != null ? nowMs : Date.now()) - 60000) return { error: 'na_e_due_past' };
+    var o = { container_ids: ids.slice(0, 200), next_action: what.slice(0, 300), owner_user_id: v.owner, due_at: t.iso };
+    var note = String(v.note || '').trim();
+    if (note) o.note = note.slice(0, 1000);
+    return o;
+  }
+
   /* ---------- extension request (20261128000100): pure helpers ---------- */
   var RX_STATUSES = ['draft', 'sent', 'approved', 'partially_approved', 'rejected', 'cancelled'];
   var RX_ACTIVE = ['draft', 'sent'];
@@ -211,7 +417,10 @@
     root.appendChild(el('section', { class: 'app-card adm-card ops-tx-card appt-er', id: 'tx-empty-return' }, [head, body]));
     var U = { proofs: [], readiness: null, containers: [], docs: {}, ai: false, open: {}, busy: false, msg: null, key: {}, error: null,
       fileInp: null, mv: { ctr: '', at: '', depot: '', notes: '', unr: false },
-      rx: { available: false, items: [], open: null, form: null, agents: null, needAgent: false, act: {}, edit: {}, busy: false, focus: false } };
+      rx: { available: false, items: [], open: null, form: null, agents: null, needAgent: false, act: {}, edit: {}, busy: false, focus: false },
+      lt: { data: null, open: {}, err: {} },
+      cr: { data: null, open: {}, err: {}, yards: null, msg: { code: '', ids: null, draft: null, err: null, answer: false } },
+      co: { data: null, open: {}, err: {} } };
     function uuid() { return typeof api.newIdemKey === 'function' ? api.newIdemKey() : null; }
     function sha(file) { return A && A.util && A.util.sha256Hex ? Promise.resolve(A.util.sha256Hex(file)).catch(function () { return ''; }) : Promise.resolve(''); }
     function ltr(v) { return el('bdi', { dir: 'ltr', class: 'num', text: String(v == null ? '' : v) }); }
@@ -238,7 +447,8 @@
     function load() {
       return Promise.all([call(api, 'listEmptyReturnProofs', tx.id), call(api, 'listContainers', tx.id),
         canWrite && A && typeof A.aiAccess === 'function' ? call(api, 'aiAccess', api.orgId || undefined) : Promise.resolve({ data: null }),
-        call(api, 'listDocuments', { transactionId: tx.id }), call(api, 'listReturnExtensions', { transactionId: tx.id })]).then(function (rs) {
+        call(api, 'listDocuments', { transactionId: tx.id }), call(api, 'listReturnExtensions', { transactionId: tx.id }),
+        call(api, 'txFreeTime', tx.id), call(api, 'listCannotReturn', tx.id), call(api, 'listContainerOps', tx.id)]).then(function (rs) {
         U.error = rs[0].error || null;
         var d = rs[0].data || {};
         U.proofs = Array.isArray(d.proofs) ? d.proofs : [];
@@ -250,6 +460,12 @@
         // the extension block shows only when the server has 20261128000100 (MRS_UNAVAILABLE / a missing RPC: hidden)
         U.rx.available = !rs[4].error;
         U.rx.items = !rs[4].error && rs[4].data && Array.isArray(rs[4].data.items) ? rs[4].data.items : [];
+        // the last free day block shows only when the server has 20261224000100 (an error / a missing RPC: hidden)
+        U.lt.data = !rs[5].error && rs[5].data && Array.isArray(rs[5].data.containers) ? rs[5].data : null;
+        // «تعذّر الرد» shows only when the server has 20261225000100 (an error / a missing RPC: hidden)
+        U.cr.data = !rs[6].error && rs[6].data && Array.isArray(rs[6].data.containers) ? rs[6].data : null;
+        // the custody block shows only when the server has 20261226000100 (an error / a missing RPC: hidden)
+        U.co.data = !rs[7].error && rs[7].data && Array.isArray(rs[7].data.containers) ? rs[7].data : null;
         var pf = OPS.pendingFocus;
         if (pf && pf.tx === tx.id && pf.section === 'empty_return') {
           OPS.pendingFocus = null;
@@ -275,6 +491,9 @@
       body.appendChild(el('p', { class: 'form-hint appt-er-rule', text: T('er_rule') }));
       if (U.msg) body.appendChild(el('div', { class: 'alert alert-' + U.msg.type + ' appt-alert', role: U.msg.type === 'danger' ? 'alert' : 'status' }, el('span', { text: U.msg.text })));
       body.appendChild(containersBox());
+      if (U.lt.data) body.appendChild(ltBox());
+      if (U.cr.data) body.appendChild(crBox());
+      if (U.co.data) body.appendChild(coBox());
       if (U.rx.available) body.appendChild(rxBox());
       if (canWrite) body.appendChild(uploadBox());
       body.appendChild(proofsBox());
@@ -314,6 +533,688 @@
         el('thead', null, el('tr', null, ['er_c_container', 'er_c_status', 'er_c_returned', 'er_c_deadline', 'er_c_pending'].map(function (k) { return el('th', { scope: 'col', text: T(k) }); }))),
         el('tbody', null, rows)])));
       return box;
+    }
+
+    /* the last free day of each container (20261224000100) */
+    function ltBox() {
+      var d = U.lt.data, can = !!d.can_write && canWrite;
+      var box = el('div', { class: 'appt-er-lt', id: 'tx-lfd' }, el('h4', { class: 'docb-tx-h', text: T('lt_title') }));
+      box.appendChild(el('p', { class: 'form-hint', text: T('lt_rule') }));
+      if (!d.containers.length) { box.appendChild(el('p', { class: 'text-sm text-muted', text: T('er_ctr_none') })); return box; }
+      d.containers.forEach(function (c) { box.appendChild(ltItem(c, d, can)); });
+      return box;
+    }
+    function ltSay(k, vars) { return el('span', { text: T(k, vars) }); }
+    function ltItem(c, d, can) {
+      var ft = c.free_time || {}, rule = ft.rule || null, closed = CLOSED_RETURN.indexOf(c.return_status || 'pending') !== -1;
+      var tone = lfdTone(ft);
+      var item = el('div', { class: 'appt-lt-item', 'data-ctr': c.id });
+      var plan = ft.plan_lfd ? String(ft.plan_lfd).slice(0, 10) : null;
+      item.appendChild(el('div', { class: 'appt-lt-head' }, [ltr(c.container_no),
+        el('span', { class: 'badge badge-sm badge-' + tone, text: plan ? T(tone === 'warning' ? 'lt_plan_check' : 'lt_plan_ok', { d: plan }) : T('lt_plan_unknown') }),
+        c.agent ? el('span', { class: 'text-sm text-muted', text: T('lt_agent', { a: api.isEn && api.isEn() && c.agent.name_en ? c.agent.name_en : (c.agent.name_ar || c.agent.name_en || '') }) })
+          : el('span', { class: 'text-sm appt-warn', text: T('lt_no_agent') })]));
+      var lines = el('ul', { class: 'appt-lt-lines' });
+      lines.appendChild(el('li', null, [ltSay('lt_discharge'), ' ', ft.discharged_at ? ltr(fmtRiy(ft.discharged_at)) : ltSay('lt_unknown'),
+        ft.discharge_source ? el('span', { class: 'text-muted', text: ' — ' + label(api, 'discharge_source', ft.discharge_source) }) : null]));
+      if (rule) {
+        lines.appendChild(el('li', null, [ltSay('lt_computed'), ' ', ft.computed_lfd ? ltr(String(ft.computed_lfd).slice(0, 10)) : ltSay('lt_unknown'),
+          el('span', { class: 'text-muted', text: ' — ' + T('lt_rule_src', { n: rule.free_days, s: rule.source_text || '', d: rule.seen_on || '' }) + ' · ' +
+            T(rule.counts_discharge_day ? 'lt_counts_yes' : 'lt_counts_no') })]));
+      } else lines.appendChild(el('li', { class: 'appt-warn' }, ltSay(c.rule_now ? 'lt_rule_not_applied' : 'lt_no_rule')));
+      if (c.rule_changed) lines.appendChild(el('li', { class: 'appt-warn' }, ltSay('lt_rule_changed')));
+      lines.appendChild(el('li', null, [ltSay('lt_agent_date'), ' ', ft.agent_lfd ? ltr(String(ft.agent_lfd).slice(0, 10)) : ltSay('lt_agent_none'),
+        ft.agent_confirm_kind ? el('span', { class: ft.agent_confirm_kind === 'written' ? 'text-muted' : 'appt-warn', text: ' — ' + label(api, 'agent_confirm_kind', ft.agent_confirm_kind) }) : null,
+        ft.agent_note ? el('span', { class: 'text-muted', text: ' — ' + ft.agent_note }) : null]));
+      if (ft.lfd_conflict) lines.appendChild(el('li', { class: 'appt-warn' }, ltSay('lt_conflict_hint')));
+      var ex = (c.extensions || []).filter(function (e) { return e && e.to; });
+      if (ft.original_lfd || ex.length) {
+        lines.appendChild(el('li', null, [ltSay('lt_original'), ' ', ft.original_lfd ? ltr(String(ft.original_lfd).slice(0, 10)) : ltSay('lt_unknown')]));
+        ex.forEach(function (e) { lines.appendChild(extLine(e, d, can)); });
+      }
+      lines.appendChild(el('li', null, [ltSay('lt_deadline'), ' ', c.return_deadline ? ltr(String(c.return_deadline).slice(0, 10)) : ltSay('lt_unknown')]));
+      item.appendChild(lines);
+      if (U.lt.err[c.id]) item.appendChild(el('p', { class: 'appt-error', role: 'alert', text: U.lt.err[c.id] }));
+      if (can && !closed) {
+        var acts = el('div', { class: 'appt-actions' });
+        var tog = function (k, txt) {
+          var b = el('button', { class: 'btn btn-sm btn-secondary', type: 'button', text: T(txt), 'data-lt': k });
+          b.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); U.lt.open[c.id] = U.lt.open[c.id] === k ? null : k; U.lt.err[c.id] = null; paint(); });
+          acts.appendChild(b);
+        };
+        tog('discharge', 'lt_set_discharge');
+        tog('agent', 'lt_set_agent');
+        if (c.rule_changed || (!rule && c.rule_now)) tog('recompute', 'lt_recompute');
+        if (d.can_correct && ft.original_lfd) tog('original', 'lt_correct_original');
+        // the plan date as the return deadline: only on a staff press, through the existing deadline save
+        if (plan && plan !== (c.return_deadline ? String(c.return_deadline).slice(0, 10) : null)) {
+          var ab = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: T('lt_adopt', { d: plan }), 'data-lt': 'adopt' });
+          ab.addEventListener('click', function (e) {
+            if (e && e.preventDefault) e.preventDefault();
+            ab.disabled = true;
+            call(api, 'saveEmptyReturnDeadline', c.id, plan).then(function (r) {
+              ab.disabled = false;
+              if (r.error) { U.lt.err[c.id] = errText(api, r.error); paint(); return; }
+              after(T('er_deadline_saved', { no: c.container_no }));
+            });
+          });
+          acts.appendChild(ab);
+        }
+        item.appendChild(acts);
+        var f = U.lt.open[c.id];
+        if (f) item.appendChild(ltForm(c, f));
+      }
+      return item;
+    }
+    function extLine(e, d, can) {
+      var li = el('li', { class: 'appt-lt-ext' }, [ltSay(e.type ? 'lt_ext_' + e.type : 'lt_ext_untyped'), ' ',
+        ltr((e.from ? String(e.from).slice(0, 10) : T('none')) + ' → ' + String(e.to).slice(0, 10))]);
+      if (e.charge && d.fin) li.appendChild(el('span', { class: 'text-muted' }, [' — ', ltr(String(e.charge.amount) + ' ' + (e.charge.currency || ''))]));
+      if (can && e.request_id) {
+        var sel = el('select', { class: 'form-control is-sm', 'aria-label': T('lt_ext_type') });
+        [['', T('lt_ext_pick')]].concat(EXT_TYPES.map(function (x) { return [x, label(api, 'extension_type', x)]; })).forEach(function (p) {
+          var o = el('option', { text: p[1] }); o.value = p[0]; o.selected = (e.type || '') === p[0]; sel.appendChild(o);
+        });
+        sel.addEventListener('change', function () {
+          if (!sel.value) return;
+          sel.disabled = true;
+          call(api, 'setExtensionTerms', e.request_id, { extension_type: sel.value }).then(function (r) {
+            sel.disabled = false;
+            if (r.error) { if (api.toast) api.toast(errText(api, r.error), 'error'); return; }
+            after(T('lt_saved'));
+          });
+        });
+        li.appendChild(sel);
+      }
+      if (d.fin_write && e.request_id && e.type === 'paid') {
+        var amt = input('text', 'appt-lt-amt-' + e.request_id, { inputmode: 'decimal', dir: 'ltr', maxlength: 12, 'aria-label': T('lt_ext_amount') });
+        amt.value = e.charge ? String(e.charge.amount) : '';
+        var sb = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: T('lt_ext_amount_save') });
+        sb.addEventListener('click', function (ev) {
+          if (ev && ev.preventDefault) ev.preventDefault();
+          var v = western(amt.value).trim();
+          if (!/^\d{1,8}(\.\d{1,2})?$/.test(v)) { if (api.toast) api.toast(T('lt_e_amount'), 'error'); return; }
+          sb.disabled = true;
+          call(api, 'setExtensionCharge', e.request_id, { amount: +v }).then(function (r) {
+            sb.disabled = false;
+            if (r.error) { if (api.toast) api.toast(errText(api, r.error), 'error'); return; }
+            after(T('lt_saved'));
+          });
+        });
+        li.appendChild(el('span', { class: 'appt-lt-amt' }, [amt, sb]));
+      }
+      return li;
+    }
+    function ltForm(c, kind) {
+      var ft = c.free_time || {}, box = el('div', { class: 'appt-form appt-lt-form', 'data-form': kind });
+      var go = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: T('lt_save') });
+      function done(r, okText) {
+        go.disabled = false;
+        if (r.error) { U.lt.err[c.id] = errText(api, r.error); paint(); return; }
+        U.lt.open[c.id] = null; U.lt.err[c.id] = null;
+        after(okText);
+      }
+      function bad(k) { U.lt.err[c.id] = T(k); paint(); }
+      if (kind === 'discharge') {
+        var at = input('datetime-local', 'appt-lt-at-' + c.id); at.value = riyadhLocal(ft.discharged_at);
+        var src = el('select', { class: 'form-control', id: 'appt-lt-src-' + c.id });
+        [['', T('choose')]].concat(DISCHARGE_SOURCES.map(function (x) { return [x, label(api, 'discharge_source', x)]; })).forEach(function (p) {
+          var o = el('option', { text: p[1] }); o.value = p[0]; o.selected = (ft.discharge_source || '') === p[0]; src.appendChild(o);
+        });
+        box.appendChild(grp(T('lt_f_at'), at, T('lt_f_at_hint')));
+        box.appendChild(grp(T('lt_f_source'), src));
+        go.addEventListener('click', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          var p = dischargePayload({ at: at.value, source: src.value });
+          if (p.error) return bad(p.error);
+          go.disabled = true;
+          call(api, 'setContainerDischarge', c.id, p).then(function (r) { done(r, T('lt_saved')); });
+        });
+      } else if (kind === 'agent') {
+        var dt = input('date', 'appt-lt-ad-' + c.id); dt.value = ft.agent_lfd ? String(ft.agent_lfd).slice(0, 10) : '';
+        var kd = el('select', { class: 'form-control', id: 'appt-lt-kind-' + c.id });
+        [['', T('choose')]].concat(CONFIRM_KINDS.map(function (x) { return [x, label(api, 'agent_confirm_kind', x)]; })).forEach(function (p) {
+          var o = el('option', { text: p[1] }); o.value = p[0]; o.selected = (ft.agent_confirm_kind || '') === p[0]; kd.appendChild(o);
+        });
+        var nt = el('textarea', { class: 'form-control', id: 'appt-lt-note-' + c.id, rows: 2, maxlength: 500 }); nt.value = ft.agent_note || '';
+        box.appendChild(grp(T('lt_f_agent_date'), dt, T('lt_f_agent_hint')));
+        box.appendChild(grp(T('lt_f_kind'), kd));
+        box.appendChild(grp(T('lt_f_note'), nt));
+        go.addEventListener('click', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          var p = agentLfdPayload({ date: dt.value, kind: kd.value, note: nt.value });
+          if (p.error) return bad(p.error);
+          go.disabled = true;
+          call(api, 'setContainerAgentLfd', c.id, p).then(function (r) { done(r, T('lt_saved')); });
+        });
+      } else {
+        var od = kind === 'original' ? input('date', 'appt-lt-od-' + c.id) : null;
+        if (od) { od.value = ft.original_lfd ? String(ft.original_lfd).slice(0, 10) : ''; box.appendChild(grp(T('lt_f_original'), od)); }
+        var rs = el('textarea', { class: 'form-control', id: 'appt-lt-reason-' + c.id, rows: 2, maxlength: 500 });
+        box.appendChild(grp(T('lt_f_reason'), rs, kind === 'recompute' ? T('lt_recompute_hint') : null));
+        go.addEventListener('click', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          var reason = String(rs.value || '').trim();
+          if (!reason) return bad('lt_e_reason');
+          if (od && !ymd(od.value)) return bad('lt_e_date');
+          go.disabled = true;
+          (kind === 'original' ? call(api, 'correctContainerLfdOriginal', c.id, ymd(od.value), reason) : call(api, 'recomputeContainerLfd', c.id, reason))
+            .then(function (r) { done(r, T('lt_saved')); });
+        });
+      }
+      box.appendChild(el('div', { class: 'appt-actions' }, go));
+      return box;
+    }
+
+    /* «تعذّر الرد», the change of the return place, the ready-made messages (20261225000100) */
+    function codesOf(domain, fb) { var c = api && typeof api.codes === 'function' ? api.codes(domain) : null; return c && c.length ? c : fb; }
+    function lab(domain, code) {
+      if (code == null || code === '') return T('none');
+      if (api && typeof api.label === 'function') { try { var x = api.label(domain, code); if (x && x !== code && x !== domain + '.' + code) return x; } catch (e) { /* below */ } }
+      var k = 'cl_' + domain + '_' + code, y = T(k);
+      return y === k ? String(code) : y;
+    }
+    function pick(id, list, domain, cur, first) {
+      var sel = el('select', { class: 'form-control', id: id });
+      [['', first || T('choose')]].concat(list.map(function (x) { return [x, lab(domain, x)]; })).forEach(function (p) {
+        var o = el('option', { text: p[1] }); o.value = p[0]; o.selected = (cur || '') === p[0]; sel.appendChild(o);
+      });
+      return sel;
+    }
+    function docName(id) { var d = U.docs[id]; return d ? (d.original_name || d.kind || id) : id; }
+    // checkboxes of the transaction's documents → { node, values() }
+    function docChecks(prefix) {
+      var ids = Object.keys(U.docs), box = el('div', { class: 'appt-cr-docs' }), boxes = [];
+      if (!ids.length) box.appendChild(el('p', { class: 'text-sm appt-warn', text: T('cr_no_docs') }));
+      ids.forEach(function (id) {
+        var cb = el('input', { type: 'checkbox', id: prefix + id }); cb.value = id; boxes.push(cb);
+        box.appendChild(el('label', { class: 'check', for: prefix + id }, [cb, el('span', { text: docName(id) })]));
+      });
+      return { node: box, values: function () { return boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }); } };
+    }
+    function docPick(id, cur) {
+      var sel = el('select', { class: 'form-control', id: id });
+      var o0 = el('option', { text: T('cr_doc_none') }); o0.value = ''; sel.appendChild(o0);
+      Object.keys(U.docs).forEach(function (d) { var o = el('option', { text: docName(d) }); o.value = d; o.selected = d === cur; sel.appendChild(o); });
+      return sel;
+    }
+    /* the responsible person + backup, SOC, the planned pickup, «في طريق الرد», the temporary yard, the next action (20261226000100).
+       Nothing here sends anything or moves a stage; the register's alerts close only by a recorded next action. */
+    function staffPick(id, cur, first) {
+      var sel = el('select', { class: 'form-control', id: id });
+      var o0 = el('option', { text: first || T('choose') }); o0.value = ''; sel.appendChild(o0);
+      (U.co.data.staff || []).forEach(function (s) { var o = el('option', { text: s.full_name || s.user_id }); o.value = s.user_id; o.selected = s.user_id === cur; sel.appendChild(o); });
+      return sel;
+    }
+    function yardPick(id, cur, first) {
+      var yard = el('select', { class: 'form-control', id: id });
+      var y0 = el('option', { text: U.cr.yards ? (first || T('rc_f_yard_pick')) : T('loading') }); y0.value = ''; yard.appendChild(y0);
+      (U.cr.yards || []).forEach(function (y) { var o = el('option', { text: y.name_ar || y.name_en || y.id }); o.value = y.id; o.selected = y.id === cur; yard.appendChild(o); });
+      if (!U.cr.yards) {
+        call(api, 'listParties', { kind: 'yard', limit: 500 }).then(function (r) { U.cr.yards = !r.error && Array.isArray(r.data) ? r.data : []; paint(); });
+      }
+      return yard;
+    }
+    function coBox() {
+      var d = U.co.data, can = !!d.can_write && canWrite;
+      var box = el('div', { class: 'appt-er-co', id: 'tx-custody' }, el('h4', { class: 'docb-tx-h', text: T('cu_title') }));
+      box.appendChild(el('p', { class: 'form-hint', text: T('cu_rule') }));
+      if (!d.containers.length) { box.appendChild(el('p', { class: 'text-sm text-muted', text: T('er_ctr_none') })); return box; }
+      d.containers.forEach(function (c) { box.appendChild(coItem(c, can)); });
+      if (can) box.appendChild(coNaAll(d));
+      return box;
+    }
+    function coItem(c, can) {
+      var o = c.ops || {}, k = c.custody, na = c.next_action, closed = !!c.returned || CLOSED_RETURN.indexOf(c.return_status || 'pending') !== -1;
+      var item = el('div', { class: 'appt-co-item', 'data-ctr': c.id });
+      var rs = c.route_state || 'with_client';
+      item.appendChild(el('div', { class: 'appt-lt-head' }, [ltr(c.container_no),
+        el('span', { class: 'badge badge-sm badge-' + (rs === 'returned' ? 'success' : rs === 'temp_yard' ? 'warning' : 'muted'), text: lab('creg_route_state', rs) }),
+        o.shipper_owned ? el('span', { class: 'badge badge-sm badge-muted', title: o.soc_note || null, text: T('cu_soc_badge') }) : null]));
+      var lines = el('ul', { class: 'appt-lt-lines' });
+      lines.appendChild(el('li', { class: o.owner_user_id ? null : 'appt-warn' }, el('span', { text: o.owner_user_id
+        ? T('cu_owners_line', { o: o.owner_name || T('none'), b: o.backup_name || T('none') }) : T('cu_no_owner') })));
+      if (o.shipper_owned) lines.appendChild(el('li', { class: 'text-muted' }, el('span', { text: T('cu_soc_line', { n: o.soc_note || T('none') }) })));
+      if (o.empty_pickup_at) lines.appendChild(el('li', null, [el('span', { text: T('cu_pickup_line') + ' ' }), ltr(fmtRiy(o.empty_pickup_at)),
+        o.pickup_driver_name ? el('span', { class: 'text-muted', text: ' — ' + o.pickup_driver_name }) : null]));
+      if (k) {
+        lines.appendChild(el('li', { class: 'appt-warn' }, [el('span', { text: T('ty_line', { y: k.yard_name || T('none'), r: lab('temp_yard_reason', k.reason), rc: k.receiver_name || T('none') }) + ' ' }),
+          ltr(fmtRiy(k.in_at)), k.position ? el('span', { class: 'text-muted' }, [' — ' + T('ty_position') + ' ', ltr(k.position)]) : null]));
+        lines.appendChild(el('li', { class: k.plan_complete ? null : 'appt-warn' }, el('span', { text: k.plan_complete
+          ? T('ty_plan_line', { o: k.pickup_owner_name || T('none'), b: k.pickup_backup_name || T('none'), at: fmtRiy(k.planned_pickup_at), f: k.final_yard_name || k.final_location || T('none') })
+          : T('ty_plan_missing') })));
+        if (k.driver_left_at) lines.appendChild(el('li', { class: 'text-muted' }, [el('span', { text: T('ty_left_line') + ' ' }), ltr(fmtRiy(k.driver_left_at))]));
+      }
+      (c.stays || []).filter(function (x) { return !x.open; }).slice(0, 2).forEach(function (x) {
+        lines.appendChild(el('li', { class: 'text-muted' }, [el('span', { text: T('ty_past_line', { y: x.yard_name || T('none') }) + ' ' }), ltr(fmtRiy(x.in_at) + ' → ' + fmtRiy(x.out_at))]));
+      });
+      if (na) lines.appendChild(el('li', null, [el('span', { text: T('na_line', { w: na.next_action, o: na.owner_name || T('none') }) + ' ' }), ltr(fmtRiy(na.due_at))]));
+      item.appendChild(lines);
+      if (U.co.err[c.id]) item.appendChild(el('p', { class: 'appt-error', role: 'alert', text: U.co.err[c.id] }));
+      if (can && !closed) {
+        var acts = el('div', { class: 'appt-actions' });
+        var tog = function (kk, txt, cls) {
+          var b = el('button', { class: 'btn btn-sm ' + (cls || 'btn-secondary'), type: 'button', text: T(txt), 'data-co': kk });
+          b.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); U.co.open[c.id] = U.co.open[c.id] === kk ? null : kk; U.co.err[c.id] = null; paint(); });
+          acts.appendChild(b);
+        };
+        tog('na', 'na_open', 'btn-primary');
+        tog('owners', 'cu_owners_open');
+        tog('soc', 'cu_soc_open');
+        tog('pickup', 'cu_pickup_open');
+        if (k) {
+          tog('plan', 'ty_plan_open');
+          if (!k.driver_left_at) tog('left', 'ty_left_open');
+          else tog('out', 'ty_out_open');
+        } else {
+          tog('in', 'ty_in_open');
+          if (rs !== 'on_way_to_return') tog('route_on', 'cu_route_on'); else tog('route_back', 'cu_route_back');
+        }
+        item.appendChild(acts);
+      }
+      var f = can && !closed ? U.co.open[c.id] : null;
+      if (f) item.appendChild(coForm(c, f, k));
+      return item;
+    }
+    function coForm(c, kind, k) {
+      var o = c.ops || {}, box = el('div', { class: 'appt-form appt-co-form', 'data-form': 'co-' + kind });
+      var go = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: T('lt_save') });
+      function bad(key) { U.co.err[c.id] = T(key); paint(); }
+      function done(r, okText) {
+        go.disabled = false;
+        if (r.error) { U.co.err[c.id] = errText(api, r.error); paint(); return; }
+        U.co.open[c.id] = null; U.co.err[c.id] = null;
+        after(okText);
+      }
+      function run(build, fn, args, okKey) {
+        go.addEventListener('click', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          var p = build();
+          if (p && p.error) return bad(p.error);
+          go.disabled = true;
+          call.apply(null, [api, fn].concat(args(p))).then(function (r) { done(r, T(okKey, { no: c.container_no })); });
+        });
+      }
+      var note = el('textarea', { class: 'form-control', id: 'appt-co-note-' + kind + '-' + c.id, rows: 2, maxlength: 1000 });
+      if (kind === 'owners') {
+        var ow = staffPick('appt-co-own-' + c.id, o.owner_user_id), bk = staffPick('appt-co-bk-' + c.id, o.backup_user_id);
+        box.appendChild(el('div', { class: 'appt-grid' }, [grp(T('cu_f_owner'), ow), grp(T('cu_f_backup'), bk)]));
+        run(function () { return ownersPayload({ owner: ow.value, backup: bk.value }); }, 'setContainerOwners', function (p) { return [c.id, p]; }, 'cu_saved');
+      } else if (kind === 'soc') {
+        var cb = el('input', { type: 'checkbox', id: 'appt-co-soc-' + c.id }); cb.checked = !o.shipper_owned;
+        box.appendChild(el('label', { class: 'check', for: 'appt-co-soc-' + c.id }, [cb, el('span', { text: T('cu_f_soc') })]));
+        box.appendChild(grp(T('cu_f_soc_note'), note, T('cu_f_soc_hint')));
+        run(function () { return socPayload({ on: cb.checked, note: note.value }); }, 'setContainerSoc', function (p) { return [c.id, p]; }, 'cu_saved');
+      } else if (kind === 'pickup') {
+        var at = input('datetime-local', 'appt-co-pk-' + c.id, { dir: 'ltr' }); at.value = riyadhLocal(o.empty_pickup_at);
+        box.appendChild(grp(T('cu_f_pickup'), at, T('cu_f_pickup_hint')));
+        box.appendChild(grp(T('cr_f_note'), note));
+        run(function () { return pickupPayload({ at: at.value, note: note.value }); }, 'setEmptyPickup', function (p) { return [c.id, p]; }, 'cu_saved');
+      } else if (kind === 'route_on' || kind === 'route_back') {
+        box.appendChild(el('p', { class: 'form-hint', text: T(kind === 'route_on' ? 'cu_route_on_hint' : 'cu_route_back_hint') }));
+        box.appendChild(grp(T('cr_f_note'), note));
+        run(function () { var n = String(note.value || '').trim(); var p = { route_state: kind === 'route_on' ? 'on_way_to_return' : 'with_client' }; if (n) p.note = n.slice(0, 500); return p; },
+          'setContainerRoute', function (p) { return [c.id, p]; }, 'cu_saved');
+      } else if (kind === 'in') {
+        var yard = yardPick('appt-ty-yard-' + c.id, '');
+        var inAt = input('datetime-local', 'appt-ty-in-' + c.id, { dir: 'ltr' });
+        var rs = pick('appt-ty-reason-' + c.id, codesOf('temp_yard_reason', TY_REASONS), 'temp_yard_reason', '');
+        var rc = input('text', 'appt-ty-rc-' + c.id, { maxlength: '120' });
+        var pos = input('text', 'appt-ty-pos-' + c.id, { maxlength: '60', dir: 'ltr' });
+        var rcp = docPick('appt-ty-rcp-' + c.id, '');
+        var photos = docChecks('appt-ty-ph-' + c.id + '-');
+        box.appendChild(el('div', { class: 'appt-grid' }, [grp(T('ty_f_yard'), yard), grp(T('ty_f_in'), inAt, T('lt_f_at_hint'))]));
+        box.appendChild(el('div', { class: 'appt-grid' }, [grp(T('ty_f_reason'), rs), grp(T('ty_f_receiver'), rc)]));
+        box.appendChild(el('div', { class: 'appt-grid' }, [grp(T('ty_f_position'), pos), grp(T('ty_f_receipt'), rcp)]));
+        box.appendChild(el('div', { class: 'form-group appt-field' }, [el('span', { class: 'form-label', text: T('ty_f_photos') }), photos.node]));
+        box.appendChild(grp(T('cr_f_note'), note));
+        go.addEventListener('click', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          var p = tyInPayload({ yardId: yard.value, inAt: inAt.value, reason: rs.value, receiver: rc.value, position: pos.value, receiptId: rcp.value, photoIds: photos.values(), note: note.value });
+          if (p.error) return bad(p.error);
+          go.disabled = true;
+          call(api, 'tempYardIn', c.id, p, uuid()).then(function (r) { done(r, T('ty_in_saved', { no: c.container_no })); });
+        });
+      } else if (kind === 'plan') {
+        var po = staffPick('appt-ty-po-' + c.id, k.pickup_owner_user_id || o.owner_user_id), pb = staffPick('appt-ty-pb-' + c.id, k.pickup_backup_user_id || o.backup_user_id);
+        var pat = input('datetime-local', 'appt-ty-pat-' + c.id, { dir: 'ltr' }); pat.value = riyadhLocal(k.planned_pickup_at);
+        var fy = yardPick('appt-ty-fy-' + c.id, k.final_yard_party_id || '');
+        var fl = input('text', 'appt-ty-fl-' + c.id, { maxlength: '120' }); fl.value = k.final_location || '';
+        box.appendChild(el('p', { class: 'form-hint', text: T('ty_plan_hint') }));
+        box.appendChild(el('div', { class: 'appt-grid' }, [grp(T('ty_f_owner'), po), grp(T('ty_f_backup'), pb)]));
+        box.appendChild(grp(T('ty_f_plan_at'), pat, T('lt_f_at_hint')));
+        box.appendChild(el('div', { class: 'appt-grid' }, [grp(T('ty_f_final_yard'), fy), grp(T('ty_f_final_loc'), fl)]));
+        run(function () { return tyPlanPayload({ owner: po.value, backup: pb.value, at: pat.value, finalYardId: fy.value, finalLocation: fl.value }); },
+          'setCustodyPlan', function (p) { return [k.id, p]; }, 'ty_plan_saved');
+      } else if (kind === 'left') {
+        if (!k.plan_complete) { box.appendChild(el('p', { class: 'appt-error', role: 'alert', text: T('ty_plan_missing') })); return box; }
+        box.appendChild(el('p', { class: 'form-hint', text: T('ty_left_hint') }));
+        run(function () { return {}; }, 'confirmDriverLeft', function (p) { return [k.id, p]; }, 'ty_left_saved');
+      } else if (kind === 'out') {
+        var out = input('datetime-local', 'appt-ty-out-' + c.id, { dir: 'ltr' });
+        box.appendChild(el('p', { class: 'form-hint', text: T('ty_out_hint') }));
+        box.appendChild(grp(T('ty_f_out'), out, T('lt_f_at_hint')));
+        box.appendChild(grp(T('cr_f_note'), note));
+        run(function () { return tyOutPayload({ outAt: out.value, note: note.value }, k); }, 'tempYardOut', function (p) { return [k.id, p]; }, 'ty_out_saved');
+      } else if (kind === 'na') {
+        box.appendChild(naFields([c.id], 'appt-na-' + c.id, go, function (p) {
+          go.disabled = true;
+          call(api, 'recordNextAction', p, uuid()).then(function (r) { done(r, T('na_saved', { no: c.container_no })); });
+        }, bad, o.owner_user_id));
+      }
+      box.appendChild(el('div', { class: 'appt-actions' }, go));
+      return box;
+    }
+    // what / who / by when (+ a note); the button's click validates and hands the payload to submit
+    function naFields(ids, prefix, go, submit, bad, owner) {
+      var wrap = el('div', { class: 'appt-na' });
+      var what = input('text', prefix + '-what', { maxlength: '300' });
+      var who = staffPick(prefix + '-who', owner || '');
+      var due = input('datetime-local', prefix + '-due', { dir: 'ltr' });
+      var nn = el('textarea', { class: 'form-control', id: prefix + '-note', rows: 2, maxlength: 1000 });
+      wrap.appendChild(el('p', { class: 'form-hint', text: T('na_hint') }));
+      wrap.appendChild(grp(T('na_f_what'), what));
+      wrap.appendChild(el('div', { class: 'appt-grid' }, [grp(T('na_f_who'), who), grp(T('na_f_due'), due, T('lt_f_at_hint'))]));
+      wrap.appendChild(grp(T('cr_f_note'), nn));
+      go.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        var p = naPayload({ ids: typeof ids === 'function' ? ids() : ids, what: what.value, owner: who.value, due: due.value, note: nn.value });
+        if (p.error) return bad(p.error);
+        submit(p);
+      });
+      return wrap;
+    }
+    // one next action for several containers of this transaction
+    function coNaAll(d) {
+      var open = d.containers.filter(function (c) { return !c.returned && CLOSED_RETURN.indexOf(c.return_status || 'pending') === -1; });
+      var box = el('div', { class: 'appt-co-all' });
+      if (open.length < 2) return box;
+      var on = U.co.open.__all;
+      var tg = el('button', { class: 'btn btn-sm btn-secondary', type: 'button', text: T('na_all_open'), 'data-co': 'na-all' });
+      tg.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); U.co.open.__all = !on; U.co.err.__all = null; paint(); });
+      box.appendChild(el('div', { class: 'appt-actions' }, tg));
+      if (!on) return box;
+      if (U.co.err.__all) box.appendChild(el('p', { class: 'appt-error', role: 'alert', text: U.co.err.__all }));
+      var checks = el('div', { class: 'appt-cr-docs' }), cbs = [];
+      open.forEach(function (c) {
+        var cb = el('input', { type: 'checkbox', id: 'appt-na-all-' + c.id }); cb.value = c.id; cb.checked = true; cbs.push(cb);
+        checks.appendChild(el('label', { class: 'check', for: 'appt-na-all-' + c.id }, [cb, ltr(c.container_no)]));
+      });
+      var go = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: T('lt_save') });
+      var form = el('div', { class: 'appt-form', 'data-form': 'co-na-all' }, [el('div', { class: 'form-group appt-field' }, [el('span', { class: 'form-label', text: T('msg_f_ctrs') }), checks])]);
+      form.appendChild(naFields(function () { return cbs.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }); }, 'appt-na-all', go, function (p) {
+        go.disabled = true;
+        call(api, 'recordNextAction', p, uuid()).then(function (r) {
+          go.disabled = false;
+          if (r.error) { U.co.err.__all = errText(api, r.error); paint(); return; }
+          U.co.open.__all = false; U.co.err.__all = null; after(T('na_saved_n', { n: p.container_ids.length }));
+        });
+      }, function (key) { U.co.err.__all = T(key); paint(); }));
+      form.appendChild(el('div', { class: 'appt-actions' }, go));
+      box.appendChild(form);
+      return box;
+    }
+    function crBox() {
+      var d = U.cr.data, can = !!d.can_write && canWrite;
+      var box = el('div', { class: 'appt-er-cr', id: 'tx-cr' }, el('h4', { class: 'docb-tx-h', text: T('cr_title') }));
+      box.appendChild(el('p', { class: 'form-hint', text: T('cr_rule') }));
+      if (!d.containers.length) { box.appendChild(el('p', { class: 'text-sm text-muted', text: T('er_ctr_none') })); return box; }
+      d.containers.forEach(function (c) { box.appendChild(crItem(c, can)); });
+      box.appendChild(msgBox(d, can));
+      return box;
+    }
+    function crItem(c, can) {
+      var k = openPeriodOf(c), closed = CLOSED_RETURN.indexOf(c.return_status || 'pending') !== -1;
+      var item = el('div', { class: 'appt-cr-item', 'data-ctr': c.id });
+      item.appendChild(el('div', { class: 'appt-lt-head' }, [ltr(c.container_no),
+        k ? el('span', { class: 'badge badge-sm badge-warning', text: T('cr_open_since', { d: fmtRiy(k.started_at) }) }) : null,
+        k ? el('span', { class: 'text-sm' }, el('span', { text: lab('cannot_return_reason', k.reason) })) : null]));
+      var lines = el('ul', { class: 'appt-lt-lines' });
+      (c.periods || []).forEach(function (p) {
+        lines.appendChild(el('li', { class: p.open ? 'appt-warn' : null }, [el('span', { text: lab('cannot_return_reason', p.reason) + ': ' }),
+          ltr(fmtRiy(p.started_at) + ' → ' + (p.ended_at ? fmtRiy(p.ended_at) : T('cr_still_open'))),
+          p.days != null ? el('span', { class: 'text-muted', text: ' — ' + T('cr_days', { n: p.days }) }) : null,
+          el('span', { class: 'text-muted', text: ' — ' + T('cr_evidence_n', { n: (p.start_document_ids || []).length + (p.end_document_ids || []).length }) }),
+          p.circular_ref ? el('span', { class: 'text-muted', text: ' — ' + T('cr_circular', { c: p.circular_ref }) }) : null,
+          p.note ? el('span', { class: 'text-muted', text: ' — ' + p.note }) : null,
+          p.end_note ? el('span', { class: 'text-muted', text: ' — ' + p.end_note }) : null]));
+      });
+      (c.changes || []).forEach(function (x) {
+        lines.appendChild(el('li', { class: 'appt-cr-move' }, [el('span', { text: T('rc_line', { from: x.from_yard_name || x.from_location || T('none'), to: x.to_yard_name || x.to_location || T('none') }) }),
+          el('span', { class: 'text-muted', text: ' — ' + lab('return_change_reason', x.reason) + ' — ' + fmt(x.changed_at) }),
+          x.from_instruction_document_id ? el('span', { class: 'text-muted', text: ' — ' + T('rc_old_instr', { f: docName(x.from_instruction_document_id) }) }) : null,
+          x.to_instruction_document_id ? el('span', { class: 'text-muted', text: ' — ' + T('rc_new_instr', { f: docName(x.to_instruction_document_id) }) }) : null,
+          x.extra_trip_ref ? el('span', { class: 'text-muted' }, [' — ' + T('rc_trip') + ' ', ltr(x.extra_trip_ref)]) : null,
+          can && !x.extra_trip_ref ? el('button', { class: 'btn btn-sm btn-ghost', type: 'button', 'data-rc-trip': x.id, text: T('rc_trip_add'), onclick: function (e) {
+            if (e && e.preventDefault) e.preventDefault(); U.cr.open[c.id] = 'trip:' + x.id; U.cr.err[c.id] = null; paint();
+          } }) : null]));
+      });
+      (c.followups || []).slice(0, 3).forEach(function (f) {
+        lines.appendChild(el('li', { class: 'text-muted' }, el('span', { text: lab('creg_action', f.kind) + (f.template_code ? ' (' + lab('creg_msg_template', f.template_code) + ')' : '')
+          + ' — ' + fmt(f.occurred_at) + (f.by_name ? ' — ' + f.by_name : '') + (f.note ? ' — ' + f.note : '') })));
+      });
+      if (lines.children.length) item.appendChild(lines);
+      if (U.cr.err[c.id]) item.appendChild(el('p', { class: 'appt-error', role: 'alert', text: U.cr.err[c.id] }));
+      if (can && !closed) {
+        var acts = el('div', { class: 'appt-actions' });
+        var tog = function (kk, txt, cls) {
+          var b = el('button', { class: 'btn btn-sm ' + (cls || 'btn-secondary'), type: 'button', text: T(txt), 'data-cr': kk });
+          b.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); U.cr.open[c.id] = U.cr.open[c.id] === kk ? null : kk; U.cr.err[c.id] = null; paint(); });
+          acts.appendChild(b);
+        };
+        if (k) tog('close', 'cr_close', 'btn-primary'); else tog('open', 'cr_open');
+        tog('move', 'rc_open');
+        item.appendChild(acts);
+      }
+      var f = can ? U.cr.open[c.id] : null;
+      if (f && (!closed || String(f).indexOf('trip:') === 0)) item.appendChild(crForm(c, f, k));
+      return item;
+    }
+    function crForm(c, kind, k) {
+      var box = el('div', { class: 'appt-form appt-cr-form', 'data-form': 'cr-' + kind });
+      var go = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: T('lt_save') });
+      function bad(key) { U.cr.err[c.id] = T(key); paint(); }
+      function done(r, okText) {
+        go.disabled = false;
+        if (r.error) { U.cr.err[c.id] = errText(api, r.error); paint(); return; }
+        U.cr.open[c.id] = null; U.cr.err[c.id] = null;
+        after(okText);
+      }
+      if (kind === 'open') {
+        var rs = pick('appt-cr-reason-' + c.id, codesOf('cannot_return_reason', CR_REASONS), 'cannot_return_reason', '');
+        var ready = input('datetime-local', 'appt-cr-ready-' + c.id, { dir: 'ltr' });
+        var readyDoc = docPick('appt-cr-rdoc-' + c.id, '');
+        var start = input('datetime-local', 'appt-cr-start-' + c.id, { dir: 'ltr' });
+        var docs = docChecks('appt-cr-sdoc-' + c.id + '-');
+        var note = el('textarea', { class: 'form-control', id: 'appt-cr-note-' + c.id, rows: 2, maxlength: 1000 });
+        var circ = input('text', 'appt-cr-circ-' + c.id, { maxlength: '120' });
+        box.appendChild(grp(T('cr_f_reason'), rs));
+        box.appendChild(el('div', { class: 'appt-grid' }, [grp(T('cr_f_ready'), ready, T('cr_f_ready_hint')), grp(T('cr_f_ready_doc'), readyDoc)]));
+        box.appendChild(grp(T('cr_f_start'), start, T('lt_f_at_hint')));
+        box.appendChild(el('div', { class: 'form-group appt-field' }, [el('span', { class: 'form-label', text: T('cr_f_docs') }), docs.node,
+          el('span', { class: 'form-hint', text: T('cr_f_docs_hint') })]));
+        box.appendChild(grp(T('cr_f_note'), note));
+        box.appendChild(grp(T('cr_f_circular'), circ, T('cr_f_circular_hint')));
+        go.addEventListener('click', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          var p = crOpenPayload({ reason: rs.value, startedAt: start.value, readyAt: ready.value, readyDocId: readyDoc.value, docIds: docs.values(), note: note.value, circular: circ.value });
+          if (p.error) return bad(p.error);
+          go.disabled = true;
+          call(api, 'openCannotReturn', c.id, p, uuid()).then(function (r) { done(r, T('cr_opened', { no: c.container_no })); });
+        });
+      } else if (kind === 'close') {
+        var end = input('datetime-local', 'appt-cr-end-' + c.id, { dir: 'ltr' });
+        var edocs = docChecks('appt-cr-edoc-' + c.id + '-');
+        var enote = el('textarea', { class: 'form-control', id: 'appt-cr-enote-' + c.id, rows: 2, maxlength: 1000 });
+        box.appendChild(grp(T('cr_f_end'), end, T('lt_f_at_hint')));
+        box.appendChild(el('div', { class: 'form-group appt-field' }, [el('span', { class: 'form-label', text: T('cr_f_end_docs') }), edocs.node]));
+        box.appendChild(grp(T('cr_f_note'), enote));
+        go.addEventListener('click', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          var p = crClosePayload({ endedAt: end.value, docIds: edocs.values(), note: enote.value }, k);
+          if (p.error) return bad(p.error);
+          go.disabled = true;
+          call(api, 'closeCannotReturn', k.id, p).then(function (r) { done(r, T('cr_closed', { no: c.container_no })); });
+        });
+      } else if (String(kind).indexOf('trip:') === 0) {
+        var chId = String(kind).slice(5);
+        var tr = input('text', 'appt-rc-trip2-' + c.id, { maxlength: '80', dir: 'ltr' });
+        box.appendChild(grp(T('rc_f_trip'), tr));
+        go.addEventListener('click', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          var v = String(tr.value || '').trim();
+          if (!v) return bad('rc_e_trip');
+          go.disabled = true;
+          call(api, 'setReturnChangeTripRef', chId, v.slice(0, 80)).then(function (r) { done(r, T('rc_trip_saved')); });
+        });
+      } else {
+        var yard = el('select', { class: 'form-control', id: 'appt-rc-yard-' + c.id });
+        var y0 = el('option', { text: U.cr.yards ? T('rc_f_yard_pick') : T('loading') }); y0.value = ''; yard.appendChild(y0);
+        (U.cr.yards || []).forEach(function (y) { if (y.id === c.return_yard_party_id) return; var o = el('option', { text: y.name_ar || y.name_en || y.id }); o.value = y.id; yard.appendChild(o); });
+        if (!U.cr.yards) {
+          call(api, 'listParties', { kind: 'yard', limit: 500 }).then(function (r) {
+            U.cr.yards = !r.error && Array.isArray(r.data) ? r.data : [];
+            paint();
+          });
+        }
+        var loc = input('text', 'appt-rc-loc-' + c.id, { maxlength: '120' });
+        var doc = docPick('appt-rc-doc-' + c.id, '');
+        var rr = pick('appt-rc-reason-' + c.id, codesOf('return_change_reason', RC_REASONS), 'return_change_reason', '');
+        var rnote = el('textarea', { class: 'form-control', id: 'appt-rc-note-' + c.id, rows: 2, maxlength: 1000 });
+        var trip = input('text', 'appt-rc-trip-' + c.id, { maxlength: '80', dir: 'ltr' });
+        box.appendChild(el('p', { class: 'form-hint', text: T('rc_hint', { cur: c.return_location || T('none') }) }));
+        box.appendChild(el('div', { class: 'appt-grid' }, [grp(T('rc_f_yard'), yard), grp(T('rc_f_location'), loc, T('rc_f_location_hint'))]));
+        box.appendChild(grp(T('rc_f_doc'), doc, T('rc_f_doc_hint')));
+        box.appendChild(grp(T('rc_f_reason'), rr));
+        box.appendChild(grp(T('cr_f_note'), rnote));
+        box.appendChild(grp(T('rc_f_trip'), trip, T('rc_f_trip_hint')));
+        go.addEventListener('click', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          var p = rcPayload({ yardId: yard.value, location: loc.value, docId: doc.value, reason: rr.value, note: rnote.value, tripRef: trip.value });
+          if (p.error) return bad(p.error);
+          go.disabled = true;
+          call(api, 'changeContainerReturnYard', c.id, p, uuid()).then(function (r) { done(r, T('rc_saved', { no: c.container_no })); });
+        });
+      }
+      box.appendChild(el('div', { class: 'appt-actions' }, go));
+      return box;
+    }
+    // the ready-made messages: a draft rendered by the server; the user copies / opens it in their own mail program
+    function msgBox(d, can) {
+      var M = U.cr.msg, box = el('div', { class: 'appt-cr-msg', id: 'tx-cr-msg' }, el('h4', { class: 'docb-tx-h', text: T('msg_title') }));
+      box.appendChild(el('p', { class: 'form-hint', text: T('msg_rule') }));
+      var openIds = d.containers.filter(function (c) { return CLOSED_RETURN.indexOf(c.return_status || 'pending') === -1; }).map(function (c) { return c.id; });
+      if (!M.ids) M.ids = openIds.length ? openIds.slice() : d.containers.map(function (c) { return c.id; });
+      var code = pick('appt-msg-code', codesOf('creg_msg_template', MSG_CODES), 'creg_msg_template', M.code, T('msg_pick'));
+      code.addEventListener('change', function () { M.code = code.value; M.draft = null; M.err = null; });
+      var ctrBox = el('div', { class: 'appt-cr-docs' });
+      d.containers.forEach(function (c) {
+        var cb = el('input', { type: 'checkbox', id: 'appt-msg-c-' + c.id }); cb.checked = M.ids.indexOf(c.id) !== -1;
+        cb.addEventListener('change', function () {
+          M.ids = M.ids.filter(function (x) { return x !== c.id; });
+          if (cb.checked) M.ids.push(c.id);
+          M.draft = null;
+        });
+        ctrBox.appendChild(el('label', { class: 'check', for: 'appt-msg-c-' + c.id }, [cb, ltr(c.container_no)]));
+      });
+      box.appendChild(el('div', { class: 'appt-grid' }, [grp(T('msg_f_code'), code),
+        el('div', { class: 'form-group appt-field' }, [el('span', { class: 'form-label', text: T('msg_f_ctrs') }), ctrBox])]));
+      var err = el('p', { class: 'appt-error', role: 'alert' }); err.textContent = M.err || ''; err.hidden = !M.err;
+      var prep = el('button', { class: 'btn btn-sm btn-secondary', type: 'button', text: T('msg_prepare'), 'data-msg': 'prepare' });
+      prep.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        if (!M.code) { M.err = T('msg_e_code'); paint(); return; }
+        if (!M.ids.length) { M.err = T('msg_e_ctrs'); paint(); return; }
+        prep.disabled = true;
+        call(api, 'renderCregMessage', M.code, M.ids.slice()).then(function (r) {
+          prep.disabled = false;
+          if (r.error) { M.err = errText(api, r.error); M.draft = null; paint(); return; }
+          var x = r.data || {};
+          M.err = null; M.draft = { code: x.code || M.code, ids: M.ids.slice(), to: x.to_suggested || '', subject: x.subject || '', body: x.body || '' };
+          paint();
+        });
+      });
+      var acts0 = el('div', { class: 'appt-actions' }, [prep]);
+      if (can) {
+        var ans = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: T('msg_answer'), 'data-msg': 'answer' });
+        ans.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); M.answer = !M.answer; paint(); });
+        acts0.appendChild(ans);
+      }
+      box.appendChild(acts0);
+      box.appendChild(err);
+      if (M.draft) box.appendChild(draftForm(M, can));
+      if (can && M.answer) box.appendChild(answerForm(M));
+      return box;
+    }
+    function draftForm(M, can) {
+      var D = M.draft, f = el('div', { class: 'appt-form appt-msg-draft', 'data-form': 'msg' });
+      var to = input('email', 'appt-msg-to', { dir: 'ltr', maxlength: '160' }); to.value = D.to;
+      var subj = input('text', 'appt-msg-subject', { maxlength: '300' }); subj.value = D.subject;
+      var body = el('textarea', { class: 'form-control', id: 'appt-msg-body', rows: 10, maxlength: 8000 }); body.value = D.body;
+      [to, subj, body].forEach(function (n) { n.addEventListener('input', function () { D.to = to.value; D.subject = subj.value; D.body = body.value; refresh(); }); });
+      f.appendChild(grp(T('msg_f_to'), to, T('msg_f_to_hint')));
+      f.appendChild(grp(T('msg_f_subject'), subj));
+      f.appendChild(grp(T('msg_f_body'), body));
+      var acts = el('div', { class: 'appt-actions' });
+      var mail = el('a', { class: 'btn btn-sm btn-primary', 'data-msg': 'mail', text: T('rx_mail') });
+      function refresh() { var m = mailtoHref(D.to, D.subject, D.body); mail.setAttribute('href', m.href); mail.setAttribute('data-full', m.full ? '1' : '0'); return m; }
+      refresh();
+      mail.addEventListener('click', function () {
+        var m = refresh();
+        if (!m.full) copyText(D.body).then(function (okc) { if (api.toast) api.toast(okc ? T('rx_long_copied') : T('rx_long_copy_failed'), okc ? 'warning' : 'danger'); });
+      });
+      acts.appendChild(mail);
+      acts.appendChild(el('button', { class: 'btn btn-sm btn-secondary', type: 'button', 'data-msg': 'copy', text: T('rx_copy'), onclick: function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        copyText(T('rx_copy_fmt', { to: D.to || '—', subject: D.subject || '', body: D.body || '' })).then(function (okc) { if (api.toast) api.toast(okc ? T('rx_copied') : T('rx_copy_failed'), okc ? 'success' : 'danger'); });
+      } }));
+      if (can) {
+        var sent = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', 'data-msg': 'sent', text: T('msg_sent') });
+        sent.addEventListener('click', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          var ask = typeof api.confirm === 'function' ? api.confirm({ title: T('msg_sent_title'), text: T('msg_sent_text'), okText: T('msg_sent') }) : Promise.resolve(false);
+          Promise.resolve(ask).then(function (yes) {
+            if (!yes) return;
+            sent.disabled = true;
+            var p = { container_ids: D.ids, template_code: D.code };
+            if (String(D.to || '').trim()) p.recipient = String(D.to).trim().slice(0, 160);
+            return call(api, 'logContainerMessageSent', p, uuid()).then(function (r) {
+              sent.disabled = false;
+              if (r.error) { M.err = errText(api, r.error); paint(); return; }
+              M.draft = null; M.err = null;
+              after(T('msg_sent_saved'));
+            });
+          });
+        });
+        acts.appendChild(sent);
+      }
+      f.appendChild(acts);
+      return f;
+    }
+    function answerForm(M) {
+      var f = el('div', { class: 'appt-form appt-msg-answer', 'data-form': 'answer' });
+      var note = el('textarea', { class: 'form-control', id: 'appt-ans-note', rows: 3, maxlength: 1000 });
+      var doc = docPick('appt-ans-doc', '');
+      f.appendChild(grp(T('msg_f_answer'), note, T('msg_f_answer_hint')));
+      f.appendChild(grp(T('msg_f_answer_doc'), doc));
+      var go = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: T('lt_save'), 'data-msg': 'answer-go' });
+      go.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        var n = String(note.value || '').trim();
+        if (!n) { M.err = T('msg_e_answer'); paint(); return; }
+        if (!M.ids || !M.ids.length) { M.err = T('msg_e_ctrs'); paint(); return; }
+        var p = { container_ids: M.ids.slice(), note: n.slice(0, 1000) };
+        if (doc.value) p.document_id = doc.value;
+        go.disabled = true;
+        call(api, 'recordAgentAnswer', p, uuid()).then(function (r) {
+          go.disabled = false;
+          if (r.error) { M.err = errText(api, r.error); paint(); return; }
+          M.answer = false; M.err = null;
+          after(T('msg_answer_saved'));
+        });
+      });
+      f.appendChild(el('div', { class: 'appt-actions' }, go));
+      return f;
     }
 
     /* the EIR reading (AI) and the manual proof */
@@ -514,6 +1415,11 @@
       var at = input('datetime-local', 'appt-er-v-at-' + p.id, { dir: 'ltr' }); at.value = riyadhLocal(p.delivered_at);
       var depot = input('text', 'appt-er-v-depot-' + p.id, { maxlength: '160' }); depot.value = p.depot || '';
       box.appendChild(el('div', { class: 'appt-grid' }, [grp(T('er_m_container'), ctr), grp(T('er_m_at'), at, T('er_m_at_hint')), grp(T('er_m_depot'), depot)]));
+      // 20261225000100: the depot differs from the approved return yard → the staff note (shown after the server asks for it)
+      var ymn = el('textarea', { class: 'form-control', id: 'appt-er-v-ymn-' + p.id, rows: 2, maxlength: 1000 });
+      var ymnGrp = grp(T('er_ymn_label'), ymn, T('er_ymn_hint'));
+      ymnGrp.hidden = !U.ymn || !U.ymn[p.id];
+      box.appendChild(ymnGrp);
       var err = el('p', { class: 'appt-error', role: 'alert' }); err.hidden = true;
       var go = el('button', { class: 'btn btn-sm btn-primary', type: 'button', 'data-verify-go': p.id, text: T('er_verify_go') });
       go.addEventListener('click', function (e) {
@@ -525,14 +1431,21 @@
           : Promise.resolve(false);
         Promise.resolve(ask).then(function (yes) {
           if (!yes) return;
+          if (!ymnGrp.hidden && String(ymn.value || '').trim()) o.yardMismatchNote = String(ymn.value).trim().slice(0, 1000);
           var sig = JSON.stringify(o);
           U.key[p.id] = U.key[p.id] && U.key[p.id].sig === sig ? U.key[p.id] : { sig: sig, key: uuid() };
           o.idemKey = U.key[p.id].key;
           go.disabled = true;
           return call(api, 'verifyEmptyReturnProof', p.id, o).then(function (r) {
             go.disabled = false;
+            if (r.error && r.error.code === 'MRS_NOTE_REQUIRED' && r.error.field === 'yard_mismatch') {
+              U.ymn = U.ymn || {}; U.ymn[p.id] = true; ymnGrp.hidden = false;
+              err.textContent = T('er_ymn_need'); err.hidden = false;
+              if (typeof ymn.focus === 'function') ymn.focus();
+              return;
+            }
             if (r.error) { err.textContent = errText(api, r.error); err.hidden = false; return; }
-            U.key[p.id] = null; U.open[p.id] = null;
+            U.key[p.id] = null; U.open[p.id] = null; if (U.ymn) U.ymn[p.id] = false;
             var d = r.data || {};
             after(d.container_already_returned ? T('er_verified_already', { no: no }) : T('er_verified', { no: no }));
           });
@@ -876,7 +1789,15 @@
       READ_FAIL_SAVES: READ_FAIL_SAVES, readFailSaves: readFailSaves,
       // 20261128000100
       RX_STATUSES: RX_STATUSES, RX_ACTIVE: RX_ACTIVE, RX_OUTCOMES: RX_OUTCOMES, MAILTO_MAX: MAILTO_MAX, rxActive: rxActive, isEmail: isEmail, crlf: crlf,
-      mailtoHref: mailtoHref, rxPreparePayload: rxPreparePayload, rxDecidePayload: rxDecidePayload } };
+      mailtoHref: mailtoHref, rxPreparePayload: rxPreparePayload, rxDecidePayload: rxDecidePayload,
+      // 20261224000100
+      DISCHARGE_SOURCES: DISCHARGE_SOURCES, CONFIRM_KINDS: CONFIRM_KINDS, EXT_TYPES: EXT_TYPES,
+      dischargePayload: dischargePayload, agentLfdPayload: agentLfdPayload, lfdTone: lfdTone,
+      // 20261225000100
+      CR_REASONS: CR_REASONS, RC_REASONS: RC_REASONS, MSG_CODES: MSG_CODES, openPeriodOf: openPeriodOf,
+      crOpenPayload: crOpenPayload, crClosePayload: crClosePayload, rcPayload: rcPayload,
+      ownersPayload: ownersPayload, socPayload: socPayload, pickupPayload: pickupPayload, tyInPayload: tyInPayload, tyPlanPayload: tyPlanPayload,
+      tyOutPayload: tyOutPayload, naPayload: naPayload, TY_REASONS: TY_REASONS, ROUTE_STATES: ROUTE_STATES } };
   var MINE = [{ id: 'empty_return', order: 56, render: renderReturn }];
   var ids = MINE.map(function (s) { return s.id; });
   for (var i = OPS.txSections.length - 1; i >= 0; i--) {

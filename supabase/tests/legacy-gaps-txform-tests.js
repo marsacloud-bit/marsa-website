@@ -149,7 +149,7 @@ function submit(P) { P.d.getElementById('adm-dialog-form').dispatchEvent(new P.w
     return !miss.length || miss.join(', ');
   });
   await check("admin.js loads the 'client_port_category' label domain (fallback مطار / ميناء / مشترك)", () =>
-    (/'movement_status', 'client_port_category'\]/.test(ADMIN) && /client_port_category: \{ airport: 'مطار', port: 'ميناء', shared: 'مشترك' \}/.test(ADMIN)) || 'missing');
+    (/'movement_status', 'client_port_category'[,\]]/.test(ADMIN) && /client_port_category: \{ airport: 'مطار', port: 'ميناء', shared: 'مشترك' \}/.test(ADMIN)) || 'missing');
 
   if (!QUIET) console.log('\n== new transaction form');
   {

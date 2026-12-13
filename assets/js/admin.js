@@ -723,7 +723,13 @@
   function loadLabels() {
     var domains = ['operational_status', 'financial_status', 'request_status', 'container_return_status', 'document_kind', 'classification_status', 'contact_status', 'import_row_status', 'role',
       // legacy step 1 / 2 (20261117000100, 20261118000100)
-      'transaction_type', 'cargo_unit_type', 'transport_mode', 'transaction_state', 'movement_status', 'client_port_category'];
+      'transaction_type', 'cargo_unit_type', 'transport_mode', 'transaction_state', 'movement_status', 'client_port_category',
+      // owner ج8 phase 2 (20261224000100): free days per line, the agent's confirmation, extension type
+      'free_time_kind', 'free_time_start_event', 'agent_confirm_kind', 'discharge_source', 'extension_type',
+      // owner ج8 phase 3 (20261225000100): «تعذّر الرد» reasons, return-place change reasons, ready-made messages, follow-up kinds
+      'cannot_return_reason', 'return_change_reason', 'creg_msg_template', 'creg_action',
+      // owner ج8 phase 4 (20261226000100): temporary-yard reasons, the route state of an empty
+      'temp_yard_reason', 'creg_route_state'];
     return Promise.all(domains.map(function (d) { return api.statusLabels(d); })).then(function (res) {
       res.forEach(function (r, i) {
         if (r.error || !r.data || !r.data.length) return;
@@ -1138,7 +1144,7 @@
     'search', 'reports', 'transport_sheet', 'fasah_recon',
     'inbox', 'contacts', 'templates', 'channels',
     'costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra',
-    'team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'];
+    'team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'container_rules', 'audit', 'changes', 'errors', 'legacy_import'];
   // Owner decision 2026-11-19 (docs/owner/sections-decisions.md, the nine headings of the sections list): the nav is
   // grouped under headings that fold open / closed, in the order of that list. Every view keeps its own role rule (a
   // group shows only when the user may open at least one of its items). 'ext:<id>' = a staff page elsewhere
@@ -1152,7 +1158,7 @@
     { id: 'reports', items: ['search', 'reports', 'transport_sheet', 'fasah_recon'] },
     { id: 'msg', items: ['inbox', 'contacts', 'templates', 'channels'] },
     { id: 'finance', items: ['costs', 'payables', 'payments', 'custody', 'tx_fees', 'margins', 'demurrage', 'billing', 'daftra'] },
-    { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'] },
+    { id: 'settings', items: ['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'container_rules', 'audit', 'changes', 'errors', 'legacy_import'] },
     { id: 'pages', items: ['ext:bulk', 'ext:ocr', 'ext:help', 'ext:platform'] },
     { id: 'portal', items: ['page:p_tx', 'page:p_containers', 'page:p_invoices', 'page:p_req', 'page:p_link', 'page:p_profile'] },
     { id: 'site', items: ['page:s_home', 'page:s_services', 'page:s_calculator', 'page:s_tracking', 'page:s_request', 'page:s_about', 'page:s_contact', 'page:s_login'] },

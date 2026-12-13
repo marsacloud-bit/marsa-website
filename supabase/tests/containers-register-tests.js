@@ -53,14 +53,24 @@ check('view: no Arabic text in the code (strings come from assets/i18n/ops.js)',
   const s = strip(VIEW).replace(/\\u06[0-9A-Fa-f]{2}/g, '');
   return !/[\u0600-\u06FF]/.test(s) || (s.match(/.{0,30}[\u0600-\u06FF].{0,30}/) || [''])[0];
 });
-check('view: READ ONLY — every MarsaApi call is a reader (list / get / report export audit), no write name anywhere', () => {
+check('view: READ ONLY except the five phase-4 staff presses — every other MarsaApi call is a reader (list / get / report export audit), no other write name anywhere', () => {
   const calls = [];
   const re = /(?:U\.call\(api, |side\()'([A-Za-z]+)'/g; let m;
   while ((m = re.exec(VIEW))) calls.push(m[1]);
-  const allowed = ['listContainersRegister', 'getEmptyReturnRules', 'getStatusAgingRules', 'listReturnExtensions', 'listDemurrage', 'logReportExport'];
-  const bad = calls.filter(c => allowed.indexOf(c) === -1);
-  const writes = /\b(create|update|save|set|verify|void|decide|prepare|mark|cancel|delete|approve|record|resolve)[A-Z]\w*\b/.exec(strip(VIEW).replace(/setAttribute|setTile|setTimeout/g, ''));
-  return (calls.length >= 6 && bad.length === 0 && !writes) || J({ calls, bad, writes: writes && writes[0] });
+  // phase 2: the main reader is picked at run time (the server reader, else the phase-1 read)
+  const rd2 = /var reader = has\('(\w+)'\) \? '(\w+)' : '(\w+)';/.exec(VIEW);
+  if (rd2) calls.push(rd2[2], rd2[3]);
+  const allowed = ['containersRegister', 'listContainersRegister', 'getEmptyReturnRules', 'getStatusAgingRules', 'listReturnExtensions', 'listDemurrage', 'logReportExport'];
+  // owner ج8 phase 4 (20261226000100): the ONLY writes of the view are these staff presses, each behind a form (the next action,
+  // the shift handover, the daily count of a temporary yard); nothing else writes, nothing sends, no stage moves
+  const P4W = ['recordNextAction', 'startShiftHandover', 'confirmHandoverItem', 'tempYardReconPrepare', 'tempYardReconConfirm'];
+  allowed.push('listShiftHandovers', 'listTempYardCustody');
+  // owner ج8 phase 5 (20261227000100): the management numbers panel (a reader)
+  allowed.push('cregMetrics');
+  const bad = calls.filter(c => allowed.indexOf(c) === -1 && P4W.indexOf(c) === -1);
+  const writes = /\b(create|update|save|set|verify|void|decide|prepare|mark|cancel|delete|approve|record|resolve)[A-Z]\w*\b/.exec(strip(VIEW).replace(/setAttribute|setTile|setTimeout/g, '')
+    .replace(/'(recordNextAction|startShiftHandover|confirmHandoverItem|tempYardReconPrepare|tempYardReconConfirm)'/g, "''"));
+  return (calls.length >= 7 && !!rd2 && rd2[1] === 'containersRegister' && bad.length === 0 && !writes) || J({ calls, bad, writes: writes && writes[0] });
 });
 check('supa.js: listContainersRegister exported; plain read of containers with org / sea / not draft / not cancelled / not Ro-Ro; no write / rpc', () => {
   const i = SUPA.indexOf('function listContainersRegister('), body = SUPA.slice(i, SUPA.indexOf('\n  }\n', i));
@@ -176,13 +186,13 @@ check('bucketOf: overdue (open, deadline < today), no deadline (the alert rule: 
   return (a === 'overdue' && b === 'no_deadline' && b2 === null && b3 === null && d === null && e === null && f === 'stale' && g === null && h === 'overdue' && i === null)
     || J({ a, b, b2, b3, d, e, f, g, h, i });
 });
-check('todayList: the owner\'s order (b1 overdue / no deadline / miss driver, b2, b3, b4 no owner / stale); not-available parts carry no rows', () => {
+check('todayList: the owner\'s order (b1 overdue / no deadline / miss driver / impossible, b2, b3, b4 no owner / stale); not-available parts carry no rows', () => {
   const rows = [ctr('a', { return_deadline: '2026-12-11', container_no: 'TSTU2000002' }), ctr('b', { return_deadline: '2026-12-05', container_no: 'TSTU2000003' }),
     ctr('c', { return_deadline: null, gate_out_at: '2026-12-09T00:00:00' }), ctr('d', { return_deadline: null, gate_out_at: '2026-12-02T00:00:00' }),
     ctr('e', { updated_at: '2026-12-09T00:00:00' }, { operational_status: 'empty_return', status_changed_at: '2026-12-09T00:00:00' }), ctr('f')];
   const L = P.todayList(rows, cx());
   const shape = L.map(b => b.id + ':' + b.parts.map(p => p.part + (p.supported ? '=' + p.rows.map(r => r.id).join('') : '!')).join(','));
-  return J(shape) === J(['b1:overdue=ba,no_deadline=dc,miss_driver!', 'b2:cannot_return!', 'b3:temp_yard!', 'b4:no_owner!,stale=e'])
+  return J(shape) === J(['b1:overdue=ba,no_deadline=dc,miss_driver!,impossible!', 'b2:cannot_return!', 'b3:temp_yard!', 'b4:no_owner!,stale=e'])
     && L[3].parts[1].supported && !P.todayList(rows, cx({ staleHours: null }))[3].parts[1].supported || J(shape);
 });
 check('freeUntilOf: detention first, then demurrage; storage and void ignored; the earliest', () => {
@@ -269,7 +279,9 @@ check('sortRows: overdue, then no deadline, then stale, then by deadline (unknow
 check('counts: open only; overdue / no deadline / due soon / proof / rx / stale', () => {
   const rows = [ctr('a', { return_deadline: '2026-12-10' }), ctr('b', { return_deadline: '2026-12-14' }), ctr('c', { return_status: 'evidence_submitted' }), ctr('d', { return_status: 'returned_verified' })];
   const k = P.counts(rows, cx({ rows, rxItems: [{ status: 'sent', container_ids: ['a'] }] }));
-  return J(k) === J({ open: 3, overdue: 1, no_deadline: 0, due_soon: 1, proof: 1, rx: 1, stale: 0 }) || J(k);
+  // the phase-2 tiles, the phase-3 tile (cannot_return) and the phase-4 tiles stay 0 without the server reader
+  return J(k) === J({ open: 3, overdue: 1, no_deadline: 0, due_soon: 1, proof: 1, rx: 1, stale: 0, lfd_conflict: 0, no_lfd: 0, cannot_return: 0,
+    temp_yard: 0, on_way: 0, no_owner: 0, miss_driver: 0, impossible: 0 }) || J(k);
 });
 
 /* ------------------------------------------------------------ DOM */
@@ -298,6 +310,15 @@ function mkApi(D, st, o) {
     logReportExport: p => { rc.push(['audit', JSON.parse(J(p))]); return st.auditErr ? err('MRS_INVALID') : ok({ id: 'x' }); }
   };
   if (o.noExport) delete A.logReportExport;
+  // phase 2: the server reader (rows with free_time / extensions; the settings come back with it)
+  if (o.server) {
+    A.containersRegister = f => {
+      rc.push(['sreg', f]);
+      if (st.sregFallback) return A.listContainersRegister(f).then(r => ({ data: Object.assign({}, r.data, { source: 'fallback' }), error: null }));
+      const items = st.rows.filter(r => f.status === 'all' || (f.status === 'closed') === (['returned_verified', 'waived'].indexOf(r.return_status) !== -1));
+      return ok({ items, total: items.length, truncated: false, today: dayAt(0), lead_days: 3, stale_hours: st.staleHours || null, stale_source: st.staleSource || null, totals: {} });
+    };
+  }
   const api = { orgId: 'org', roles: ['staff'], branches: o.branches || [{ id: 'b1', name_ar: 'جدة' }], MarsaApi: A,
     can: set => set === 'finRead' ? !!o.fin : true, label: (d, c) => c, fmtDate: v => String(v) };
   return { api, rc };
@@ -338,9 +359,9 @@ const AR = DCT.ar;
       return (od && od.querySelectorAll('.ops-creg-item').map(n => n.getAttribute('data-id')).join() === 'o1' && nd.querySelectorAll('.ops-creg-item').map(n => n.getAttribute('data-id')).join() === 'n1'
         && txt(od).includes('متأخر 4 يوم') && !txt(v.root).includes('AIRU') && !txt(v.root).includes('LCLU')) || txt(today).slice(0, 400);
     });
-    check('the four parts without data say «غير متاحة بعد» with the reason, and list no container', () => {
+    check('the five parts without data say «غير متاحة بعد» with the reason, and list no container', () => {
       const na = today.querySelectorAll('.ops-creg-na').map(n => n.getAttribute('data-part'));
-      return (J(na) === J(['miss_driver', 'cannot_return', 'temp_yard', 'no_owner']) && today.querySelectorAll('.ops-creg-na .ops-creg-item').length === 0
+      return (J(na) === J(['miss_driver', 'impossible', 'cannot_return', 'temp_yard', 'no_owner']) && today.querySelectorAll('.ops-creg-na .ops-creg-item').length === 0
         && txt(today).includes(AR.creg_na + ' — ' + AR.creg_na_temp_yard)) || J(na);
     });
     const table = v.root.querySelector('table');
@@ -464,6 +485,76 @@ const AR = DCT.ar;
     check('side read cut short (extension requests total > read): a warning says some may be missing', () =>
       (txt(v.root).includes(AR.creg_side_cut) && !txt(v.root).includes(AR.creg_side_failed)) || txt(v.root).slice(0, 300));
   }
+
+  section('phase 2: the server reader (last free day for all staff, conflict, original deadline, export)');
+  {
+    const P2 = liveRows();
+    P2[0].free_time = { plan_lfd: dayAt(-6), computed_lfd: dayAt(-6), agent_lfd: dayAt(-4), agent_confirm_kind: 'verbal', lfd_conflict: true, original_lfd: dayAt(-6), updated_at: dayAt(-1) + 'T08:00:00' };
+    P2[0].extensions = [{ request_id: 'rq1', type: 'free', from: dayAt(-4), to: dayAt(3) }];
+    P2[2].free_time = { plan_lfd: dayAt(5), computed_lfd: dayAt(5), agent_lfd: dayAt(5), agent_confirm_kind: 'written', lfd_conflict: false, original_lfd: dayAt(5) };
+    const v = await show({ rows: P2 }, { server: true });
+    const trs = v.root.querySelectorAll('table tbody tr');
+    const byId = id => trs.filter(r => r.getAttribute('data-id') === id)[0];
+    check('the server reader is used (status + limit), not the phase-1 read; non-finance staff never read the demurrage cases', () =>
+      (v.rc.some(x => x[0] === 'sreg' && x[1].status === 'open' && x[1].limit === 2000) && !v.rc.some(x => x[0] === 'reg') && !v.rc.some(x => x[0] === 'dem')) || J(v.rc.map(x => x[0])));
+    check('non-finance staff SEE the last free day (plan date); no amount anywhere on the page', () => {
+      const td = byId('f1').querySelectorAll('td')[4];
+      return (txt(td).includes(dayAt(5)) && txt(td).includes('خلال 5 يوم') && !/SAR|ر\.س/.test(txt(v.root))) || txt(td);
+    });
+    check('a conflict (or a not-written agent date) is yellow with both dates in words; the original deadline next to the extension (type + period)', () => {
+      const td = byId('o1').querySelectorAll('td')[4];
+      const pill = td.querySelector('.ops-creg-lfd.is-warning');
+      return (!!pill && txt(td).includes(AR.creg_lfd_conflict) && txt(td).includes(dayAt(-4)) && txt(td).includes(AR.creg_lfd_kind_verbal)
+        && txt(td).includes(AR.creg_lfd_original.replace('{d}', dayAt(-6))) && txt(td).includes(AR.creg_lfd_ext_free) && txt(td).includes(dayAt(3))) || txt(td);
+    });
+    check('a container without a plan date says «غير معروف» (never «finance only»)', () => {
+      const td = byId('n1').querySelectorAll('td')[4];
+      return (txt(td) === AR.creg_lfd_unknown && td.querySelector('[title]').getAttribute('title') === AR.creg_lfd_unknown_tip) || txt(td);
+    });
+    check('two more tiles: «يحتاج تأكيدًا» = 1 and «غير معروف» = 1; a click filters', () => {
+      const k = v.root.querySelectorAll('.ops-kpi').map(n => txt(n.querySelector('.stat-label')) + '=' + txt(n.querySelector('.stat-value')));
+      if (!(k.includes(AR.creg_kpi_lfd_conflict + '=1') && k.includes(AR.creg_kpi_no_lfd + '=1'))) return J(k);
+      v.root.querySelectorAll('.ops-kpi').filter(n => txt(n.querySelector('.stat-label')) === AR.creg_kpi_lfd_conflict)[0].click();
+      const ids = v.root.querySelectorAll('table tbody tr').map(r => r.getAttribute('data-id')).join();
+      return ids === 'o1' || ids;
+    });
+    v.root.querySelectorAll('.ops-kpi').filter(n => txt(n.querySelector('.stat-label')) === AR.creg_kpi_lfd_conflict)[0].click();
+    v.root.querySelector('.ops-creg-export').click(); await settle(10);
+    const audit = v.rc.filter(x => x[0] === 'audit');
+    check('export with the server reader: report containers_register, its own keys only (status / tile / q / branch_id), then the file with the original deadline + status columns', () => {
+      const a = audit[0] && audit[0][1];
+      const cols = v.files.length ? v.files[0][1].sheets[0].columns.map(c => c.key) : [];
+      return (a && a.report === 'containers_register' && J(Object.keys(a.filters).sort()) === J(['status']) && a.filters.status === 'open'
+        && cols.includes('lfd_original') && cols.includes('lfd_check') && v.files.map(f => f[0]).join() === 'blob,download') || J({ a, cols });
+    });
+  }
+  {
+    const P2 = liveRows();
+    // a container out of the port, last touched 5 hours ago, NOT in the empty_return stage: stale only with the own setting
+    P2[1].updated_at = new Date(Date.now() - 5 * 3600000).toISOString();
+    P2[1].transactions.status_changed_at = new Date(Date.now() - 5 * 3600000).toISOString();
+    [0, 2].forEach(i => { P2[i].updated_at = new Date().toISOString(); P2[i].transactions.status_changed_at = new Date().toISOString(); });
+    const a = await show({ rows: P2, staleHours: 4, staleSource: 'setting' }, { server: true });
+    const b = await show({ rows: P2, staleHours: 48, staleSource: 'aging' }, { server: true });
+    check('«لم تُحدَّث» follows the register\'s own hours (stale_source setting, every container out of the port); else the aging rule as phase 1', () => {
+      const ka = a.root.querySelectorAll('.ops-kpi').map(n => txt(n.querySelector('.stat-label')) + '=' + txt(n.querySelector('.stat-value')));
+      const kb = b.root.querySelectorAll('.ops-kpi').map(n => txt(n.querySelector('.stat-label')) + '=' + txt(n.querySelector('.stat-value')));
+      return (ka.includes(AR.creg_kpi_stale + '=1') && kb.includes(AR.creg_kpi_stale + '=0')) || J({ ka, kb });
+    });
+  }
+  {
+    const v = await show({ rows: liveRows(), sregFallback: true }, { server: true });
+    check('migration not applied yet (source fallback): the phase-1 behaviour — no lfd tiles, finance-only hint, export report containers', () => {
+      const k = v.root.querySelectorAll('.ops-kpi').map(n => txt(n.querySelector('.stat-label')));
+      const td = v.root.querySelectorAll('table tbody tr')[2].querySelectorAll('td')[4];
+      return (!k.includes(AR.creg_kpi_lfd_conflict) && !k.includes(AR.creg_kpi_no_lfd) && td.querySelector('[title]').getAttribute('title') === AR.creg_free_fin_only) || J(k);
+    });
+  }
+  check('supa.js: containersRegister calls the RPC and falls back to the phase-1 read only when the RPC is missing (rpcMissing)', () => {
+    const i = SUPA.indexOf('function containersRegister('), body = SUPA.slice(i, SUPA.indexOf('\n  }\n', i));
+    return (i > 0 && /rpc\('containers_register'/.test(body) && /rpcMissing\(r\.error\)/.test(body) && /listContainersRegister\(/.test(body)
+      && /source: 'fallback'/.test(body) && /containersRegister: containersRegister/.test(SUPA)) || 'wrapper';
+  });
 
   console.log('\n' + '-'.repeat(70));
   if (fail) { console.log('FAILED — ' + pass + ' passed, ' + fail + ' failed'); fails.forEach(f => console.log('  - ' + f)); process.exit(1); }

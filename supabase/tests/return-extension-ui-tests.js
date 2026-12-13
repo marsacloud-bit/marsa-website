@@ -79,7 +79,10 @@ check('supa.js wrappers exist and are exported; the alert kind list of alerts.js
   const names = ['prepareReturnExtension', 'updateReturnExtension', 'markReturnExtensionSent', 'decideReturnExtension', 'cancelReturnExtension',
     'listReturnExtensions', 'getEmptyReturnRules', 'setEmptyReturnRules', 'setReturnExtensionTemplate'];
   const miss = names.filter(n => !new RegExp('function ' + n + '\\(').test(SUPA) || !new RegExp(n + ': ' + n).test(SUPA));
-  const m = /operational_alerts_kind_check\s+CHECK \(kind IN \(([^)]+)\)\)/.exec(MIG);
+  // the CHECK as re-created by the LATEST migration that defines it (20261226000100 adds the register's creg_* kinds)
+  const kindSrc = [MIG].concat(fs.readdirSync(path.join(ROOT, 'supabase', 'migrations')).filter(f => /^\d+_.*\.sql$/.test(f)).sort()
+    .map(f => rd('supabase/migrations/' + f)).filter(t => /operational_alerts_kind_check\s+CHECK \(kind IN \(/.test(t))).slice(-1)[0];
+  const m = /operational_alerts_kind_check\s+CHECK \(kind IN \(([^)]+)\)\)/.exec(kindSrc);
   const kinds = m ? m[1].replace(/\s+/g, '').split(',').map(x => x.replace(/'/g, '')) : [];
   const k2 = /var KINDS = \[([^\]]+)\]/.exec(ALERTS);
   const js = k2 ? k2[1].replace(/\/\/.*$/gm, '').match(/'[a-z_]+'/g).map(x => x.replace(/'/g, '')) : [];

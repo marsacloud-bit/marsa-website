@@ -650,7 +650,12 @@
     // legacy step 8 (20261124000100): idle per status (app.status_aging_rules) and a gate-out appointment passed without an update
     'status_stale', 'appointment_not_updated',
     // 20261128000100: a container that gated out with no empty-return deadline
-    'empty_return_no_deadline'];
+    'empty_return_no_deadline',
+    // owner ج8 phase 4 (20261226000100): the register's escalating alerts — closed only by a recorded next action, never by hand
+    'creg_escalation', 'creg_impossible', 'creg_no_owner', 'creg_stale'];
+  var NEXT_ACTION_KINDS = ['creg_escalation', 'creg_impossible', 'creg_no_owner', 'creg_stale'];
+  function needsNextAction(a) { return !!a && NEXT_ACTION_KINDS.indexOf(a.kind) !== -1; }
+  Ops.alertNeedsNextAction = needsNextAction;
   // 20261128000100: the empty-return alerts lead to the extension request block of the transaction (#tx/<id>, section empty_return)
   var RX_KINDS = ['empty_return_due', 'empty_return_overdue', 'empty_return_no_deadline'];
   function rxAction(a) {
@@ -664,7 +669,9 @@
   var GO = {
     docs_missing: ['checklist', 'al_go_docs'], appointment_soon: ['appointments', 'al_go_appt'], appointment_missed: ['appointments', 'al_go_appt'],
     appointment_not_updated: ['appointments', 'al_go_appt'], empty_return_due: ['empty_return', 'al_go_return'], empty_return_overdue: ['empty_return', 'al_go_return'],
-    empty_return_no_deadline: ['empty_return', 'al_go_return'], exception_open: ['exceptions', 'al_go_exception'], declaration_stalled: ['declarations', 'al_go_decl']
+    empty_return_no_deadline: ['empty_return', 'al_go_return'], exception_open: ['exceptions', 'al_go_exception'], declaration_stalled: ['declarations', 'al_go_decl'],
+    creg_escalation: ['empty_return', 'al_go_next_action'], creg_impossible: ['empty_return', 'al_go_next_action'], creg_no_owner: ['empty_return', 'al_go_owner'],
+    creg_stale: ['empty_return', 'al_go_next_action']
   };
   function goTarget(a) {
     if (!a || !a.transaction_id) return null;
@@ -853,7 +860,9 @@
       if (gt) acts.appendChild(U.btn(U.t(gt.label), 'btn-primary', function () { goTo(api, a); },
         { 'data-act': 'alert-go', 'aria-label': U.t(gt.label) + ' — ' + alertTitle(a) }));
       if (writer && a.status === 'open') acts.appendChild(U.btn([U.icon('check'), U.el('span', { text: U.t('al_ack') })], 'btn-secondary', function (b) { ack(a, b); }));
-      if (writer && a.status !== 'resolved') acts.appendChild(U.btn(U.t('al_resolve'), 'btn-subtle', function () { resolve(a); }));
+      // the register's alerts close only by «سجّل الإجراء التالي» (the server refuses a manual resolve: MRS_NEXT_ACTION_REQUIRED)
+      if (writer && a.status !== 'resolved' && needsNextAction(a)) acts.appendChild(U.el('span', { class: 'cell-sub', 'data-act': 'alert-next-action-hint', text: U.t('al_next_action_hint') }));
+      else if (writer && a.status !== 'resolved') acts.appendChild(U.btn(U.t('al_resolve'), 'btn-subtle', function () { resolve(a); }));
       return U.el('tr', { 'data-id': a.id, class: a.status === 'resolved' ? 'is-muted' : null }, [
         U.td(titleCell), U.td(U.txLink(a), 'is-nowrap'), U.td(U.dueNode(a.due_at, a.status === 'resolved')),
         U.td([U.statusPill('alert_status', a.status), statusSub ? U.el('span', { class: 'cell-sub', text: statusSub }) : null]),

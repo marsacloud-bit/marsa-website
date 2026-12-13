@@ -1068,6 +1068,8 @@
         if (s === 'void' && can.void === false) return;
         acts.push(U.btn(t('to_' + s), s === 'approved' ? 'btn-primary' : s === 'void' ? 'btn-subtle' : 'btn-secondary', function () { statusDialog(s); }));
       });
+      // owner ج8 phase 5: the line's container-charge check (#container_charges/<id>) — a warning before approval, never a block
+      if (inv.status !== 'void' && inv.doc_type !== 'credit_note') acts.push(U.btn([U.icon('list'), el('span', { text: t('cchk_btn') })], 'btn-subtle', function () { U.go(api, '#container_charges/' + inv.id); }));
       var canPay = writer && can.pay !== false && inv.status !== 'void' && inv.doc_type !== 'credit_note' && inv.payment_status !== 'paid' && inv.payment_status !== 'paid_directly_by_client';
       if (canPay) acts.push(U.btn([U.icon('plus'), el('span', { text: t('pay_record') })], 'btn-secondary', function () { F.paymentDialog(api, inv).then(done(t('pay_recorded'))); }));
       var sub = F.supplierName(Object.assign({ supplier: D.supplier }, inv));
@@ -1174,16 +1176,33 @@
         }
       }).then(done());
     }
+    // the server has no 20261227000100 (the wrapper or the RPC is missing): the approval is unchanged
+    function ccMissing(e) {
+      var raw = (e && e.raw) || {};
+      return /MRS_UNAVAILABLE|PGRST202|42883|could not find the function|does not exist|not a function/i.test([e && e.code, e && e.message, raw.code, raw.message].join(' '));
+    }
     function statusDialog(s) {
       var inv = D.invoice, disc = D.discrepancy || {};
       var off = [disc.net, disc.vat, disc.total].some(function (x) { return Math.abs(F.nz(x)) > 0.004; });
-      var needNote = s === 'void' || (s === 'disputed' && inv.status === 'approved') || (s === 'approved' && off);
-      var warn = s === 'approved' ? (off ? t('approve_disc_warn') : t('approve_warn')) : s === 'void' ? t('void_warn') : s === 'disputed' && inv.status === 'approved' ? t('dispute_approved_warn') : null;
-      F.noteDialog(api, {
-        title: t('to_' + s), intro: t('status_from_to', { from: F.lab('fin_invoice_status', inv.status), to: F.lab('fin_invoice_status', s) }), warn: warn,
-        required: needNote, danger: s === 'void', submitText: t('to_' + s), hint: s === 'approved' && off ? t('disc_note_hint') : null,
-        submit: function (note) { return U.call(api, 'setSupplierInvoiceStatus', inv.id, s, note); }
-      }).then(done(t('status_changed')));
+      // owner ج8 phase 5: an invoice linked to containers whose check is not all clear asks for a note (a warning, not a block);
+      // an invoice without container links (or the check unavailable) is unchanged
+      var ccP = s === 'approved'
+        ? U.call(api, 'invoiceChargeCheck', inv.id).then(function (r) {
+            // the check could not be read (other than a server without phase 5): ask for the note rather than approve silently
+            if (r.error) return ccMissing(r.error) ? null : { unread: true };
+            var sm = r.data && r.data.summary; return sm && sm.n_links > 0 && sm.needs_note ? sm : null;
+          }, function () { return { unread: true }; })
+        : Promise.resolve(null);
+      ccP.then(function (cc) {
+        if (!sc.alive()) return;
+        var needNote = s === 'void' || (s === 'disputed' && inv.status === 'approved') || (s === 'approved' && (off || !!cc));
+        var warn = s === 'approved' ? (off ? t('approve_disc_warn') : cc ? t(cc.unread ? 'cchk_unread_warn' : 'cchk_approve_warn') : t('approve_warn')) : s === 'void' ? t('void_warn') : s === 'disputed' && inv.status === 'approved' ? t('dispute_approved_warn') : null;
+        F.noteDialog(api, {
+          title: t('to_' + s), intro: t('status_from_to', { from: F.lab('fin_invoice_status', inv.status), to: F.lab('fin_invoice_status', s) }), warn: warn,
+          required: needNote, danger: s === 'void', submitText: t('to_' + s), hint: s === 'approved' && off ? t('disc_note_hint') : s === 'approved' && cc ? t('cchk_note_hint') : null,
+          submit: function (note) { return U.call(api, 'setSupplierInvoiceStatus', inv.id, s, note); }
+        }).then(done(t('status_changed')));
+      });
     }
 
     // --- lines ------------------------------------------------------------------

@@ -334,6 +334,60 @@ async function rxFixtures() {
   }
 }
 
+// containers register phase 2 (20261224000100): per org a shipping agent + one free-day rule (invented numbers), the last free day of
+// the extension fixture's container, the type and the amount of that extension request (inserted by the owner; every RPC path is
+// exercised by creg-free-time-sql-tests.js)
+async function cregFixtures() {
+  for (const [org, tag] of [[A, 'A'], [B, 'B']]) {
+    const ag = (await q(`INSERT INTO public.parties (org_id, kinds, name_ar, name_en) VALUES ($1, ARRAY['shipping_agent'], $2, $3) RETURNING id`,
+      [org, 'وكيل ملاحي اختبار ' + tag, 'Test agent ' + tag]))[0].id;
+    await q(`INSERT INTO public.free_time_rules (org_id, agent_party_id, kind, free_days, counts_discharge_day, start_event, source_text, seen_on, change_reason)
+             VALUES ($1, $2, 'combined', 5, true, 'discharge', 'rls fixture', '2026-11-01', 'rls')`, [org, ag]);
+    const r = (await q(`SELECT id, transaction_id, container_ids[1] AS c FROM public.return_extension_requests WHERE org_id = $1 ORDER BY created_at LIMIT 1`, [org]))[0];
+    await q(`INSERT INTO public.container_free_time (org_id, transaction_id, container_id, computed_lfd) VALUES ($1, $2, $3, current_date)`, [org, r.transaction_id, r.c]);
+    await q(`INSERT INTO public.return_extension_terms (org_id, transaction_id, request_id, extension_type) VALUES ($1, $2, $3, 'paid')`, [org, r.transaction_id, r.id]);
+    await q(`INSERT INTO public.return_extension_charges (org_id, transaction_id, request_id, amount) VALUES ($1, $2, $3, 1)`, [org, r.transaction_id, r.id]);
+    // containers register phase 3 (20261225000100): one «تعذّر الرد» period (evidence = a document of the transaction), one change of
+    // the return place, one follow-up row (inserted by the owner; every RPC path is exercised by creg-cannot-return-sql-tests.js)
+    const doc = (await q(`SELECT id FROM public.documents WHERE transaction_id = $1 AND voided_at IS NULL LIMIT 1`, [r.transaction_id]))[0]
+      || (await q(`INSERT INTO public.documents (org_id, transaction_id, kind, storage_path, sha256, original_name, mime_type, size_bytes)
+                   VALUES ($1, $2, 'other', $3, $4, 'e.pdf', 'application/pdf', 10) RETURNING id`, [org, r.transaction_id, org + '/' + r.transaction_id + '/creg-e.pdf', 'e'.repeat(64)]))[0];
+    await q(`INSERT INTO public.container_cannot_return (org_id, transaction_id, container_id, reason, started_at, start_document_ids)
+             VALUES ($1, $2, $3, 'yard_full', now() - interval '1 day', ARRAY[$4]::uuid[])`, [org, r.transaction_id, r.c, doc.id]);
+    await q(`INSERT INTO public.container_return_changes (org_id, transaction_id, container_id, to_location, reason) VALUES ($1, $2, $3, 'rls yard', 'other')`, [org, r.transaction_id, r.c]);
+    await q(`INSERT INTO public.container_followups (org_id, transaction_id, container_id, kind, note) VALUES ($1, $2, $3, 'note', 'rls')`, [org, r.transaction_id, r.c]);
+    // containers register phase 4 (20261226000100): the responsible person / SOC row, one stay in a temporary yard, one daily
+    // reconciliation, one shift handover with one case (inserted by the owner; every RPC path is exercised by creg-custody-sql-tests.js)
+    const br = (await q(`SELECT branch_id FROM public.transactions WHERE id = $1`, [r.transaction_id]))[0].branch_id;
+    const yd = (await q(`INSERT INTO public.parties (org_id, kinds, name_ar) VALUES ($1, ARRAY['yard'], $2) RETURNING id`, [org, 'ساحة مؤقتة اختبار ' + tag]))[0].id;
+    await q(`INSERT INTO public.container_return_ops (org_id, transaction_id, container_id, route_state) VALUES ($1, $2, $3, 'with_client')`, [org, r.transaction_id, r.c]);
+    await q(`INSERT INTO public.temp_yard_custody (org_id, transaction_id, container_id, yard_party_id, in_at, reason, receiver_name)
+             VALUES ($1, $2, $3, $4, now() - interval '1 hour', 'other', 'rls receiver')`, [org, r.transaction_id, r.c, yd]);
+    await q(`INSERT INTO public.temp_yard_recon (org_id, branch_id, yard_party_id, day) VALUES ($1, $2, $3, current_date)`, [org, br, yd]);
+    const mem = (await q(`SELECT user_id FROM public.memberships WHERE org_id = $1 AND is_active ORDER BY user_id LIMIT 2`, [org])).map(x => x.user_id);
+    const h = (await q(`INSERT INTO public.shift_handovers (org_id, branch_id, from_user_id, to_user_id) VALUES ($1, $2, $3, $4) RETURNING id`,
+      [org, br, mem[0], mem[1] || '00000000-0000-4000-8000-0000000000ff']))[0].id;
+    await q(`INSERT INTO public.shift_handover_items (org_id, handover_id, transaction_id, container_id) VALUES ($1, $2, $3, $4)`, [org, h, r.transaction_id, r.c]);
+  }
+}
+
+// containers register phase 5 (20261227000100): one line tier, one invoice-line ↔ container check and one claim per org (inserted
+// by the owner on the G4 invoice line and the phase-2 container; every RPC path is exercised by creg-finance-sql-tests.js).
+// Finance-only reads, like the G4 tables.
+const CF_TABLES = ['line_charge_tiers', 'container_charge_checks', 'container_claims'];
+async function cfFixtures(G4) {
+  for (const [org, tag] of [[A, 'A'], [B, 'B']]) {
+    const ag = (await q(`SELECT id FROM public.parties WHERE org_id = $1 AND name_ar = $2`, [org, 'وكيل ملاحي اختبار ' + tag]))[0].id;
+    await q(`INSERT INTO public.line_charge_tiers (org_id, agent_party_id, kind, from_day, rate, source_text, seen_on, change_reason)
+             VALUES ($1, $2, 'detention', 1, 10, 'rls fixture', '2026-11-01', 'rls')`, [org, ag]);
+    const r = (await q(`SELECT transaction_id, container_ids[1] AS c FROM public.return_extension_requests WHERE org_id = $1 ORDER BY created_at LIMIT 1`, [org]))[0];
+    const k = (await q(`INSERT INTO public.container_charge_checks (org_id, transaction_id, container_id, supplier_invoice_id, invoice_line_id, bucket, kind, billed_amount)
+                        VALUES ($1, $2, $3, $4, $5, 'line_detention', 'detention', 50) RETURNING id`, [org, r.transaction_id, r.c, G4[tag].inv.id, G4[tag].line]))[0].id;
+    await q(`INSERT INTO public.container_claims (org_id, transaction_id, container_id, supplier_invoice_id, invoice_line_id, check_id, bucket, reason, amount, note)
+             VALUES ($1, $2, $3, $4, $5, $6, 'line_detention', 'overcharge', 5, 'rls fixture')`, [org, r.transaction_id, r.c, G4[tag].inv.id, G4[tag].line, k]);
+  }
+}
+
 async function payFixtures() {
   const rpcAs = async (who, sql, params) => (await as(who, sql, params))[0].r;
   for (const [who, org, br, tx, cl, tag] of [['adminA', A, JED, TX1, CL101, 'A'], ['finB', B, B_BR, B_TX, B_CL, 'B']]) {
@@ -679,6 +733,24 @@ const TENANT_TABLES = [
   ['tx_storage_overrides', `SELECT id::text id FROM public.tx_storage_overrides WHERE org_id = $1 LIMIT 1`, 'id::text', 'reason = reason'],
   // the storage answer of a container: staff of the transaction read (never a portal client), written only by set_container_storage
   ['container_storage', `SELECT id::text id FROM public.container_storage WHERE org_id = $1 LIMIT 1`, 'id::text', 'storage_note = storage_note'],
+  // containers register phase 2 (20261224000100): the free-day rules (staff of the org read), the last free day of a container and
+  // the extension type (staff of the branch read), the extension amount (finance readers only); no write grant at all (RPCs only)
+  ['free_time_rules', `SELECT id::text id FROM public.free_time_rules WHERE org_id = $1 LIMIT 1`, 'id::text', 'notes = notes'],
+  ['container_free_time', `SELECT id::text id FROM public.container_free_time WHERE org_id = $1 LIMIT 1`, 'id::text', 'agent_note = agent_note'],
+  ['return_extension_terms', `SELECT id::text id FROM public.return_extension_terms WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
+  ['return_extension_charges', `SELECT id::text id FROM public.return_extension_charges WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
+  // containers register phase 3 (20261225000100): «تعذّر الرد» periods, the return-place history, the follow-up log (staff of the
+  // branch read; no write grant at all: RPCs only)
+  ['container_cannot_return', `SELECT id::text id FROM public.container_cannot_return WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
+  ['container_return_changes', `SELECT id::text id FROM public.container_return_changes WHERE org_id = $1 LIMIT 1`, 'id::text', 'extra_trip_ref = extra_trip_ref'],
+  ['container_followups', `SELECT id::text id FROM public.container_followups WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
+  // containers register phase 4 (20261226000100): responsible / backup / SOC / pickup / route, temporary-yard custody, the daily
+  // reconciliation, the shift handover (staff of the branch read; no write grant at all: RPCs only)
+  ['container_return_ops', `SELECT id::text id FROM public.container_return_ops WHERE org_id = $1 LIMIT 1`, 'id::text', 'soc_note = soc_note'],
+  ['temp_yard_custody', `SELECT id::text id FROM public.temp_yard_custody WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
+  ['temp_yard_recon', `SELECT id::text id FROM public.temp_yard_recon WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
+  ['shift_handovers', `SELECT id::text id FROM public.shift_handovers WHERE org_id = $1 LIMIT 1`, 'id::text', 'note = note'],
+  ['shift_handover_items', `SELECT id::text id FROM public.shift_handover_items WHERE org_id = $1 LIMIT 1`, 'id::text', 'confirm_note = confirm_note'],
   // served ports (20261210000100): the ports the office chose for its website (staff read; written only through save_served_ports)
   ['org_served_ports', `SELECT id::text id FROM public.org_served_ports WHERE org_id = $1 LIMIT 1`, 'id::text', 'sort = sort'],
   ['port_appointments',  `SELECT id::text id FROM public.port_appointments WHERE org_id = $1 LIMIT 1`,  'id::text',  'status = status'],
@@ -687,6 +759,8 @@ const TENANT_TABLES = [
   ['operational_alerts', `SELECT id::text id FROM public.operational_alerts WHERE org_id = $1 LIMIT 1`, 'id::text',  'status = status'],
   // G4 suppliers & operating costs (20261104000100): read by finance roles only, written only through RPCs
   ...G4_TABLES.map(t => [t, `SELECT id::text id FROM public.${t} WHERE org_id = $1 LIMIT 1`, 'id::text', 'org_id = org_id']),
+  // containers register phase 5 (20261227000100): line tiers, invoice-line ↔ container checks, claims (finance read; RPCs only)
+  ...CF_TABLES.map(t => [t, `SELECT id::text id FROM public.${t} WHERE org_id = $1 LIMIT 1`, 'id::text', 'org_id = org_id']),
   // G5 Daftra integration & invoicing (20261105000100): read by finance roles only, written only through RPCs
   ...G5_TABLES.map(t => [t, `SELECT id::text id FROM public.${t} WHERE org_id = $1 LIMIT 1`, 'id::text', 'org_id = org_id']),
   // G6a export log (20261106000100): SELECT only (own rows / auditors), append-only, written only by log_report_export
@@ -770,8 +844,10 @@ async function main() {
   try { await daftraFixtures(); pass('legacy daftra fixtures: one row per org in each step-7 table'); }
   catch (e) { fail('legacy daftra fixtures', errText(e)); return finish(); }
   try { await importFixtures();
-  await rxFixtures(); pass('legacy import fixtures: one run + one staged row per org'); }
+  await rxFixtures(); await cregFixtures(); pass('legacy import fixtures: one run + one staged row per org (+ extension request, free-day rule, last free day, extension type / amount)'); }
   catch (e) { fail('legacy import fixtures', errText(e)); return finish(); }
+  try { await cfFixtures(G4); pass('containers register phase 5 fixtures: a line tier, an invoice-line check and a claim per org'); }
+  catch (e) { fail('containers register phase 5 fixtures', errText(e)); return finish(); }
   // served ports (20261210000100): one chosen port per org (written as the owner of the tables; the API path is save_served_ports)
   try { await db.exec(`INSERT INTO public.org_served_ports (org_id, port_code) SELECT o.id, 'SAJED' FROM public.organizations o ON CONFLICT (org_id, port_code) DO NOTHING`); pass('served ports fixtures: one chosen port per org'); }
   catch (e) { fail('served ports fixtures', errText(e)); return finish(); }
@@ -963,6 +1039,23 @@ async function main() {
       // return extension (20261128000100): the extension request to the shipping agent + the org rule / template
       'prepare_return_extension', 'update_return_extension', 'mark_return_extension_sent', 'decide_return_extension', 'cancel_return_extension',
       'list_return_extensions', 'get_empty_return_rules', 'set_empty_return_rules', 'set_return_extension_template',
+      // containers register phase 2 (20261224000100): free days per line, a container's last free day, extension terms / amount,
+      // the transaction block, the register reader + its follow-up setting
+      'list_free_time_rules', 'save_free_time_rule', 'set_free_time_rule_active', 'set_container_discharge', 'recompute_container_lfd',
+      'set_container_agent_lfd', 'correct_container_lfd_original', 'set_extension_terms', 'set_extension_charge', 'tx_free_time',
+      'containers_register', 'get_creg_rules', 'set_creg_rules',
+      // containers register phase 3 (20261225000100): «تعذّر الرد», the return-place change, the ready-made messages, the follow-up log
+      'open_cannot_return', 'close_cannot_return', 'list_cannot_return', 'change_container_return_yard', 'set_return_change_trip_ref',
+      'get_creg_templates', 'set_creg_template', 'creg_render_message', 'log_container_message_sent', 'record_agent_answer',
+      // containers register phase 4 (20261226000100): responsible + backup, SOC, pickup, route, temporary-yard custody, reconciliation,
+      // shift handover, next action
+      'set_container_owners', 'set_container_soc', 'set_empty_pickup', 'set_container_route', 'temp_yard_in', 'set_custody_plan',
+      'confirm_driver_left', 'temp_yard_out', 'list_container_ops', 'list_temp_yard_custody', 'temp_yard_recon_prepare',
+      'temp_yard_recon_confirm', 'list_temp_yard_recon', 'start_shift_handover', 'confirm_handover_item', 'list_shift_handovers', 'record_next_action',
+      // containers register phase 5 (20261227000100): the line tiers, the line-invoice check, the claims, the buckets, the management numbers
+      'list_line_charge_tiers', 'save_line_charge_tier', 'set_line_charge_tier_active', 'link_invoice_line_container', 'set_charge_link_active',
+      'invoice_charge_check', 'check_line_charge_invoice', 'container_costs', 'open_container_claim', 'record_claim_progress',
+      'decide_container_claim', 'list_container_claims', 'creg_metrics',
       // legacy gaps (20261201000100): the client category + Daftra code, the follow-up employee list
       'set_client_legacy_fields', 'list_assignable_staff',
       // legacy appt (20261121000100): appointment card drafts, empty-return proofs, the TASTO carrier order, the readiness banner
@@ -1030,7 +1123,7 @@ async function main() {
       'legacy_import_commit', 'legacy_import_void', 'legacy_import_get_run', 'legacy_import_list_runs', 'legacy_import_list_rows',
       'legacy_import_skip_rows', 'legacy_import_queue_daftra', 'legacy_import_daftra_candidates'];
     const got = r.map(x => x.proname);
-    if (exp.length !== 394) return 'expected list has ' + exp.length + ' names';   // + 8 tx_mail_* staff RPCs (20261222000100)   // + 12 inbox_* (20261221000100)   // + 23 archive_* + platform_ai_boost (20261220000100)   // + transport_sheet, transport_sheet_pick, transport_sheet_find_tx (20261219000100)   // + save_tx_fee_invoice, hide_tx_fee_invoice, tx_fee_invoices, get_tx_fee_invoice, list_tx_fee_invoices, record_fee_invoice_payment (20261218000100)   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
+    if (exp.length !== 447) return 'expected list has ' + exp.length + ' names';   // + 13 creg phase 5 (20261227000100)   // + 17 creg phase 4 (20261226000100)   // + 10 creg phase 3 (20261225000100)   // + 13 creg phase 2 (20261224000100)   // + 8 tx_mail_* staff RPCs (20261222000100)   // + 12 inbox_* (20261221000100)   // + 23 archive_* + platform_ai_boost (20261220000100)   // + transport_sheet, transport_sheet_pick, transport_sheet_find_tx (20261219000100)   // + save_tx_fee_invoice, hide_tx_fee_invoice, tx_fee_invoices, get_tx_fee_invoice, list_tx_fee_invoices, record_fee_invoice_payment (20261218000100)   // + stamp_daftra_ref_lookup_verified, opening_create_after_review, tx_invoice_status_bulk (20261217000100)   // + tx_actions, answer_tx_action (20261216011100)   // + public_plans, submit_platform_signup, platform_list_signup_requests, platform_set_signup_request, platform_set_plan_public (20261216009500)   // + tx_stage_steps (20261216007100)   // + owner_transfer (20261215000100)   // + set_container_storage (20261206000100)   // + org_ai_keys, org_ai_set_key, org_ai_clear_key, platform_ai_set_key_tier (20261212000100)   // + site_profile, site_logo_visible (20261211000100)   // + get_served_ports, save_served_ports, site_served_ports (20261210000100)   // + 4 platform_ai_* (20261209000100)   // + tx_storage_gate, approve_storage_override (20261206000100)
     const extra = got.filter(x => !exp.includes(x));
     const missing = exp.filter(x => !got.includes(x));
     return (extra.length === 0 && missing.length === 0) || 'unexpected: ' + extra.join(', ') + ' missing: ' + missing.join(', ');
@@ -1963,7 +2056,7 @@ async function main() {
   /* ---------------------------------------------------------------- G4 */
   section('G4 finance data: clients and non-finance staff see no cost / supplier / margin data');
   // the fixtures are real: org A has a row in every finance table, so "0 rows" below is not vacuous
-  for (const t of G4_TABLES) {
+  for (const t of G4_TABLES.concat(CF_TABLES)) {
     await check(`G4 fixture: adminA reads its own org-A ${t}`, async () =>
       (await as('adminA', `SELECT count(*)::int n FROM public.${t} WHERE org_id = $1`, [A]))[0].n > 0 || 'no visible row');
     for (const who of ['clientA', 'clientA2', 'staffA']) {
@@ -2269,7 +2362,7 @@ async function main() {
     const r = await q(`SELECT domain, count(*)::int n, count(*) FILTER (WHERE client_visible)::int v FROM public.status_labels
                         WHERE domain IN ('report_kind','export_format','search_date_field','portal_payment_status') GROUP BY 1 ORDER BY 1`);
     const m = Object.fromEntries(r.map(x => [x.domain, x]));
-    const ok = m.report_kind && m.report_kind.n === 13 /* + transport_sheet (20261219000100) */ /* + tx_fees (20261218000100) */ /* + fasah_sheet (20261120000100) + movements, payments, tx_followup, fasah_recon (20261124000100) */
+    const ok = m.report_kind && m.report_kind.n === 14 /* + containers_register (20261224000100) */ /* + transport_sheet (20261219000100) */ /* + tx_fees (20261218000100) */ /* + fasah_sheet (20261120000100) + movements, payments, tx_followup, fasah_recon (20261124000100) */
       && m.report_kind.v === 0 && m.export_format && m.export_format.n === 3 && m.export_format.v === 0
       && m.search_date_field && m.search_date_field.n === 5 /* + updated (20261124000100) */ && m.search_date_field.v === 0
       && m.portal_payment_status && m.portal_payment_status.n === 4 && m.portal_payment_status.v === 4;

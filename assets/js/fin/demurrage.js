@@ -44,7 +44,9 @@
     var writer = F.branchesFor(api, 'finWrite').length > 0 || F.canAt(api, 'finWrite');
     U.clear(root);
     root.classList.add('ops-view', 'fin-view', 'fin-demurrage');
-    root.appendChild(U.head(t('dm_title'), t('dm_sub'), writer ? [U.btn([U.icon('plus'), el('span', { text: t('dm_new') })], 'btn-primary', function () { caseDialog(null); })] : []));
+    // owner ج8 phase 5: the line tiers, the line-invoice check and the claims (#container_charges)
+    var ccBtn = U.btn([U.icon('list'), el('span', { text: t('cc_title') })], 'btn-secondary', function () { U.go(api, '#container_charges'); });
+    root.appendChild(U.head(t('dm_title'), t('dm_sub'), writer ? [ccBtn, U.btn([U.icon('plus'), el('span', { text: t('dm_new') })], 'btn-primary', function () { caseDialog(null); })] : [ccBtn]));
     root.appendChild(el('p', { class: 'form-hint fin-card-note', text: t('dm_rule') }));
     var kpis = el('div', { class: 'adm-tiles ops-kpis fin-kpis', 'aria-live': 'polite' }), bar = el('div'), body = el('div');
     root.appendChild(kpis); root.appendChild(bar); root.appendChild(body);

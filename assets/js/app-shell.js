@@ -227,6 +227,8 @@
       // legacy step 8: aging rules + e-mail code switch (rpt/rules.js, read for staff, edited by the owner) and the
       // operations log with the field diff (rpt/audit-diff.js, admin + supervisor)
       { id: 'attention_rules', key: 'lrpt.nav_rules', href: 'admin.html#attention_rules', icon: 'clock', allow: R.staff },
+      // owner ج8 phase 2: «قواعد الحاويات» — free days per shipping line + the register's follow-up hours (assets/js/ops/container-rules.js)
+      { id: 'container_rules', key: 'ops.nav_container_rules', href: 'admin.html#container_rules', icon: 'container', allow: R.staff },
       { id: 'audit', href: 'admin.html#audit', icon: 'shield', allow: R.auditRead },
       { id: 'changes', key: 'lrpt.nav_changes', href: 'admin.html#changes', icon: 'history', allow: R.auditRead },
       { id: 'errors', href: 'admin.html#errors', icon: 'alert', allow: R.orgAdmin },
@@ -253,7 +255,7 @@
   var PAGE_NAV = { platform: 'platform', ocr: 'ocr', bulk: 'bulk', portal: 'portal', help: 'help', offline: null };
   var OPS_NAV = {
     ar: { 'ops.nav_group': 'العمليات', 'ops.nav_alerts': 'التنبيهات', 'ops.nav_schedule': 'الجدول اليومي', 'ops.nav_exceptions': 'الاستثناءات',
-      'ops.nav_parties': 'الجهات والناقلون', 'ops.nav_drivers': 'السائقون', 'ops.nav_containers_register': 'سجل الحاويات', 'ops.nav_requirements': 'قواعد المستندات', 'ops.nav_alerts_badge': 'التنبيهات المفتوحة: {n}',
+      'ops.nav_parties': 'الجهات والناقلون', 'ops.nav_drivers': 'السائقون', 'ops.nav_containers_register': 'سجل الحاويات', 'ops.nav_container_rules': 'قواعد الحاويات', 'ops.nav_requirements': 'قواعد المستندات', 'ops.nav_alerts_badge': 'التنبيهات المفتوحة: {n}',
       'fin.nav_group': 'المالية التشغيلية', 'fin.nav_costs': 'فواتير الموردين', 'fin.nav_payables': 'المستحقات والمدفوعات',
       'fin.nav_margins': 'الهامش والتكاليف', 'fin.nav_demurrage': 'الأرضيات والغرامات',
       'pay.nav_payments': 'السدادات والمصروفات', 'pay.nav_custody': 'عهدة العملاء', 'fee.nav_title': 'فواتير المعاملات وسداداتها',
@@ -268,7 +270,7 @@
       'inbx.nav_today': 'الوارد اليوم', 'inbx.nav_today_badge': 'بانتظارك في الوارد اليوم: {n}',
       'app.grp_support': 'المساعدة', 'app.nav_help': 'دليل الاستخدام' },
     en: { 'ops.nav_group': 'Operations', 'ops.nav_alerts': 'Alerts', 'ops.nav_schedule': 'Daily schedule', 'ops.nav_exceptions': 'Exceptions',
-      'ops.nav_parties': 'Parties & carriers', 'ops.nav_drivers': 'Drivers', 'ops.nav_containers_register': 'Containers register', 'ops.nav_requirements': 'Document rules', 'ops.nav_alerts_badge': 'Open alerts: {n}',
+      'ops.nav_parties': 'Parties & carriers', 'ops.nav_drivers': 'Drivers', 'ops.nav_containers_register': 'Containers register', 'ops.nav_container_rules': 'Container rules', 'ops.nav_requirements': 'Document rules', 'ops.nav_alerts_badge': 'Open alerts: {n}',
       'fin.nav_group': 'Operating finance', 'fin.nav_costs': 'Supplier invoices', 'fin.nav_payables': 'Payables & payments',
       'fin.nav_margins': 'Margins & costs', 'fin.nav_demurrage': 'Storage & demurrage',
       'pay.nav_payments': 'Payments & disbursements', 'pay.nav_custody': 'Client custody', 'fee.nav_title': 'Transaction fee invoices',

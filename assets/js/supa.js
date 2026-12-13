@@ -47,6 +47,7 @@
       MRS_INTAKE_CLOSED: 'استقبال الطلبات متوقف مؤقتًا. تواصل معنا هاتفيًا.',
       MRS_BAD_TRANSITION: 'لا يمكن تغيير الحالة بهذا الشكل.',
       MRS_NOTE_REQUIRED: 'اكتب سبب الإجراء (مطلوب للتصحيح أو الرفض).',
+      MRS_NEXT_ACTION_REQUIRED: 'هذا التنبيه لا يُغلق يدويًا: سجّل الإجراء التالي (ماذا، ومن، ومتى) فيُغلق وحده.',
       MRS_CONTAINERS_NOT_RETURNED: 'لا يمكن إنهاء المعاملة تشغيليًا قبل توثيق إرجاع كل الحاويات (المتبقي: {f}).',
       MRS_EVIDENCE_INVALID: 'إثبات الإرجاع يجب أن يكون «إيصال استلام فارغ» مؤكّدًا من الموظف ومرفوعًا على المعاملة نفسها.',
       MRS_APPEND_ONLY: 'هذا السجل لا يقبل التعديل أو الحذف؛ أضف تصحيحًا جديدًا بدلًا من ذلك.',
@@ -453,6 +454,8 @@
       'MRS_BAD_TRANSITION:client_inactive': 'العميل غير نشط؛ لا تُنشأ له مسودة في دفترة.',
       'MRS_BAD_TRANSITION:party_type': 'مسودة المشتريات لنقلة جهة نقلها مورد أو شركة نقل فقط.',
       'MRS_BAD_TRANSITION:trip_cancelled': 'النقلة ملغاة.',
+      'MRS_BAD_TRANSITION:custody_open': 'الحاوية ما زالت في ساحة مؤقتة: سجّل خروجها من الساحة أولًا ثم اعتمد الإرجاع.',
+      'MRS_INVALID:not_backup': 'لهذه الحاوية مسؤول أو بديل: تُسلَّم لأحدهما فقط.',
       'MRS_BAD_TRANSITION:partial': 'هذه فاتورة بتطابق جزئي للاطلاع فقط؛ تحقق منها ثم اربطها بالبحث بالرقم.',
       'MRS_REQUIRED:supplier_link': 'جهة النقل غير مربوطة بمورد في دفترة. ابحث عنها في موردي دفترة أولًا.',
       'MRS_REQUIRED:cost_accruals': 'لا توجد تكلفة مسجلة للنقلة.',
@@ -3110,12 +3113,14 @@
     if (o.unreadable) p.unreadable = true;
     return idemRpc('create_empty_return_proof', o.idemKey, function (k) { return { p_tx: txId, p_payload: withKey(p, k) }; });
   }
-  // staff confirmation (writes the container return). o = { containerId?, deliveredAt?, depot?, matchNotes?, idemKey? }
+  // staff confirmation (writes the container return). o = { containerId?, deliveredAt?, depot?, matchNotes?, yardMismatchNote?, idemKey? }
   //   → proof (approved) + {container {id, container_no, return_status, returned_at}, container_already_returned, readiness}
   function verifyEmptyReturnProof(proofId, o) {
     o = o || {};
     var p = {};
-    var MAP = { containerId: 'container_id', deliveredAt: 'delivered_at', depot: 'depot', matchNotes: 'match_notes' };
+    var MAP = { containerId: 'container_id', deliveredAt: 'delivered_at', depot: 'depot', matchNotes: 'match_notes',
+      // 20261225000100: the staff note when the proof's depot differs from the approved return yard
+      yardMismatchNote: 'yard_mismatch_note' };
     Object.keys(MAP).forEach(function (k) { if (o[k] !== undefined) p[MAP[k]] = o[k]; });
     return idemRpc('verify_empty_return_proof', o.idemKey, function (k) { return { p_proof: proofId, p_payload: withKey(p, k) }; });
   }
@@ -3488,6 +3493,251 @@
       }
       return page(0);
     });
+  }
+  // owner ج8 phase 2 (20261224000100): the server reader of «سجل الحاويات» (branch scope, totals per tile, search, pages; never an
+  // amount). f = { status: 'open' | 'closed' | 'all', tile?, q?, branchId?, limit?, offset?, orgId } → { data: { items, total,
+  // totals, truncated, today, lead_days, stale_hours, stale_source } }. listContainersRegister stays as the fallback.
+  function containersRegister(f) {
+    f = f || {};
+    var p = {};
+    if (f.status) p.status = f.status;
+    if (f.tile) p.tile = f.tile;
+    if (f.q && String(f.q).trim()) p.q = String(f.q).trim();
+    if (f.branchId) p.branch_id = f.branchId;
+    if (f.limit) p.limit = f.limit;
+    if (f.offset) p.offset = f.offset;
+    return inActiveOrg(f.orgId, function (oid) {
+      return rpc('containers_register', { p_org: oid, p_filters: p }).then(function (r) {
+        // the migration not applied yet → the phase-1 plain read (no totals, no free time), marked source 'fallback'
+        if (r && r.error && rpcMissing(r.error)) {
+          return listContainersRegister({ status: f.status, orgId: oid }).then(function (x) {
+            if (x.error) return x;
+            return ok(Object.assign({}, x.data, { source: 'fallback' }));
+          });
+        }
+        return r;
+      });
+    });
+  }
+  // the free-day rules of each shipping line (org settings, no money): staff read; the org owner writes (reason required)
+  function listFreeTimeRules(f) {
+    f = f || {};
+    var p = {};
+    if (f.agentPartyId) p.agent_party_id = f.agentPartyId;
+    if (f.includeInactive) p.include_inactive = true;
+    return inActiveOrg(f.orgId, function (oid) { return rpc('list_free_time_rules', { p_org: oid, p_filters: p }); });
+  }
+  // rule = {id?, agent_party_id, line_label?, port_code?, container_type?, kind, free_days, counts_discharge_day, start_event,
+  //   source_text, seen_on, valid_from?, valid_to?, notes?}
+  function saveFreeTimeRule(rule, reason, o) {
+    o = o || {};
+    if (!configured) return demoOnly();
+    if (!reason || !String(reason).trim()) return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    return inActiveOrg(o.orgId, function (oid) { return rpc('save_free_time_rule', { p_org: oid, p_rule: rule || {}, p_reason: String(reason).trim() }); });
+  }
+  function setFreeTimeRuleActive(id, active, reason) {
+    if (!configured) return demoOnly();
+    if (!reason || !String(reason).trim()) return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    return rpc('set_free_time_rule_active', { p_id: id, p_active: !!active, p_reason: String(reason).trim() });
+  }
+  // a container's last free day (transport writers of the branch); none of these writes containers.return_deadline
+  // p = {discharged_at, discharge_source?, document_id?}
+  function setContainerDischarge(id, p) { return rpc('set_container_discharge', { p_container: id, p: p || {} }); }
+  function recomputeContainerLfd(id, reason) {
+    if (!reason || !String(reason).trim()) return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    return rpc('recompute_container_lfd', { p_container: id, p_reason: String(reason).trim() });
+  }
+  // p = {agent_lfd, confirm_kind, document_id?, note?} (agent_lfd null clears it)
+  function setContainerAgentLfd(id, p) { return rpc('set_container_agent_lfd', { p_container: id, p: p || {} }); }
+  function correctContainerLfdOriginal(id, date, reason) {
+    if (!reason || !String(reason).trim()) return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    return rpc('correct_container_lfd_original', { p_container: id, p_date: date, p_reason: String(reason).trim() });
+  }
+  // p = {extension_type, note?} (decided requests only) · charge p = {amount, currency?, vat_rate?, document_id?, note?} (finance)
+  function setExtensionTerms(requestId, p) { return rpc('set_extension_terms', { p_request: requestId, p: p || {} }); }
+  function setExtensionCharge(requestId, p) { return rpc('set_extension_charge', { p_request: requestId, p: p || {} }); }
+  // the transaction screen: {containers [{…, free_time, rule_now, rule_changed, extensions}], can_write, can_correct, fin, fin_write}
+  function txFreeTime(txId) { return rpc('tx_free_time', { p_tx: txId }); }
+  // the register settings: {rules {not_updated_hours, escalation_hours}, defaults, overrides, can_edit}
+  function getCregRules(o) {
+    o = o || {};
+    return inActiveOrg(o.orgId, function (oid) { return rpc('get_creg_rules', { p_org: oid }); });
+  }
+  function setCregRules(rules, reason, o) {
+    o = o || {};
+    if (!configured) return demoOnly();
+    if (!reason || !String(reason).trim()) return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    var r = rules && typeof rules === 'object' && !Array.isArray(rules) ? rules : {};
+    return inActiveOrg(o.orgId, function (oid) { return rpc('set_creg_rules', { p_org: oid, p_rules: r, p_reason: String(reason).trim() }); });
+  }
+  // owner ج8 phase 3 (20261225000100): «تعذّر الرد», the change of the return place, the ready-made messages, the follow-up log.
+  // Nothing here sends anything: a message is RENDERED as a draft the user copies / opens in their own mail program, and
+  // logContainerMessageSent records the user's statement «تم الإرسال».
+  // p = {reason, started_at, start_document_ids [≥ 1], ready_at?, ready_document_id?, note?, circular_ref?}
+  function openCannotReturn(containerId, p, idemKey) {
+    return idemRpc('open_cannot_return', idemKey, function (k) { return { p_container: containerId, p: withKey(p || {}, k) }; });
+  }
+  // p = {ended_at, end_document_ids?, end_note?}
+  function closeCannotReturn(periodId, p) { return rpc('close_cannot_return', { p_id: periodId, p: p || {} }); }
+  // → {containers [{…, periods, changes, followups}], can_write}
+  function listCannotReturn(txId) { return rpc('list_cannot_return', { p_tx: txId }); }
+  // p = {return_yard_party_id?, return_location?, return_instruction_document_id?, reason, note?, extra_trip_ref?}
+  function changeContainerReturnYard(containerId, p, idemKey) {
+    return idemRpc('change_container_return_yard', idemKey, function (k) { return { p_container: containerId, p: withKey(p || {}, k) }; });
+  }
+  function setReturnChangeTripRef(changeId, ref) { return rpc('set_return_change_trip_ref', { p_id: changeId, p_ref: ref == null ? null : String(ref) }); }
+  // → {items [{code, label_ar, label_en, template {subject, body, custom}, builtin}], placeholders, can_edit}
+  function getCregTemplates(o) {
+    o = o || {};
+    return inActiveOrg(o.orgId, function (oid) { return rpc('get_creg_templates', { p_org: oid }); });
+  }
+  // tpl = {subject, body} | {} (back to the built-in text); the org owner, reason required
+  function setCregTemplate(code, tpl, reason, o) {
+    o = o || {};
+    if (!configured) return demoOnly();
+    if (!reason || !String(reason).trim()) return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    var t = tpl && typeof tpl === 'object' && !Array.isArray(tpl) ? tpl : {};
+    return inActiveOrg(o.orgId, function (oid) { return rpc('set_creg_template', { p_org: oid, p_code: code, p_tpl: t, p_reason: String(reason).trim() }); });
+  }
+  // → {code, subject, body, to_suggested, custom} — a draft; stores nothing, sends nothing
+  function renderCregMessage(code, containerIds) { return rpc('creg_render_message', { p_code: code, p: { container_ids: containerIds || [] } }); }
+  // p = {container_ids, template_code, recipient?, note?}
+  function logContainerMessageSent(p, idemKey) {
+    return idemRpc('log_container_message_sent', idemKey, function (k) { return { p: withKey(p || {}, k) }; });
+  }
+  // p = {container_ids, note, document_id?, answered_at?}
+  function recordAgentAnswer(p, idemKey) {
+    return idemRpc('record_agent_answer', idemKey, function (k) { return { p: withKey(p || {}, k) }; });
+  }
+  // owner ج8 phase 4 (20261226000100): the responsible person + backup, SOC, the planned empty pickup, the route state
+  // («في طريق الرد»), the custody card of a temporary yard, the daily reconciliation, the shift handover, the next action.
+  // Nothing here sends anything or moves a stage; the register's alerts close only through recordNextAction.
+  // p = {owner_user_id, backup_user_id}
+  function setContainerOwners(containerId, p) { return rpc('set_container_owners', { p_container: containerId, p: p || {} }); }
+  // p = {shipper_owned: boolean, note}
+  function setContainerSoc(containerId, p) { return rpc('set_container_soc', { p_container: containerId, p: p || {} }); }
+  // p = {empty_pickup_at | null, pickup_driver_id?, note?}
+  function setEmptyPickup(containerId, p) { return rpc('set_empty_pickup', { p_container: containerId, p: p || {} }); }
+  // p = {route_state: 'with_client' | 'on_way_to_return', note?}
+  function setContainerRoute(containerId, p) { return rpc('set_container_route', { p_container: containerId, p: p || {} }); }
+  // p = {yard_party_id, in_at, reason, receiver_name, position?, receipt_document_id?, photo_document_ids?, driver_id?, note?}
+  function tempYardIn(containerId, p, idemKey) {
+    return idemRpc('temp_yard_in', idemKey, function (k) { return { p_container: containerId, p: withKey(p || {}, k) }; });
+  }
+  // p = {pickup_owner_user_id, pickup_backup_user_id, planned_pickup_at, final_yard_party_id? | final_location?}
+  function setCustodyPlan(custodyId, p) { return rpc('set_custody_plan', { p_id: custodyId, p: p || {} }); }
+  function confirmDriverLeft(custodyId, p) { return rpc('confirm_driver_left', { p_id: custodyId, p: p || {} }); }
+  // p = {out_at, driver_id?, note?}
+  function tempYardOut(custodyId, p) { return rpc('temp_yard_out', { p_id: custodyId, p: p || {} }); }
+  // → {containers [{id, container_no, route_state, ops, custody, stays, next_action}], staff [{user_id, full_name}], can_write}
+  function listContainerOps(txId) { return rpc('list_container_ops', { p_tx: txId }); }
+  // f = {branchId?, yardId?, openOnly? (default true), limit?} → {items, yards}
+  function listTempYardCustody(f) {
+    f = f || {};
+    var p = {};
+    if (f.branchId) p.branch_id = f.branchId;
+    if (f.yardId) p.yard_party_id = f.yardId;
+    if (f.openOnly === false) p.open_only = false;
+    if (f.limit) p.limit = f.limit;
+    return inActiveOrg(f.orgId, function (oid) { return rpc('list_temp_yard_custody', { p_org: oid, p: p }); });
+  }
+  function tempYardReconPrepare(branchId, yardId, day) { return rpc('temp_yard_recon_prepare', { p_branch: branchId, p_yard: yardId, p_day: day }); }
+  // p = {counted: [container numbers], note?}
+  function tempYardReconConfirm(reconId, p) { return rpc('temp_yard_recon_confirm', { p_id: reconId, p: p || {} }); }
+  // f = {branchId?, yardId?, from?, to?, limit?} → {items}
+  function listTempYardRecon(f) {
+    f = f || {};
+    var p = {};
+    if (f.branchId) p.branch_id = f.branchId;
+    if (f.yardId) p.yard_party_id = f.yardId;
+    if (f.from) p.from = f.from;
+    if (f.to) p.to = f.to;
+    if (f.limit) p.limit = f.limit;
+    return inActiveOrg(f.orgId, function (oid) { return rpc('list_temp_yard_recon', { p_org: oid, p: p }); });
+  }
+  // p = {to_user_id, container_ids?, note?} — by default the open containers the user is responsible for or backs up
+  function startShiftHandover(branchId, p, idemKey) {
+    return idemRpc('start_shift_handover', idemKey, function (k) { return { p_branch: branchId, p: withKey(p || {}, k) }; });
+  }
+  // only the receiving person; p = {note?}
+  function confirmHandoverItem(itemId, p) { return rpc('confirm_handover_item', { p_item: itemId, p: p || {} }); }
+  // f = {branchId?, status? 'open' | 'all', limit?} → {items}
+  function listShiftHandovers(f) {
+    f = f || {};
+    var p = {};
+    if (f.branchId) p.branch_id = f.branchId;
+    if (f.status) p.status = f.status;
+    if (f.limit) p.limit = f.limit;
+    return inActiveOrg(f.orgId, function (oid) { return rpc('list_shift_handovers', { p_org: oid, p: p }); });
+  }
+  // p = {container_ids, next_action, owner_user_id, due_at, note?} — what, who, by when (the only way the register's alerts close)
+  function recordNextAction(p, idemKey) {
+    return idemRpc('record_next_action', idemKey, function (k) { return { p: withKey(p || {}, k) }; });
+  }
+
+  /* owner ج8 phase 5 (20261227000100): the line's container-charge invoice checked before approval, the line tiers (finance),
+     one claim per wrong deduction, the buckets of a container, the management numbers. A check WARNS (the approval RPC is
+     unchanged); nothing here sends anything, moves a stage or writes to Daftra. */
+  // f = {agentPartyId?, includeInactive?} → {items, agents, can_edit} (finance readers)
+  function listLineChargeTiers(f) {
+    f = f || {};
+    var p = {};
+    if (f.agentPartyId) p.agent_party_id = f.agentPartyId;
+    if (f.includeInactive) p.include_inactive = true;
+    return inActiveOrg(f.orgId, function (oid) { return rpc('list_line_charge_tiers', { p_org: oid, p_filters: p }); });
+  }
+  // tier = {id?, agent_party_id, line_label?, port_code?, container_type?, kind, from_day, to_day?, rate, currency?, vat_rate?,
+  //   source_text, seen_on, valid_from?, valid_to?, notes?} — finance approvers of the whole org, reason required
+  function saveLineChargeTier(tier, reason, o) {
+    o = o || {};
+    if (!configured) return demoOnly();
+    if (!reason || !String(reason).trim()) return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    return inActiveOrg(o.orgId, function (oid) { return rpc('save_line_charge_tier', { p_org: oid, p_tier: tier || {}, p_reason: String(reason).trim() }); });
+  }
+  function setLineChargeTierActive(id, active, reason) {
+    if (!configured) return demoOnly();
+    if (!reason || !String(reason).trim()) return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    return rpc('set_line_charge_tier_active', { p_id: id, p_active: !!active, p_reason: String(reason).trim() });
+  }
+  // p = {container_id? | container_no?, bucket, kind?, billed_days?, billed_from?, billed_to?, billed_amount?, note?}
+  function linkInvoiceLineContainer(lineId, p) { return rpc('link_invoice_line_container', { p_line: lineId, p: p || {} }); }
+  function setChargeLinkActive(id, active, reason) {
+    if (!reason || !String(reason).trim()) return Promise.resolve(fail('MRS_NOTE_REQUIRED', 'reason'));
+    return rpc('set_charge_link_active', { p_id: id, p_active: !!active, p_reason: String(reason).trim() });
+  }
+  // → {invoice, lines [{…, links, suggestions}], summary {…, needs_note}, can_write, can_approve}
+  function invoiceChargeCheck(siId) { return rpc('invoice_charge_check', { p_si: siId }); }
+  function checkLineChargeInvoice(siId) { return rpc('check_line_charge_invoice', { p_si: siId }); }
+  // → {container, buckets [{bucket, items, totals, billed}], claims {items, totals}} (finance readers)
+  function containerCosts(containerId) { return rpc('container_costs', { p_container: containerId }); }
+  // p = {check_id? | (container_id, supplier_invoice_id, invoice_line_id?, bucket), reason, amount?, currency?, evidence_document_ids?, note}
+  function openContainerClaim(p, idemKey) {
+    return idemRpc('open_container_claim', idemKey, function (k) { return { p: withKey(p || {}, k) }; });
+  }
+  // p = {sent_at?, agent_answer?, answered_at?} — the staff statements (nothing is sent)
+  function recordClaimProgress(id, p) { return rpc('record_claim_progress', { p_id: id, p: p || {} }); }
+  // p = {status: 'recovered' | 'rejected' | 'borne_by_office', note}
+  function decideContainerClaim(id, p) { return rpc('decide_container_claim', { p_id: id, p: p || {} }); }
+  // f = {status?, branchId?, containerId?, supplierInvoiceId?, limit?, offset?} → {items, total, totals, can_write, can_approve}
+  function listContainerClaims(f) {
+    f = f || {};
+    var p = {};
+    if (f.status) p.status = f.status;
+    if (f.branchId) p.branch_id = f.branchId;
+    if (f.containerId) p.container_id = f.containerId;
+    if (f.supplierInvoiceId) p.supplier_invoice_id = f.supplierInvoiceId;
+    if (f.limit) p.limit = f.limit;
+    if (f.offset) p.offset = f.offset;
+    return inActiveOrg(f.orgId, function (oid) { return rpc('list_container_claims', { p_org: oid, p: p }); });
+  }
+  // f = {branchId?, weekEnd?, month?} → {daily, weekly, monthly, fin} (money only for finance readers)
+  function cregMetrics(f) {
+    f = f || {};
+    var p = {};
+    if (f.branchId) p.branch_id = f.branchId;
+    if (f.weekEnd) p.week_end = f.weekEnd;
+    if (f.month) p.month = f.month;
+    return inActiveOrg(f.orgId, function (oid) { return rpc('creg_metrics', { p_org: oid, p: p }); });
   }
   function addContainer(txId, row) {
     return getTransaction(txId).then(function (r) {
@@ -6035,6 +6285,29 @@
     // G6a portal, dashboards, advanced search, reports & export log (docs/online/G6A_SPEC.md §8)
     searchRecords: searchRecords, dashOps: dashOps, dashFinance: dashFinance, dashManagement: dashManagement,
     reportTransactions: reportTransactions, reportContainers: reportContainers, listContainersRegister: listContainersRegister, reportTrips: reportTrips,
+    // owner ج8 phase 2: free days per line, last free day, extension terms, the register reader (20261224000100)
+    containersRegister: containersRegister, listFreeTimeRules: listFreeTimeRules, saveFreeTimeRule: saveFreeTimeRule,
+    setFreeTimeRuleActive: setFreeTimeRuleActive, setContainerDischarge: setContainerDischarge, recomputeContainerLfd: recomputeContainerLfd,
+    setContainerAgentLfd: setContainerAgentLfd, correctContainerLfdOriginal: correctContainerLfdOriginal,
+    setExtensionTerms: setExtensionTerms, setExtensionCharge: setExtensionCharge, txFreeTime: txFreeTime,
+    getCregRules: getCregRules, setCregRules: setCregRules,
+    // owner ج8 phase 3: «تعذّر الرد», return-place changes, ready-made messages, follow-ups (20261225000100)
+    openCannotReturn: openCannotReturn, closeCannotReturn: closeCannotReturn, listCannotReturn: listCannotReturn,
+    changeContainerReturnYard: changeContainerReturnYard, setReturnChangeTripRef: setReturnChangeTripRef,
+    getCregTemplates: getCregTemplates, setCregTemplate: setCregTemplate, renderCregMessage: renderCregMessage,
+    logContainerMessageSent: logContainerMessageSent, recordAgentAnswer: recordAgentAnswer,
+    // owner ج8 phase 4: responsible + backup, SOC, pickup, route, temporary-yard custody, reconciliation, handover, next action (20261226000100)
+    setContainerOwners: setContainerOwners, setContainerSoc: setContainerSoc, setEmptyPickup: setEmptyPickup, setContainerRoute: setContainerRoute,
+    tempYardIn: tempYardIn, setCustodyPlan: setCustodyPlan, confirmDriverLeft: confirmDriverLeft, tempYardOut: tempYardOut,
+    listContainerOps: listContainerOps, listTempYardCustody: listTempYardCustody, tempYardReconPrepare: tempYardReconPrepare,
+    tempYardReconConfirm: tempYardReconConfirm, listTempYardRecon: listTempYardRecon, startShiftHandover: startShiftHandover,
+    confirmHandoverItem: confirmHandoverItem, listShiftHandovers: listShiftHandovers, recordNextAction: recordNextAction,
+    // owner ج8 phase 5: line invoice check, tiers, claims, buckets, management numbers (20261227000100)
+    listLineChargeTiers: listLineChargeTiers, saveLineChargeTier: saveLineChargeTier, setLineChargeTierActive: setLineChargeTierActive,
+    linkInvoiceLineContainer: linkInvoiceLineContainer, setChargeLinkActive: setChargeLinkActive, invoiceChargeCheck: invoiceChargeCheck,
+    checkLineChargeInvoice: checkLineChargeInvoice, containerCosts: containerCosts, openContainerClaim: openContainerClaim,
+    recordClaimProgress: recordClaimProgress, decideContainerClaim: decideContainerClaim, listContainerClaims: listContainerClaims,
+    cregMetrics: cregMetrics,
     logReportExport: logReportExport, listReportExports: listReportExports,
     listMyContainers: listMyContainers, portalInvoices: portalInvoices,
     // legacy step 8: reports, dashboards, alerts, audit trail, e-mail code login (docs/online/LEGACY_REPORTS_AR.md)

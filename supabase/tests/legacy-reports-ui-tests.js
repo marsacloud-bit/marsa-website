@@ -254,7 +254,7 @@ check('app-shell NAV: register / fasah_recon (staff), attention_rules (staff), c
     && /\{ id: 'attention_rules', key: 'lrpt\.nav_rules', href: 'admin\.html#attention_rules', icon: 'clock', allow: R\.staff \}/.test(SRC.shell)
     && /\{ id: 'changes', key: 'lrpt\.nav_changes', href: 'admin\.html#changes', icon: 'history', allow: R\.auditRead \}/.test(SRC.shell)
     && (SRC.shell.match(/'lrpt\.nav_register':/g) || []).length === 2
-    && /'transactions', 'register',/.test(SRC.admin) && /'reports', (?:'transport_sheet', )?'fasah_recon',/.test(SRC.admin) && /'attention_rules', 'audit', 'changes',/.test(SRC.admin)) || 'nav');
+    && /'transactions', 'register',/.test(SRC.admin) && /'reports', (?:'transport_sheet', )?'fasah_recon',/.test(SRC.admin) && /'attention_rules', (?:'container_rules', )?'audit', 'changes',/.test(SRC.admin)) || 'nav');
 // owner decision 2026-11-18 (docs/owner/sections-decisions.md): the old list is merged into the register «المعاملات»,
 // so every #transactions (with or without a query) opens #register while the register is there; #tx/<id> is untouched
 // review fix 2026-11-20: a plain #transactions (menu, KPI tiles «المعاملات المفتوحة» / «مستندات», «عرض الكل», ?status=) opens it UNFILTERED (reset=1)

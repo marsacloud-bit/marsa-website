@@ -15,6 +15,18 @@
    aging rule); the others say «not available yet» (no fake rows). Shipper-owned containers cannot be told apart yet (no
    field): a note says so. Nothing here writes: the actions stay in the transaction screen. Excel export = the audit first
    (logReportExport, report 'containers'), then the file from the rows on screen.
+
+   Phase 2 (20261224000100): the rows come from the server reader containersRegister (branch scope, totals) when it is
+   deployed, else from the phase-1 plain read (supa.js falls back by itself, source 'fallback'). With the server reader the
+   last free day is the PLAN date of container_free_time for ALL staff (no money in it; the demurrage «free until» stays a
+   finance-only fallback), yellow with the agent / computed dates while they conflict or the agent's date is not written,
+   and the original deadline is shown next to any extension (type + period, never an amount). «Not updated» follows the
+   register's own hours setting when set (stale_source 'setting'), else the empty_return aging rule. Two more tiles:
+   lfd_conflict and no_lfd. Export with the server reader: report 'containers_register' (keys status / tile / q / branch_id).
+
+   Phase 3 (20261225000100): part 2 «ready but could not be returned» is live with the server reader: a row carries its open
+   «تعذّر الرد» period (row.cannot_return: reason, started_at) recorded in the transaction screen; tile 'cannot_return'.
+   The period never closes by itself (a staff press «انتهى التعذّر»).
    ========================================================================== */
 (function () {
   'use strict';
@@ -30,13 +42,18 @@
   var NOT_OUT = ['expected', 'at_port', 'released'];
   // the owner's order of «Today's list»; parts without data are reported as not available
   var BUCKETS = [
-    { id: 'b1', parts: ['overdue', 'no_deadline', 'miss_driver'] },
+    { id: 'b1', parts: ['overdue', 'no_deadline', 'miss_driver', 'impossible'] },
     { id: 'b2', parts: ['cannot_return'] },
     { id: 'b3', parts: ['temp_yard'] },
     { id: 'b4', parts: ['no_owner', 'stale'] }
   ];
-  var RANK = { overdue: 0, no_deadline: 1, stale: 2 };
-  var TILES = ['overdue', 'no_deadline', 'due_soon', 'proof', 'rx', 'stale'];
+  var RANK = { overdue: 0, no_deadline: 1, miss_driver: 1, impossible: 1, cannot_return: 2, temp_yard: 3, no_owner: 4, stale: 4 };
+  var TILES = ['overdue', 'no_deadline', 'due_soon', 'proof', 'rx', 'stale', 'lfd_conflict', 'no_lfd', 'cannot_return',
+    'temp_yard', 'on_way', 'no_owner', 'miss_driver', 'impossible'];
+  // the tiles the server reader's own columns feed (shown only when ctx.server)
+  var SERVER_TILES = ['lfd_conflict', 'no_lfd', 'cannot_return', 'temp_yard', 'on_way', 'no_owner', 'miss_driver', 'impossible'];
+  // phase 4 (20261226000100): flags computed by the server reader only (custody, route, responsible person, pickup vs due time)
+  var CUSTODY_FLAGS = ['temp_yard', 'on_way', 'no_owner', 'miss_driver', 'impossible'];
 
   function pad(n) { return ('0' + n).slice(-2); }
   // the Riyadh calendar day of an instant (as the alert queries: 'Asia/Riyadh'), never the device's zone;
@@ -77,8 +94,14 @@
     var tx = txOf(row);
     return !!row && tx.mode === 'sea' && tx.cargo_unit_type !== 'roro' && row.container_type !== 'LCL' && tx.is_draft !== true && !tx.cancelled_at;
   }
+  // the day the office plans on: the earlier of the last free day plan (server reader) and the return deadline (as the server's
+  // overdue / due-soon flags and alerts); the manual return deadline itself stays shown in its own column
+  function dueDayOf(row) {
+    var a = dayOf(row && row.return_deadline), b = dayOf(planLfd(row));
+    return a && b ? (a < b ? a : b) : (a || b || null);
+  }
   function isOverdue(row, ctx) {
-    var n = isOpen(row) && row.return_deadline ? dayDiff(row.return_deadline, ctx.today) : null;
+    var d = isOpen(row) ? dueDayOf(row) : null, n = d ? dayDiff(d, ctx.today) : null;
     return n != null && n < 0;
   }
   // out of the port: a gate-out time, a delivery time (save_movement sets delivered_at only) or an out state
@@ -90,12 +113,16 @@
     return !!row && row.return_status === 'pending' && isOut(row) && !row.return_deadline && !row.returned_at;
   }
   function lastTouch(row) {
-    var a = Date.parse(txOf(row).status_changed_at || '') || 0, b = Date.parse(row.updated_at || '') || 0;
-    return Math.max(a, b) || null;
+    var a = Date.parse(txOf(row).status_changed_at || '') || 0, b = Date.parse(row.updated_at || '') || 0,
+      c = Date.parse((row.free_time && row.free_time.updated_at) || '') || 0;
+    return Math.max(a, b, c) || null;
   }
-  // not updated: open, the transaction in the empty_return stage longer than that stage's aging rule (warning hours)
+  // not updated: open, the transaction in the empty_return stage longer than that stage's aging rule (warning hours);
+  // with the register's own hours setting (ctx.staleSource 'setting') every container out of the port counts too
   function isStale(row, ctx) {
-    if (!(ctx.staleHours > 0) || !isOpen(row) || txOf(row).operational_status !== 'empty_return') return false;
+    if (!(ctx.staleHours > 0) || !isOpen(row)) return false;
+    var inStage = txOf(row).operational_status === 'empty_return';
+    if (!(inStage || (ctx.staleSource === 'setting' && isOut(row)))) return false;
     var at = lastTouch(row);
     return at != null && (ctx.now - at) >= ctx.staleHours * 3600000;
   }
@@ -103,18 +130,36 @@
   function bucketOf(row, ctx) {
     if (isOverdue(row, ctx)) return 'overdue';
     if (isNoDeadline(row)) return 'no_deadline';
+    if (serverFlag(row, 'miss_driver', ctx)) return 'miss_driver';
+    if (serverFlag(row, 'impossible', ctx)) return 'impossible';
+    if (isCannotReturn(row, ctx)) return 'cannot_return';
+    if (serverFlag(row, 'temp_yard', ctx)) return 'temp_yard';
+    if (serverFlag(row, 'no_owner', ctx)) return 'no_owner';
     if (isStale(row, ctx)) return 'stale';
     return null;
   }
+  // the last free day of the server reader (container_free_time): the plan date, the conflict flag
+  function planLfd(row) { return (row && row.free_time && row.free_time.plan_lfd) || null; }
+  function isLfdConflict(row, ctx) { return !!ctx.server && isOpen(row) && !!(row.free_time && row.free_time.lfd_conflict); }
+  function isNoLfd(row, ctx) { return !!ctx.server && isOpen(row) && !planLfd(row); }
+  // the open «تعذّر الرد» period (server reader, 20261225000100) or null
+  function cannotReturnOf(row) { var k = row && row.cannot_return; return k && k.started_at ? k : null; }
+  function isCannotReturn(row, ctx) { return !!ctx.server && isOpen(row) && !!cannotReturnOf(row); }
+  // a phase-4 flag of the server reader (row.flags), only for open rows read from the server
+  function serverFlag(row, k, ctx) { return !!(ctx && ctx.server) && isOpen(row) && !!(row && row.flags && row.flags[k]); }
   function supported(part, ctx) {
     if (part === 'overdue' || part === 'no_deadline') return true;
     if (part === 'stale') return ctx.staleHours > 0;
+    if (part === 'cannot_return' || CUSTODY_FLAGS.indexOf(part) !== -1) return !!(ctx && ctx.server);
     return false;
   }
   function byNo(a, b) { return String(a.container_no || '').localeCompare(String(b.container_no || '')); }
   function partSort(part, ctx) {
-    if (part === 'overdue') return function (a, b) { return String(a.return_deadline).localeCompare(String(b.return_deadline)) || byNo(a, b); };
+    if (part === 'overdue') return function (a, b) { return String(dueDayOf(a)).localeCompare(String(dueDayOf(b))) || byNo(a, b); };
     if (part === 'no_deadline') return function (a, b) { return String(outAt(a) || '').localeCompare(String(outAt(b) || '')) || byNo(a, b); };
+    if (part === 'cannot_return') return function (a, b) { return String(cannotReturnOf(a).started_at).localeCompare(String(cannotReturnOf(b).started_at)) || byNo(a, b); };
+    if (part === 'temp_yard') return function (a, b) { return String((a.custody || {}).in_at || '').localeCompare(String((b.custody || {}).in_at || '')) || byNo(a, b); };
+    if (part === 'miss_driver' || part === 'impossible') return function (a, b) { return String(a.due_at || '').localeCompare(String(b.due_at || '')) || byNo(a, b); };
     return function (a, b) { return (lastTouch(a) || 0) - (lastTouch(b) || 0) || byNo(a, b); };
   }
   // → [{ id, parts: [{ part, supported, rows }] }] in the owner's order; a container shows in its first matching part only
@@ -164,17 +209,19 @@
     if (rs === 'evidence_submitted' || proof) {
       return { code: 'approve_proof', date: (proof && proof.created_at) || row.evidence_received_at || null, kind: 'since', tone: 'warning' };
     }
+    var cr = ctx.server ? cannotReturnOf(row) : null;
+    if (cr) return { code: 'cannot_return', date: cr.started_at, kind: 'since', tone: 'warning' };
     if (!isOut(row) && NOT_OUT.indexOf(row.operational_state) !== -1) {
       var fn = free ? dayDiff(free, ctx.today) : null;
       return { code: 'gate_out', date: free, kind: free ? 'due' : null, tone: fn != null && fn < 0 ? 'danger' : fn != null && ctx.leadDays != null && fn <= ctx.leadDays ? 'warning' : null };
     }
     if (!row.return_deadline) return { code: 'enter_deadline', date: outAt(row), kind: outAt(row) ? 'since' : null, tone: 'warning' };
-    var n = dayDiff(row.return_deadline, ctx.today), late = n != null && n < 0;
+    var due = dueDayOf(row) || row.return_deadline, n = dayDiff(due, ctx.today), late = n != null && n < 0;
     var soon = n != null && ctx.leadDays != null && n <= ctx.leadDays;
     if (rx && rx.status === 'draft') return { code: 'send_extension', date: rx.created_at || null, kind: 'since', tone: late ? 'danger' : 'warning' };
     if (rx && rx.status === 'sent') return { code: 'await_agent', date: rx.sent_at || rx.created_at || null, kind: 'since', tone: late ? 'danger' : 'warning' };
-    if (late) return { code: 'return_or_extend', date: row.return_deadline, kind: 'due', tone: 'danger' };
-    return { code: 'return_empty', date: row.return_deadline, kind: 'due', tone: soon ? 'warning' : null };
+    if (late) return { code: 'return_or_extend', date: due, kind: 'due', tone: 'danger' };
+    return { code: 'return_empty', date: due, kind: 'due', tone: soon ? 'warning' : null };
   }
   // the date in words: { key, n } — keys of the ops dictionary (digits 0-9 come from the numbers themselves)
   function dueWords(date, today, kind) {
@@ -187,8 +234,9 @@
     return { key: 'due_in', n: n };
   }
   function isDueSoon(row, ctx) {
-    if (!isOpen(row) || !row.return_deadline || ctx.leadDays == null) return false;
-    var n = dayDiff(row.return_deadline, ctx.today);
+    var d = isOpen(row) ? dueDayOf(row) : null;
+    if (!d || ctx.leadDays == null) return false;
+    var n = dayDiff(d, ctx.today);
     return n != null && n >= 0 && n <= ctx.leadDays;
   }
   function tileOk(row, tile, ctx) {
@@ -199,6 +247,10 @@
     if (tile === 'due_soon') return isDueSoon(row, ctx);
     if (tile === 'proof') return isOpen(row) && (row.return_status === 'evidence_submitted' || !!pendingProof(row));
     if (tile === 'rx') return isOpen(row) && !!(ctx.rx || {})[row.id];
+    if (tile === 'lfd_conflict') return isLfdConflict(row, ctx);
+    if (tile === 'no_lfd') return isNoLfd(row, ctx);
+    if (tile === 'cannot_return') return isCannotReturn(row, ctx);
+    if (CUSTODY_FLAGS.indexOf(tile) !== -1) return serverFlag(row, tile, ctx);
     return true;
   }
   function statusOk(row, s) {
@@ -245,7 +297,8 @@
     });
   }
   function counts(rows, ctx) {
-    var out = { open: 0, overdue: 0, no_deadline: 0, due_soon: 0, proof: 0, rx: 0, stale: 0 };
+    var out = { open: 0, overdue: 0, no_deadline: 0, due_soon: 0, proof: 0, rx: 0, stale: 0, lfd_conflict: 0, no_lfd: 0, cannot_return: 0,
+      temp_yard: 0, on_way: 0, no_owner: 0, miss_driver: 0, impossible: 0 };
     (rows || []).forEach(function (r) {
       if (!isOpen(r)) return;
       out.open++;
@@ -254,17 +307,24 @@
     return out;
   }
   function fmtCtr(c) { var s = String(c || '').toUpperCase().replace(/\s+/g, ''); return /^[A-Z]{4}\d{7}$/.test(s) ? s.slice(0, 4) + ' ' + s.slice(4) : String(c || ''); }
-  // the ctx of a load: today (Riyadh day), now, the alert lead days, the stale hours, rx by container, free days by container
+  // the ctx of a load: today (Riyadh day), now, the alert lead days, the stale hours (+ their source), rx by container, free
+  // days by container (the plan date of the server reader first, for all staff; else the finance-only demurrage date)
   function makeCtx(o) {
     o = o || {};
     var now = o.now != null ? o.now : Date.now();
     var ctx = { today: o.today || riyadhDay(now), now: now, leadDays: o.leadDays != null && !isNaN(+o.leadDays) ? +o.leadDays : null,
-      staleHours: o.staleHours > 0 ? +o.staleHours : null, rx: {}, free: {} };
+      staleHours: o.staleHours > 0 ? +o.staleHours : null, staleSource: o.staleSource || null, server: !!o.server, rx: {}, free: {}, freeSrc: {} };
     (o.rows || []).forEach(function (r) {
       var x = activeRx(r.id, o.rxItems); if (x) ctx.rx[r.id] = x;
-      var f = freeUntilOf(r.id, o.cases); if (f) ctx.free[r.id] = f;
+      var pl = planLfd(r);
+      if (pl) { ctx.free[r.id] = dayOf(pl); ctx.freeSrc[r.id] = 'plan'; return; }
+      var f = freeUntilOf(r.id, o.cases); if (f) { ctx.free[r.id] = f; ctx.freeSrc[r.id] = 'case'; }
     });
     return ctx;
+  }
+  // the extension lines of a row (server reader): [{type, from, to}] decided requests, never an amount
+  function extensionsOf(row) {
+    return ((row && row.extensions) || []).filter(function (e) { return e && (e.to || e.from); });
   }
 
   /* ------------------------------------------------------------------
@@ -290,8 +350,11 @@
     root.appendChild(U.head(t('creg_title'), t('creg_sub')));
     root.appendChild(U.alertBox('info', t('creg_scope_note')));
     var today = el('div', { class: 'ops-creg-today-host' }), kpis = el('div', { class: 'adm-tiles ops-kpis', 'aria-live': 'polite' }),
-      bar = el('div'), note = el('div', { class: 'ops-creg-notes' }), body = el('div'), exMsg = el('span', { class: 'ops-creg-exmsg', role: 'status', 'aria-live': 'polite' });
-    root.appendChild(today); root.appendChild(kpis); root.appendChild(bar); root.appendChild(note); root.appendChild(body);
+      bar = el('div'), note = el('div', { class: 'ops-creg-notes' }), body = el('div'), exMsg = el('span', { class: 'ops-creg-exmsg', role: 'status', 'aria-live': 'polite' }),
+      tools = el('div', { class: 'ops-creg-tools-host' });
+    // phase 4 (20261226000100): the shift handover + the temporary yards / daily reconciliation panels, the staff lists
+    var P4 = { panel: '', staff: null, me: null, hand: null, yards: null, recon: null, err: null, metrics: null };
+    root.appendChild(today); root.appendChild(tools); root.appendChild(kpis); root.appendChild(bar); root.appendChild(note); root.appendChild(body);
 
     function M() { return (api && api.MarsaApi) || window.MarsaApi || null; }
     function has(fn) { var m = M(); return !!(m && typeof m[fn] === 'function'); }
@@ -318,13 +381,14 @@
       U.loadingInto(body);
       U.clear(today); U.clear(kpis); U.clear(note);
       drawBar();
-      if (!has('listContainersRegister')) {
+      var reader = has('containersRegister') ? 'containersRegister' : 'listContainersRegister';
+      if (!has(reader)) {
         U.doneLoading(body);
         body.appendChild(U.alertBox('warning', t('api_missing', { fn: 'listContainersRegister' })));
         return Promise.resolve();
       }
       return Promise.all([
-        U.call(api, 'listContainersRegister', { status: F.status }),
+        U.call(api, reader, reader === 'containersRegister' ? { status: F.status, limit: 2000 } : { status: F.status }),
         side('getEmptyReturnRules'),
         side('getStatusAgingRules'),
         side('listReturnExtensions', [{ status: 'active', limit: 200 }]),
@@ -335,6 +399,7 @@
         var main = res[0];
         if (main.error) { body.appendChild(U.errorState(api, main.error, load)); return; }
         var d = main.data || {};
+        var server = reader === 'containersRegister' && d.source !== 'fallback';
         var got = U.rowsOf(d);
         meta.read = got.length;
         rows = got.filter(isLineContainer);
@@ -351,7 +416,10 @@
         var rxd = res[3].data, rxn = U.rowsOf(rxd).length;
         if (!res[3].error && rxd && rxd.total != null && +rxd.total > rxn) meta.sideCut.push('rx');
         if (!res[4].error && res[4].cut) meta.sideCut.push('free');
-        ctx = makeCtx({ rows: rows, leadDays: rules ? rules.lead_days : null, staleHours: er && er.warning_hours,
+        var sh = er && er.warning_hours, ss = sh ? 'aging' : null;
+        if (server && d.stale_source) { sh = d.stale_hours; ss = d.stale_source; }
+        ctx = makeCtx({ rows: rows, leadDays: server && d.lead_days != null ? d.lead_days : rules ? rules.lead_days : null, staleHours: sh, staleSource: ss,
+          server: server, today: server && d.today ? dayOf(d.today) : null,
           rxItems: res[3].error ? [] : U.rowsOf(res[3].data), cases: res[4].error ? [] : (res[4].data || []) });
         draw();
       });
@@ -370,6 +438,12 @@
         kpis.appendChild(U.kpi(t('creg_kpi_' + p[0], { n: ctx.leadDays }), c[p[0]], p[1], { active: F.tile === p[0], onClick: function () { setTile(p[0]); } }));
       });
       if (ctx.staleHours) kpis.appendChild(U.kpi(t('creg_kpi_stale'), c.stale, 'warning', { active: F.tile === 'stale', onClick: function () { setTile('stale'); } }));
+      if (ctx.server) {
+        [['impossible', 'danger'], ['miss_driver', 'danger'], ['cannot_return', 'warning'], ['temp_yard', 'warning'], ['on_way', 'neutral'], ['no_owner', 'warning'],
+          ['lfd_conflict', 'warning'], ['no_lfd', 'neutral']].forEach(function (p) {
+          kpis.appendChild(U.kpi(t('creg_kpi_' + p[0]), c[p[0]], p[1], { active: F.tile === p[0], onClick: function () { setTile(p[0]); } }));
+        });
+      }
     }
     function branchName(id) {
       var b = branches.filter(function (x) { return x.id === id; })[0];
@@ -410,10 +484,32 @@
     function ctrNode(row) { return el('bdi', { dir: 'ltr', class: 'num ops-creg-mono', text: fmtCtr(row.container_no) }); }
     function clientName(row) { var cl = txOf(row).clients || txOf(row).client; return cl ? ((U.lang() === 'en' && cl.name_en) || cl.name_ar || cl.name_en || '') : ''; }
     function placeText(row) { var y = row.parties || row.return_yard; return (y && ((U.lang() === 'en' && y.name_en) || y.name_ar || y.name_en)) || row.return_location || ''; }
+    function tip(n, title) { if (n && title) n.setAttribute('title', title); return n; }
+    function extNodes(row) {
+      var ft = row.free_time || {}, ex = extensionsOf(row);
+      if (!ex.length) return [];
+      var out = [];
+      if (ft.original_lfd) out.push(el('span', { class: 'cell-sub ops-creg-orig', text: t('creg_lfd_original', { d: U.fmtDate(ft.original_lfd) }) }));
+      ex.forEach(function (e) {
+        out.push(el('span', { class: 'cell-sub ops-creg-ext' }, [t(e.type ? 'creg_lfd_ext_' + e.type : 'creg_lfd_ext_unknown') + ' ',
+          el('bdi', { dir: 'ltr', class: 'num', text: (e.from ? U.fmtDate(e.from) : U.NONE) + ' \u2192 ' + (e.to ? U.fmtDate(e.to) : U.NONE) })]));
+      });
+      return out;
+    }
     function freeNode(row) {
-      var f = ctx.free[row.id];
+      var f = ctx.free[row.id], ft = row.free_time || null;
       var w = f && isOpen(row) ? dueWords(f, ctx.today, 'due') : null;
-      if (f) return el('span', null, [el('span', { class: 'cell-main', text: U.fmtDate(f) }), w ? el('span', { class: 'cell-sub', text: t(w.key, { n: w.n }) }) : null]);
+      if (f) {
+        var conflict = ctx.freeSrc[row.id] === 'plan' && ft && ft.lfd_conflict;
+        var why = conflict ? t('creg_lfd_conflict_tip', { c: ft.computed_lfd ? U.fmtDate(ft.computed_lfd) : U.NONE, a: ft.agent_lfd ? U.fmtDate(ft.agent_lfd) : U.NONE,
+          k: ft.agent_confirm_kind ? t('creg_lfd_kind_' + ft.agent_confirm_kind) : U.NONE }) : null;
+        return el('span', { class: 'ops-creg-lfd' + (conflict ? ' is-warning' : '') }, [
+          el('span', { class: 'cell-main', text: U.fmtDate(f) }),
+          conflict ? tip(U.pill('warning', t('creg_lfd_conflict')), why) : null,
+          conflict ? el('span', { class: 'cell-sub', text: why }) : null,
+          w ? el('span', { class: 'cell-sub', text: t(w.key, { n: w.n }) }) : null].concat(extNodes(row)));
+      }
+      if (ctx.server) return el('span', { class: 'ops-muted', title: t('creg_lfd_unknown_tip'), text: t('creg_lfd_unknown') });
       return el('span', { class: 'ops-muted', title: fin ? t('creg_free_none') : t('creg_free_fin_only'), text: U.NONE });
     }
     // one wrapper per cell: on phones the cell is a two-column grid (the column name, then the value)
@@ -434,7 +530,7 @@
         cell(H.place, [el('span', { class: 'cell-main', text: placeText(row) || U.NONE }), row.return_deadline ? el('span', { class: 'cell-sub', text: t('creg_deadline', { d: U.fmtDate(row.return_deadline) }) }) : null]),
         cell(H.status, [U.pill(RS_TONE[row.return_status] || 'neutral', t('creg_rs_' + row.return_status)),
           row.operational_state ? el('span', { class: 'cell-sub', text: t('creg_cs_' + row.operational_state) }) : null]),
-        cell(H.next, nextNode(row))
+        cell(H.next, [nextNode(row)].concat(custodyNodes(row)))
       ];
       if (H.branch) kids.push(cell(H.branch, branchName(tx.branch_id) || U.NONE));
       var b = bucketOf(row, ctx);
@@ -473,7 +569,214 @@
       if (part === 'overdue') return el('span', { class: 'ops-creg-why is-danger', text: t('overdue_by', { n: -dayDiff(r.return_deadline, ctx.today) }) });
       if (part === 'no_deadline') return el('span', { class: 'ops-creg-why is-warning', text: outAt(r) ? t('creg_why_no_deadline', { d: U.fmtDate(outAt(r)) }) : t('creg_why_no_deadline_nd') });
       if (part === 'stale') return el('span', { class: 'ops-creg-why is-warning', text: t('creg_why_stale', { n: staleHoursOf(r, ctx) }) });
+      if (part === 'cannot_return') {
+        var k = cannotReturnOf(r), rl = null;
+        if (k.reason && api && typeof api.label === 'function') { try { rl = api.label('cannot_return_reason', k.reason); } catch (e) { rl = null; } }
+        if (rl === 'cannot_return_reason.' + k.reason) rl = null;
+        return el('span', { class: 'ops-creg-why is-warning', text: t('creg_why_cannot_return', { d: U.fmtDate(k.started_at), r: rl && rl !== k.reason ? rl : (k.reason || U.NONE) }) });
+      }
+      if (part === 'miss_driver') return el('span', { class: 'ops-creg-why is-danger', text: t('creg_why_miss_driver', { p: U.fmtDate(r.pickup_at, true), d: U.fmtDate(r.due_at, true) }) });
+      if (part === 'temp_yard' && r.custody) {
+        var ky = r.custody, yn = (U.lang() === 'en' && ky.yard_name_en) || ky.yard_name || U.NONE;
+        return el('span', { class: 'ops-creg-why is-warning', text: t(ky.plan_complete ? 'creg_why_temp_yard' : 'creg_why_temp_yard_noplan', { y: yn, d: U.fmtDate(ky.in_at, true) }) });
+      }
+      if (part === 'no_owner') return el('span', { class: 'ops-creg-why is-warning', text: t('creg_why_no_owner') });
       return null;
+    }
+
+    /* ---- phase 4 (20261226000100): responsible person, next action, shift handover, temporary yards + reconciliation ---- */
+    function p4ok() { return !!ctx.server && has('recordNextAction'); }
+    function riyIso(v) { var x = String(v || '').trim(); return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(x) ? x + ':00+03:00' : null; }
+    // the staff of the branches in scope (list_shift_handovers.staff), loaded once per view
+    function loadStaff() {
+      if (P4.staff) return Promise.resolve(P4.staff);
+      return U.call(api, 'listShiftHandovers', { status: 'open' }).then(function (r) {
+        if (r.error) return [];
+        P4.hand = U.rowsOf(r.data); P4.staff = (r.data && r.data.staff) || []; P4.me = (r.data && r.data.me) || null;
+        return P4.staff;
+      });
+    }
+    function staffOf(branchId) {
+      var seen = {};
+      return (P4.staff || []).filter(function (s) { if ((branchId && s.branch_id !== branchId) || seen[s.user_id]) return false; seen[s.user_id] = 1; return true; });
+    }
+    function custodyNodes(row) {
+      if (!ctx.server || !isOpen(row)) return [];
+      var o = row.ops || {}, k = row.custody, na = row.next_action, out = [];
+      out.push(el('span', { class: 'cell-sub' + (o.owner_user_id ? '' : ' is-warning') },
+        o.owner_user_id ? t('creg_owner_line', { o: o.owner_name || U.NONE, b: o.backup_name || U.NONE }) : t('creg_owner_none')));
+      if (k) out.push(el('span', { class: 'cell-sub is-warning', text: t('creg_custody_line', { y: (U.lang() === 'en' && k.yard_name_en) || k.yard_name || U.NONE }) }));
+      else if (row.route_state === 'on_way_to_return') out.push(el('span', { class: 'cell-sub', text: t('creg_on_way_line') }));
+      if (na) out.push(el('span', { class: 'cell-sub' }, [t('creg_na_line', { w: na.next_action, o: na.owner_name || U.NONE }) + ' ', el('bdi', { dir: 'ltr', class: 'num', text: U.fmtDate(na.due_at, true) })]));
+      if (p4ok()) out.push(U.btn(t('creg_na_btn'), 'btn-subtle btn-sm ops-creg-na-btn', function () { openNextAction([row]); }, { 'data-na': row.id }));
+      return out;
+    }
+    // «سجّل الإجراء التالي»: what, who (staff of the branch), by when (Riyadh time, not past) — the only way the alerts close
+    function openNextAction(list) {
+      var br = txOf(list[0]).branch_id;
+      return loadStaff().then(function () {
+        var people = staffOf(br);
+        return U.formModal({ title: t('creg_na_title'), intro: t('creg_na_intro'), size: 'sm',
+          fields: [
+            { name: 'what', label: t('creg_na_f_what'), type: 'text', required: true, max: 300, full: true },
+            { name: 'who', label: t('creg_na_f_who'), type: 'select', required: true, value: (list[0].ops || {}).owner_user_id || '',
+              options: [['', t('creg_choose')]].concat(people.map(function (s) { return [s.user_id, s.full_name || s.user_id]; })) },
+            { name: 'due', label: t('creg_na_f_due'), type: 'datetime-local', required: true, ltr: true },
+            { name: 'note', label: t('creg_na_f_note'), type: 'textarea', max: 1000, full: true }],
+          validate: function (v) {
+            var iso = riyIso(v.due);
+            if (!iso) return { due: t('creg_na_e_due') };
+            if (Date.parse(iso) < Date.now() - 60000) return { due: t('creg_na_e_past') };
+            return null;
+          },
+          submit: function (v) {
+            var p = { container_ids: list.map(function (r) { return r.id; }), next_action: String(v.what).trim(), owner_user_id: v.who, due_at: riyIso(v.due) };
+            if (String(v.note || '').trim()) p.note = String(v.note).trim();
+            return U.call(api, 'recordNextAction', p, U.idemKey(api, 'creg-na', p));
+          } });
+      }).then(function (ok) { if (ok) { U.toast(api, t('creg_na_saved'), 'success'); load(); } });
+    }
+    function drawTools() {
+      U.clear(tools);
+      if (!p4ok() || F.status === 'closed') return;
+      var bt = function (k, label) {
+        return U.btn(label, 'btn-sm ' + (P4.panel === k ? 'btn-primary' : 'btn-secondary'), function () { P4.panel = P4.panel === k ? '' : k; P4.err = null; drawTools(); if (P4.panel) loadPanel(); }, { 'data-panel': k, 'aria-pressed': String(P4.panel === k) });
+      };
+      var head = el('div', { class: 'ops-creg-tools' }, [has('startShiftHandover') ? bt('hand', t('creg_hand_btn')) : null, has('listTempYardCustody') ? bt('yards', t('creg_yards_btn')) : null,
+        has('cregMetrics') ? bt('metrics', t('creg_m_btn')) : null]);
+      tools.appendChild(head);
+      if (P4.err) tools.appendChild(U.alertBox('warning', P4.err));
+      if (P4.panel === 'hand' && P4.hand) tools.appendChild(handCard());
+      if (P4.panel === 'yards' && P4.yards) tools.appendChild(yardsCard());
+      if (P4.panel === 'metrics' && P4.metrics) tools.appendChild(metricsCard());
+    }
+    function loadPanel() {
+      if (P4.panel === 'hand') {
+        P4.staff = null;
+        return loadStaff().then(function () { if (!P4.hand) P4.err = t('creg_side_failed'); drawTools(); });
+      }
+      if (P4.panel === 'metrics') {
+        return U.call(api, 'cregMetrics', F.branch ? { branchId: F.branch } : {}).then(function (r) {
+          if (r.error) { P4.err = U.errMsg(r.error, api); drawTools(); return; }
+          P4.metrics = r.data || null;
+          drawTools();
+        });
+      }
+      return U.call(api, 'listTempYardCustody', {}).then(function (r) {
+        if (r.error) { P4.err = U.errMsg(r.error, api); drawTools(); return; }
+        P4.yards = r.data || { items: [], yards: [] };
+        drawTools();
+      });
+    }
+    function handCard() {
+      var kids = [el('p', { class: 'form-hint', text: t('creg_hand_rule') })];
+      if (!P4.hand.length) kids.push(el('p', { class: 'ops-muted', text: t('creg_hand_none') }));
+      P4.hand.forEach(function (h) {
+        kids.push(el('section', { class: 'ops-creg-hand', 'data-id': h.id }, [
+          el('h4', { class: 'ops-creg-bucket-title', text: t('creg_hand_line', { f: h.from_name || U.NONE, to: h.to_name || U.NONE }) }),
+          h.note ? el('p', { class: 'cell-sub', text: h.note }) : null,
+          el('ul', { class: 'ops-creg-list' }, (h.items || []).map(function (i) {
+            return el('li', { class: 'ops-creg-item', 'data-id': i.id }, [el('bdi', { dir: 'ltr', class: 'num ops-creg-mono', text: fmtCtr(i.container_no) }),
+              el('span', { class: 'ops-creg-client', text: i.summary || U.NONE }),
+              i.confirmed_at ? U.pill('success', t('creg_hand_done')) : h.can_confirm
+                ? U.btn(t('creg_hand_confirm'), 'btn-primary btn-sm', function () {
+                  U.call(api, 'confirmHandoverItem', i.id, {}).then(function (r) {
+                    if (r.error) { P4.err = U.errMsg(r.error, api); drawTools(); return; }
+                    U.toast(api, t('creg_hand_confirmed'), 'success'); loadPanel();
+                  });
+                }, { 'data-confirm': i.id }) : U.pill('warning', t('creg_hand_wait'))]);
+          }))]));
+      });
+      var start = U.btn(t('creg_hand_start'), 'btn-secondary btn-sm', function () { startHandover(); });
+      return U.card(t('creg_hand_title'), kids, [start], { cls: 'ops-creg-hand-card' });
+    }
+    function startHandover() {
+      var opts = (P4.staff || []).filter(function (s) { return s.user_id !== P4.me; })
+        .map(function (s) { return [s.branch_id + '|' + s.user_id, (s.full_name || s.user_id) + (branches.length > 1 ? ' — ' + branchName(s.branch_id) : '')]; });
+      return U.formModal({ title: t('creg_hand_start'), intro: t('creg_hand_intro'), size: 'sm',
+        fields: [{ name: 'to', label: t('creg_hand_f_to'), type: 'select', required: true, options: [['', t('creg_choose')]].concat(opts) },
+          { name: 'note', label: t('creg_na_f_note'), type: 'textarea', max: 1000, full: true }],
+        submit: function (v) {
+          var x = String(v.to).split('|'), p = { to_user_id: x[1] };
+          if (String(v.note || '').trim()) p.note = String(v.note).trim();
+          return U.call(api, 'startShiftHandover', x[0], p, U.idemKey(api, 'creg-hand', { b: x[0], p: p }));
+        } }).then(function (ok) { if (ok) { U.toast(api, t('creg_hand_started'), 'success'); loadPanel(); } });
+    }
+    // phase 5 (20261227000100): the management numbers — daily / weekly / monthly; money only for finance readers
+    function metricsCard() {
+      var m = P4.metrics || {}, d = m.daily || {}, w = m.weekly || {}, mo = m.monthly || {};
+      var n = function (v) { return el('bdi', { dir: 'ltr', class: 'num', text: v == null ? U.NONE : String(v) }); };
+      var hrs = function (x) { return x && x.n ? t('creg_m_hours', { h: x.median_hours, n: x.n }) : t('creg_m_none'); };
+      var row = function (label, val) { return el('li', { class: 'ops-creg-item' }, [el('span', { class: 'ops-creg-client', text: label }), val]); };
+      var money = function (list, per) {
+        if (!list || !list.length) return n(0);
+        return el('span', null, list.map(function (x, i) { return el('span', null, [i ? ' · ' : null, el('bdi', { dir: 'ltr', class: 'num', text: U.fmtMoney(per ? x.per_container : x.amount, x.currency, api) })]); }));
+      };
+      var kids = [el('p', { class: 'form-hint', text: t('creg_m_rule') }),
+        el('h4', { class: 'ops-creg-bucket-title', text: t('creg_m_daily', { d: U.fmtDate(d.as_of) }) }),
+        el('ul', { class: 'ops-creg-list' }, [row(t('creg_m_open'), n(d.open_empties)), row(t('creg_m_unknown_place'), n(d.unknown_place)), row(t('creg_m_unknown_deadline'), n(d.unknown_deadline))]),
+        el('h4', { class: 'ops-creg-bucket-title', text: t('creg_m_weekly', { from: U.fmtDate(w.from), to: U.fmtDate(w.to) }) }),
+        el('ul', { class: 'ops-creg-list' }, [row(t('creg_m_ext'), el('span', { text: hrs(w.extension) })), row(t('creg_m_msg'), el('span', { text: hrs(w.messages) }))]
+          .concat((w.by_agent || []).map(function (a) { return row((U.lang() === 'en' && a.name_en) || a.name_ar || t('creg_m_no_agent'), el('span', { text: t('creg_m_hours', { h: a.median_hours, n: a.n }) })); }))),
+        el('h4', { class: 'ops-creg-bucket-title', text: t('creg_m_monthly', { m: mo.month || '' }) }),
+        el('ul', { class: 'ops-creg-list' }, [row(t('creg_m_returned'), n(mo.returned_containers))].concat(mo.fin ? [
+          row(t('creg_m_borne'), money(mo.borne)), row(t('creg_m_borne_per'), money((mo.borne || []).filter(function (x) { return x.per_container != null; }), true)),
+          row(t('creg_m_under_review'), money(mo.under_review))] : [row(t('creg_m_money'), el('span', { class: 'ops-muted', text: t('creg_m_fin_only') }))]))];
+      return U.card(t('creg_m_title'), kids, null, { cls: 'ops-creg-metrics-card' });
+    }
+    function yardsCard() {
+      var d = P4.yards, items = d.items || [];
+      var kids = [el('p', { class: 'form-hint', text: t('creg_yards_rule') })];
+      if (!items.length) kids.push(el('p', { class: 'ops-muted', text: t('creg_yards_none') }));
+      else {
+        kids.push(U.table([t('creg_col_container'), t('creg_yards_col_yard'), t('creg_yards_col_in'), t('creg_yards_col_plan'), t('creg_col_tx')], items.map(function (k) {
+          return el('tr', { 'data-id': k.id }, [U.td(el('bdi', { dir: 'ltr', class: 'num ops-creg-mono', text: fmtCtr(k.container_no) })),
+            U.td((U.lang() === 'en' && k.yard_name_en) || k.yard_name || U.NONE), U.td(el('bdi', { dir: 'ltr', class: 'num', text: U.fmtDate(k.in_at, true) })),
+            U.td(k.plan_complete ? U.pill('success', t('creg_yards_plan_ok')) : U.pill('warning', t('creg_yards_plan_missing'))),
+            U.td(U.txLink({ transaction_id: k.transaction_id, transaction_ref: k.ref }))]);
+        }), { caption: t('creg_yards_title') }));
+      }
+      if (P4.recon) kids.push(reconNode(P4.recon));
+      var prep = has('tempYardReconPrepare') ? U.btn(t('creg_recon_btn'), 'btn-secondary btn-sm', function () { reconDayDialog(); }) : null;
+      return U.card(t('creg_yards_title'), kids, prep ? [prep] : null, { cls: 'ops-creg-yards-card' });
+    }
+    function reconDayDialog() {
+      var yards = (P4.yards && P4.yards.yards) || [];
+      var brs = branches.length ? branches.map(function (b) { return [b.id, branchName(b.id)]; }) : [];
+      return U.formModal({ title: t('creg_recon_title'), intro: t('creg_recon_intro'), size: 'sm',
+        fields: [{ name: 'branch', label: t('creg_f_branch'), type: 'select', required: true, value: brs.length === 1 ? brs[0][0] : '', options: [['', t('creg_choose')]].concat(brs) },
+          { name: 'yard', label: t('creg_yards_col_yard'), type: 'select', required: true, options: [['', t('creg_choose')]].concat(yards.map(function (y) { return [y.id, (U.lang() === 'en' && y.name_en) || y.name_ar || y.name_en]; })) },
+          { name: 'day', label: t('creg_recon_f_day'), type: 'date', required: true, value: ctx.today, ltr: true }],
+        submit: function (v) {
+          return U.call(api, 'tempYardReconPrepare', v.branch, v.yard, v.day).then(function (r) { if (!r.error) P4.recon = r.data; return r; });
+        } }).then(function (ok) { if (ok) drawTools(); });
+    }
+    function numList(a) { return el('bdi', { dir: 'ltr', class: 'num ops-creg-mono', text: (a || []).map(fmtCtr).join('\u060C ') || U.NONE }); }
+    function reconNode(r) {
+      var rows = [['creg_recon_opening', r.opening], ['creg_recon_ins', r.ins], ['creg_recon_outs', r.outs], ['creg_recon_expected', r.expected]];
+      if (r.confirmed_at) rows = rows.concat([['creg_recon_counted', r.counted], ['creg_recon_missing', r.missing], ['creg_recon_extra', r.extra]]);
+      var box = el('section', { class: 'ops-creg-recon', 'data-id': r.id }, [
+        el('h4', { class: 'ops-creg-bucket-title' }, [el('span', { text: t('creg_recon_head', { y: (U.lang() === 'en' && r.yard_name_en) || r.yard_name || U.NONE }) + ' ' }),
+          el('bdi', { dir: 'ltr', class: 'num', text: U.fmtDate(r.day) }),
+          r.confirmed_at ? U.pill(r.matched ? 'success' : 'danger', t(r.matched ? 'creg_recon_matched' : 'creg_recon_mismatch')) : U.pill('warning', t('creg_recon_draft'))]),
+        el('ul', { class: 'ops-creg-list' }, rows.map(function (x) {
+          return el('li', { class: 'ops-creg-item' }, [el('span', { class: 'ops-creg-part', text: t(x[0]) + ' (' + (x[1] || []).length + '):' }), numList(x[1])]);
+        })),
+        r.partial_day ? el('p', { class: 'form-hint ops-creg-recon-partial', text: t('creg_recon_partial') }) : null,
+        r.note ? el('p', { class: 'cell-sub', text: r.note }) : null]);
+      if (!r.confirmed_at && has('tempYardReconConfirm')) box.appendChild(U.btn(t('creg_recon_confirm'), 'btn-primary btn-sm', function () { confirmRecon(r); }));
+      return box;
+    }
+    function confirmRecon(r) {
+      return U.formModal({ title: t('creg_recon_confirm'), intro: t('creg_recon_confirm_intro'),
+        fields: [{ name: 'counted', label: t('creg_recon_f_counted'), type: 'textarea', rows: 6, ltr: true, full: true, hint: t('creg_recon_f_counted_hint') },
+          { name: 'note', label: t('creg_recon_f_note'), type: 'textarea', max: 1000, full: true, hint: t('creg_recon_f_note_hint') }],
+        submit: function (v) {
+          var counted = String(v.counted || '').split(/[\n,\u060C;]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+          var p = { counted: counted };
+          if (String(v.note || '').trim()) p.note = String(v.note).trim();
+          return U.call(api, 'tempYardReconConfirm', r.id, p).then(function (x) { if (!x.error) P4.recon = x.data; return x; });
+        } }).then(function (ok) { if (ok) { U.toast(api, t('creg_recon_saved'), 'success'); drawTools(); } });
     }
     function shown() { return sortRows(filterRows(rows, F, ctx), ctx); }
     function draw(fromSearch) {
@@ -487,6 +790,7 @@
         return;
       }
       if (F.status !== 'closed') today.appendChild(todayCard());
+      drawTools();
       drawKpis();
       if (meta.truncated) note.appendChild(U.alertBox('warning', t('creg_truncated', { n: meta.read })));
       if (meta.sideErr.length) note.appendChild(U.alertBox('warning', t('creg_side_failed')));
@@ -504,29 +808,44 @@
       exMsg.className = 'ops-creg-exmsg';
       if (!list.length) { exMsg.textContent = t('creg_export_none'); return Promise.resolve({ ok: false }); }
       if (list.length > EXPORT_CAP) { exMsg.textContent = t('creg_export_too_many'); return Promise.resolve({ ok: false }); }
-      var filters = { return_status: F.status === 'closed' ? CLOSED.slice() : F.status === 'all' ? OPEN.concat(CLOSED) : OPEN.slice() };
-      if (F.branch) filters.branch_id = F.branch;
-      if (F.tile === 'overdue') filters.overdue = true;
-      var qn = String(F.q || '').toUpperCase().replace(/\s+/g, '');
-      if (/^[A-Z]{1,4}\d{0,7}$|^\d{3,7}$/.test(qn)) filters.container_no = qn;
+      var filters, report;
+      if (ctx.server) {
+        // the server reader's own report: its filter keys only (status, tile, q, branch_id)
+        report = 'containers_register';
+        filters = { status: F.status };
+        if (F.tile) filters.tile = F.tile;
+        if (String(F.q || '').trim()) filters.q = String(F.q).trim();
+        if (F.branch) filters.branch_id = F.branch;
+      } else {
+        report = 'containers';
+        filters = { return_status: F.status === 'closed' ? CLOSED.slice() : F.status === 'all' ? OPEN.concat(CLOSED) : OPEN.slice() };
+        if (F.branch) filters.branch_id = F.branch;
+        if (F.tile === 'overdue') filters.overdue = true;
+        var qn = String(F.q || '').toUpperCase().replace(/\s+/g, '');
+        if (/^[A-Z]{1,4}\d{0,7}$|^\d{3,7}$/.test(qn)) filters.container_no = qn;
+      }
       b.disabled = true; exMsg.textContent = t('creg_export_running');
-      return U.call(api, 'logReportExport', { report: 'containers', format: 'xlsx', filters: filters, row_count: list.length }).then(function (a) {
+      return U.call(api, 'logReportExport', { report: report, format: 'xlsx', filters: filters, row_count: list.length }).then(function (a) {
         b.disabled = false;
         if (a.error) { exMsg.textContent = t('creg_export_audit_failed'); exMsg.className = 'ops-creg-exmsg is-error'; return { ok: false, error: a.error }; }
         var H = heads(), when = new Date();
         var cols = [{ key: 'container_no', label: H.ctr, type: 'text' }, { key: 'container_type', label: t('creg_x_type'), type: 'text' },
           { key: 'client', label: H.client, type: 'text' }, { key: 'ref', label: H.tx, type: 'text' }, { key: 'bl_number', label: H.bl, type: 'text' },
-          { key: 'house_bl_number', label: t('creg_x_house'), type: 'text' }, { key: 'free_until', label: H.free, type: 'date' },
+          { key: 'house_bl_number', label: t('creg_x_house'), type: 'text' }, { key: 'free_until', label: H.free, type: 'date' }]
+          .concat(ctx.server ? [{ key: 'lfd_original', label: t('creg_x_lfd_original'), type: 'date' }, { key: 'lfd_check', label: t('creg_x_lfd_check'), type: 'text' }] : [])
+          .concat([
           { key: 'place', label: H.place, type: 'text' }, { key: 'return_deadline', label: t('creg_x_deadline'), type: 'date' },
           { key: 'return_status', label: H.status, type: 'text' }, { key: 'state', label: t('creg_x_state'), type: 'text' },
-          { key: 'next', label: H.next, type: 'text' }, { key: 'next_date', label: t('creg_x_next_date'), type: 'date' }, { key: 'bucket', label: t('creg_x_bucket'), type: 'text' }]
+          { key: 'next', label: H.next, type: 'text' }, { key: 'next_date', label: t('creg_x_next_date'), type: 'date' }, { key: 'bucket', label: t('creg_x_bucket'), type: 'text' }])
           .concat(H.branch ? [{ key: 'branch', label: H.branch, type: 'text' }] : []);
         var data = list.map(function (r) {
           var tx = txOf(r), s = nextStep(r, ctx), bk = bucketOf(r, ctx);
           return { container_no: fmtCtr(r.container_no), container_type: r.container_type ? t('creg_type_' + r.container_type) : '', client: clientName(r), ref: tx.ref || '',
             bl_number: tx.bl_number || '', house_bl_number: tx.house_bl_number || '', free_until: ctx.free[r.id] || null, place: placeText(r),
             return_deadline: r.return_deadline || null, return_status: t('creg_rs_' + r.return_status), state: r.operational_state ? t('creg_cs_' + r.operational_state) : '',
-            next: t('creg_next_' + s.code), next_date: s.date ? dayOf(s.date) : null, bucket: bk ? t('creg_part_' + bk) : '', branch: branchName(tx.branch_id) };
+            next: t('creg_next_' + s.code), next_date: s.date ? dayOf(s.date) : null, bucket: bk ? t('creg_part_' + bk) : '', branch: branchName(tx.branch_id),
+            lfd_original: (r.free_time && r.free_time.original_lfd) || null,
+            lfd_check: !r.free_time || !r.free_time.plan_lfd ? t('creg_lfd_unknown') : r.free_time.lfd_conflict ? t('creg_lfd_conflict') : t('creg_lfd_ok') };
         });
         var crit = [[t('creg_x_report'), t('creg_title')], [t('creg_f_status'), t('creg_status_' + F.status)], [t('creg_x_rows'), String(data.length)]];
         if (F.tile) crit.push([t('creg_x_tile'), t('creg_kpi_' + F.tile, { n: ctx.leadDays })]);
@@ -554,7 +873,9 @@
       OPEN: OPEN, CLOSED: CLOSED, BUCKETS: BUCKETS, dayOf: dayOf, dayDiff: dayDiff, isLineContainer: isLineContainer, isOpen: isOpen,
       isOverdue: isOverdue, isNoDeadline: isNoDeadline, isOut: isOut, riyadhDay: riyadhDay, scopeRows: scopeRows, isStale: isStale, bucketOf: bucketOf, supported: supported, todayList: todayList,
       freeUntilOf: freeUntilOf, activeRx: activeRx, pendingProof: pendingProof, nextStep: nextStep, dueWords: dueWords, tileOk: tileOk,
-      filterRows: filterRows, sortRows: sortRows, counts: counts, fmtCtr: fmtCtr, makeCtx: makeCtx, norm: norm
+      filterRows: filterRows, sortRows: sortRows, counts: counts, fmtCtr: fmtCtr, makeCtx: makeCtx, norm: norm,
+      planLfd: planLfd, isLfdConflict: isLfdConflict, isNoLfd: isNoLfd, extensionsOf: extensionsOf, SERVER_TILES: SERVER_TILES,
+      cannotReturnOf: cannotReturnOf, isCannotReturn: isCannotReturn, RANK: RANK, TILES: TILES
     }
   };
 })();

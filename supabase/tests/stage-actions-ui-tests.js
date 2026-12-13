@@ -53,7 +53,7 @@ check('admin.html: stage-actions.js right after requirements.js, after ops/alert
 });
 check('admin.js: stage_actions after requirements in NAV_ORDER and the settings group', () =>
   ((SRC.admin.match(/'requirements', 'stage_actions', 'attention_rules'/g) || []).length === 2
-    && /\{ id: 'settings', items: \['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'audit', 'changes', 'errors', 'legacy_import'\] \}/.test(SRC.admin)) || 'nav');
+    && /\{ id: 'settings', items: \['team', 'org', 'branches', 'requirements', 'stage_actions', 'attention_rules', 'container_rules', 'audit', 'changes', 'errors', 'legacy_import'\] \}/.test(SRC.admin)) || 'nav');
 check('sw.js: stage-actions.js precached, VERSION 2026-12-07.10 or newer, comment starts with "owner: "', () => {
   const m = SW.match(/var VERSION = '([^']+)';\s+\/\/ (.{6})/) || [];
   return (/'assets\/js\/ops\/stage-actions\.js'/.test(SW) && (m[1] || '').localeCompare('2026-12-07.10', undefined, { numeric: true }) >= 0 && m[2] === 'owner:') || J(m.slice(1));
