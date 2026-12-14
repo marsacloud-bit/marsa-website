@@ -85,7 +85,7 @@
     switch (code) {
       case 'MRS_AI_DAILY_CAP': return 'pause_quota';
       case 'MRS_AI_BUDGET': return 'pause_budget';
-      case 'MRS_AI_DISABLED': case 'MRS_FORBIDDEN': case 'MRS_MFA_REQUIRED': case 'MRS_AUTH_REQUIRED': case 'MRS_AI_UNAVAILABLE':
+      case 'MRS_AI_DISABLED': case 'MRS_FORBIDDEN': case 'MRS_MFA_REQUIRED': case 'MRS_AUTH_REQUIRED': case 'MRS_AI_UNAVAILABLE': case 'MRS_AI_KEY_REJECTED':
       case 'MRS_NETWORK': case 'MRS_DEMO_MODE': case 'MRS_CONFIG':
         return 'stop';
       default: return 'fail';

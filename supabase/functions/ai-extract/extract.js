@@ -2338,6 +2338,9 @@
     const status = e && Number.isInteger(e.status) ? e.status : null;
     if (e && e.name === 'AiError') return { code: e.code, status: e.status, settle: 'error' };
     if (is('RateLimitError') || status === 429) return { code: 'upstream_busy', status: 503, settle: 'error' };
+    // 2026-12-14: the provider rejected the key (401 invalid x-api-key / 403) — nothing ran; a fixed code so the screen
+    // says the key must be replaced instead of «try again» (prod 12-12 → 12-14: every reading failed this way)
+    if (is('AuthenticationError') || is('PermissionDeniedError') || status === 401 || status === 403) return { code: 'key_rejected', status: 503, settle: 'error' };
     if (is('APIUserAbortError') || is('APIConnectionError')) return { code: 'upstream_error', status: 502, settle: 'unknown' };   // timeouts too
     if (status === 529) return { code: 'upstream_busy', status: 503, settle: 'unknown' };
     if (status !== null && status >= 500) return { code: 'upstream_error', status: 502, settle: 'unknown' };
@@ -2462,7 +2465,7 @@
     // index.ts refused to send (no key / a bad model id / no time left): nothing ran
     if (e && e.notSent === true) return { code: 'not_configured', status: 503, settle: 'error' };
     if (st === 429) return { code: 'upstream_busy', status: 503, settle: 'error' };
-    if (st === 401 || st === 403) return { code: 'not_configured', status: 503, settle: 'error' };
+    if (st === 401 || st === 403) return { code: 'key_rejected', status: 503, settle: 'error' };
     if (st === 503 || st === 529) return { code: 'upstream_busy', status: 503, settle: 'unknown' };
     if (st !== null && st >= 500) return { code: 'upstream_error', status: 502, settle: 'unknown' };
     if (st !== null && st >= 400) return { code: 'upstream_error', status: 502, settle: 'error' };

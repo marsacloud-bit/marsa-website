@@ -1036,13 +1036,13 @@ async function secReviewHelper() {
     return (X.pdfPageCount(b64) === 40 && v.pages === 40 && X.pdfPageCount('!!!!') === 0 && X.pdfPageCount(PDF) === 0
       && X.estimateHoldUsd('application/pdf', v.bytes, v.pages) > X.estimateHoldUsd('application/pdf', v.bytes, 0)) || J({ n: X.pdfPageCount(b64), p: v.pages });
   });
-  await check('review A-3: classifyCallError — 429 / other 4xx settle error ($0); timeout, connection lost, abort, 5xx, 529, unexpected → unknown (hold charged)', () => {
+  await check('review A-3: classifyCallError — 429 / 401 key_rejected (2026-12-14) / other 4xx settle error ($0); timeout, connection lost, abort, 5xx, 529, unexpected → unknown (hold charged)', () => {
     const r = [
       X.classifyCallError(new SDK.RateLimitError(), SDK), X.classifyCallError(new SDK.APIError(400), SDK), X.classifyCallError(new SDK.APIError(401), SDK),
       X.classifyCallError(new SDK.APIConnectionTimeoutError(), SDK), X.classifyCallError(new SDK.APIConnectionError(), SDK), X.classifyCallError(new SDK.APIUserAbortError(), SDK),
       X.classifyCallError(new SDK.APIError(500), SDK), X.classifyCallError(new SDK.APIError(529), SDK), X.classifyCallError(new TypeError('x'), SDK),
       X.classifyCallError(new X.AiError('not_configured', 503), SDK)].map(c => c.code + '/' + c.status + '/' + c.settle);
-    return J(r) === J(['upstream_busy/503/error', 'upstream_error/502/error', 'upstream_error/502/error', 'upstream_error/502/unknown', 'upstream_error/502/unknown',
+    return J(r) === J(['upstream_busy/503/error', 'upstream_error/502/error', 'key_rejected/503/error', 'upstream_error/502/unknown', 'upstream_error/502/unknown',
       'upstream_error/502/unknown', 'upstream_error/502/unknown', 'upstream_busy/503/unknown', 'internal/500/unknown', 'not_configured/503/error']) || J(r);
   });
   await check('classifyCallError (streaming): a mid-stream `error` event (APIError without status: overloaded_error / api_error) and a body cut off mid-stream (AnthropicError) → unknown (the model ran)', () => {

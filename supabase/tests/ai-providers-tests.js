@@ -313,10 +313,10 @@ async function secShapes() {
     const n2 = Object.assign({}, n, { text: 'not json' });
     return (X.parseAnswer(n, 'ai-doc-v2', 'bill_of_lading').code === 'bad_output' && X.parseAnswer(n2, 'ai-doc-v2', 'bill_of_lading').code === 'bad_output') || 'shape';
   });
-  await check('HTTP errors: 429 busy (nothing billed), 401 / 403 not configured, 5xx / lost connection unknown (may have run), not sent → no charge', () => {
+  await check('HTTP errors: 429 busy (nothing billed), 401 / 403 key_rejected (2026-12-14), 5xx / lost connection unknown (may have run), not sent → no charge', () => {
     const r = [{ status: 429 }, { status: 401 }, { status: 400 }, { status: 500 }, { status: 503 }, new Error('reset'), { notSent: true }].map(e => {
       const c = X.classifyHttpError(e); return c.code + '/' + c.settle; });
-    return J(r) === J(['upstream_busy/error', 'not_configured/error', 'upstream_error/error', 'upstream_error/unknown', 'upstream_busy/unknown',
+    return J(r) === J(['upstream_busy/error', 'key_rejected/error', 'upstream_error/error', 'upstream_error/unknown', 'upstream_busy/unknown',
       'upstream_error/unknown', 'not_configured/error']) || J(r);
   });
   await check('providerChain: the order kept, unknown / duplicate / keyless providers skipped, a bad model id skipped; no list = Claude alone', () => {

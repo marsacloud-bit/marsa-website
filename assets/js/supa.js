@@ -79,6 +79,7 @@
       MRS_AI_UNSUPPORTED: 'صيغة الملف غير مدعومة للقراءة بالذكاء الاصطناعي. استخدم JPG أو PNG أو WEBP أو GIF أو PDF.',
       MRS_AI_UNAVAILABLE: 'خدمة القراءة بالذكاء الاصطناعي غير متاحة الآن. حاول لاحقًا أو استخدم القراءة داخل المتصفح.',
       MRS_AI_FAILED: 'تعذّرت القراءة بالذكاء الاصطناعي. حاول مرة أخرى أو استخدم القراءة داخل المتصفح.',
+      MRS_AI_KEY_REJECTED: 'مفتاح الذكاء الاصطناعي مرفوض من الشركة المزوّدة. أبلغ مدير المنصة ليستبدله من «مفاتيح الذكاء الاصطناعي»، واستخدم القراءة داخل المتصفح الآن.',
       // document matching (20261116000100): invoice ↔ B/L ↔ customs declaration
       MRS_MATCH_DOC_KIND: 'المستند المحفوظ في خانة «{f}» ليس من النوع المطلوب (فاتورة تجارية، بوليصة شحن، بيان جمركي، بيان التعبئة). تحقّق من نوع المستند ثم أعد القراءة.',
       MRS_MATCH_DOC_VOIDED: 'قراءة «{f}» مُلغاة، فلا يمكن حفظ المطابقة عليها. اقرأ المستند من جديد ثم احفظ.',
@@ -607,6 +608,7 @@
         MRS_AI_UNSUPPORTED: 'This file type is not supported for AI reading. Use JPG, PNG, WEBP, GIF or PDF.',
         MRS_AI_UNAVAILABLE: 'The AI reading service is not available right now. Try later or use in-browser reading.',
         MRS_AI_FAILED: 'AI reading failed. Try again or use in-browser reading.',
+        MRS_AI_KEY_REJECTED: 'The AI provider rejected the key. Ask the platform admin to replace it under «AI keys»; use in-browser reading for now.',
         MRS_AI_WRONG_DOCUMENT: 'The uploaded document is not of the expected type ({f}). For an appointment invoice upload the appointment card itself; otherwise upload the empty-container receipt from the yard (return EIR).',
         // document matching (20261116000100)
         MRS_MATCH_DOC_KIND: 'The document saved as “{f}” is not of the expected type (commercial invoice, bill of lading, customs declaration, packing list). Check the document type and read it again.',
@@ -4088,6 +4090,7 @@
     truncated: 'MRS_AI_TRUNCATED', too_large: 'MRS_AI_TOO_LARGE', unsupported_media: 'MRS_AI_UNSUPPORTED',
     forbidden: 'MRS_FORBIDDEN', mfa_required: 'MRS_MFA_REQUIRED', unauthorized: 'MRS_AUTH_REQUIRED',
     transaction_not_found: 'MRS_NOT_FOUND', not_configured: 'MRS_AI_UNAVAILABLE', upstream_busy: 'MRS_AI_UNAVAILABLE',
+    key_rejected: 'MRS_AI_KEY_REJECTED',
     upstream_error: 'MRS_AI_FAILED', bad_output: 'MRS_AI_FAILED', bad_request: 'MRS_AI_FAILED', internal: 'MRS_AI_FAILED',
     // 20261121000100: an appointment card / EIR read — the wrong document (field = the reason), a card without a transaction
     wrong_document_type: 'MRS_AI_WRONG_DOCUMENT', transaction_required: 'MRS_REQUIRED',
