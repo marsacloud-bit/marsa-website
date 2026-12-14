@@ -422,6 +422,7 @@
       MRS_AI_UNSUPPORTED: 'صيغة الملف غير مدعومة للقراءة بالذكاء الاصطناعي. استخدم JPG أو PNG أو WEBP أو GIF أو PDF.',
       MRS_AI_UNAVAILABLE: 'خدمة القراءة بالذكاء الاصطناعي غير متاحة الآن. حاول لاحقًا أو استخدم القراءة داخل المتصفح.',
       MRS_AI_FAILED: 'تعذّرت القراءة بالذكاء الاصطناعي. حاول مرة أخرى أو استخدم القراءة داخل المتصفح.',
+      MRS_AI_KEY_REJECTED: 'مفتاح الذكاء الاصطناعي مرفوض من الشركة المزوّدة. أبلغ مدير المنصة ليستبدله من «مفاتيح الذكاء الاصطناعي»، واستخدم القراءة داخل المتصفح الآن.',
       // document matching (20261116000100): invoice ↔ B/L ↔ customs declaration
       MRS_MATCH_DOC_KIND: 'المستند المحفوظ في خانة «{f}» ليس من النوع المطلوب (فاتورة تجارية، بوليصة شحن، بيان جمركي، بيان التعبئة). تحقّق من نوع المستند ثم أعد القراءة.',
       MRS_MATCH_DOC_VOIDED: 'قراءة «{f}» مُلغاة، فلا يمكن حفظ المطابقة عليها. اقرأ المستند من جديد ثم احفظ.',
@@ -676,6 +677,7 @@
       MRS_AI_UNSUPPORTED: 'This file type is not supported for AI reading. Use JPG, PNG, WEBP, GIF or PDF.',
       MRS_AI_UNAVAILABLE: 'The AI reading service is not available right now. Try later or use in-browser reading.',
       MRS_AI_FAILED: 'AI reading failed. Try again or use in-browser reading.',
+      MRS_AI_KEY_REJECTED: 'The AI provider rejected the key. Ask the platform admin to replace it under «AI keys»; use in-browser reading for now.',
       // document matching (20261116000100)
       MRS_MATCH_DOC_KIND: 'The document saved as “{f}” is not of the expected type (commercial invoice, bill of lading, customs declaration, packing list). Check the document type and read it again.',
       MRS_MATCH_DOC_VOIDED: 'The “{f}” reading is void, so the match cannot be saved on it. Read the document again, then save.',
