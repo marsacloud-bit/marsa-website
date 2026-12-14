@@ -40,7 +40,7 @@
   function I18N() { return window.MarsaI18n; }
   function lang() { var I = I18N(); return I && typeof I.lang === 'function' ? I.lang() : 'ar'; }
   function isEn() { return lang() === 'en'; }
-  function interp(s, vars) { if (s != null) s = String(s).replace(/\{brand\}/g, window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Blue Sea'); return vars ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; }) : s; }
+  function interp(s, vars) { if (s != null) s = String(s).replace(/\{brand\}/g, window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Marsa'); return vars ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; }) : s; }
   function dictGet(k) {
     var D = window.MarsaRptDict || {};
     var s = (D[lang()] || {})[k];
@@ -203,7 +203,7 @@
      file names + download
      ------------------------------------------------------------------ */
   function stamp(d) { var r = riyadh(d || new Date()); return r.getUTCFullYear() + pad(r.getUTCMonth() + 1) + pad(r.getUTCDate()) + '-' + pad(r.getUTCHours()) + pad(r.getUTCMinutes()); }
-  // prefix = the platform-name slug (MarsaI18n.brandSlug, one source): 'bluesea-<report>-<stamp>.<ext>'
+  // prefix = the platform-name slug (MarsaI18n.brandSlug, one source): <slug>-<report>-<stamp>.<ext>, e.g. marsa-daily_ops-20261126-1205.xlsx
   function slug() { return (window.MarsaI18n && window.MarsaI18n.brandSlug ? window.MarsaI18n.brandSlug() : 'file'); }
   function fileName(report, ext, d) { return slug() + '-' + String(report).replace(/[^a-z0-9_-]/gi, '') + '-' + stamp(d) + '.' + ext; }
   function download(blob, name) {
@@ -269,7 +269,7 @@
     }
     var node = el('section', { class: 'rpt-print', dir: dir, lang: isEn() ? 'en' : 'ar' }, [
       el('header', { class: 'rpt-print-head' }, [
-        el('p', { class: 'rpt-print-brand', dir: 'auto', text: (window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Blue Sea') }),
+        el('p', { class: 'rpt-print-brand', dir: 'auto', text: (window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Marsa') }),
         el('h1', { class: 'rpt-print-title', text: o.title || '' }),
         o.org ? el('p', { class: 'rpt-print-org', text: o.org }) : null
       ]),

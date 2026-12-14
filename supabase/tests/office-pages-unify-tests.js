@@ -72,8 +72,8 @@ async function secChrome() {
       const bad = hrefs(header(h)).concat(hrefs(footer(h))).filter(u => STAFF.test(u));
       return bad.length === 0 || J(bad);
     });
-    await check(p + '.html: no platform name as the office name in the page texts ([data-brand] / «فريق Blue Sea»)', () =>
-      (!/data-brand/.test(mainOf(h)) && !/فريق (Blue Sea|مرسى)|من Blue Sea|مرسى/.test(mainOf(h))) || 'platform name in the page');
+    await check(p + '.html: no platform name as the office name in the page texts ([data-brand] / «فريق مرساة»)', () =>
+      (!/data-brand/.test(mainOf(h)) && !/فريق (مرساة|Marsa|Blue Sea|البحر الأزرق|مرسى)|من (Marsa|Blue Sea)|مرسى/.test(mainOf(h))) || 'platform name in the page');
     await check(p + '.html: every element id ' + JS[p] + '.js looks up is still in the page (or built by the script)', () => {
       const s = rd('assets/js/' + JS[p] + '.js');
       const ids = new Set();

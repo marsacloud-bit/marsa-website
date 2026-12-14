@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /*
-  Owner decisions 2026-12-12 (WP-A) — the public name «البحر الأزرق — Blue Sea» and the plans copy. LOCAL TESTS ONLY
+  Owner decisions 2026-12-12 (WP-A) — the public platform name and the plans copy; the name is «مرساة — Marsa» since
+  2026-12-14 (it replaced «البحر الأزرق — Blue Sea»; the office / organization name did not change). LOCAL TESTS ONLY
   (jsdom + node:vm), no network, no database.
   Covers:
     (a) assets/js/i18n.js: brand() short name by language, brandFull() bilingual, {brandFull} in dictionaries,
@@ -31,7 +32,9 @@ async function check(name, fn) {
 function section(t) { console.log('\n== ' + t); }
 const J = x => JSON.stringify(x);
 
-const AR = 'البحر الأزرق', EN = 'Blue Sea', FULL_AR = 'البحر الأزرق — Blue Sea', FULL_EN = 'Blue Sea (البحر الأزرق)';
+const AR = 'مرساة', EN = 'Marsa', FULL_AR = 'مرساة — Marsa', FULL_EN = 'Marsa (مرساة)';
+// the platform name of 2026-12-12..14: no longer shown anywhere on the site
+const OLD_AR = 'البحر الأزرق', OLD_EN = 'Blue Sea';
 
 function page(html, lang, cfg) {
   const dom = new JSDOM(html || '<!DOCTYPE html><html lang="ar" dir="rtl" data-i18n-page><head></head><body></body></html>',
@@ -53,10 +56,10 @@ const PAGES = fs.readdirSync(ROOT).filter(f => /\.html$/.test(f)).sort();
 
 (async () => {
   section('(a) one brand source, by language');
-  await check('brand(): «البحر الأزرق» in Arabic, "Blue Sea" in English; brandFull(): both names; slug still bluesea', () => {
+  await check('brand(): «مرساة» in Arabic, "Marsa" in English; brandFull(): both names; download slug marsa', () => {
     const a = page().MarsaI18n, e = page(null, 'en').MarsaI18n;
     return (a.brand() === AR && e.brand() === EN && a.brandFull() === FULL_AR && e.brandFull() === FULL_EN
-      && a.brand('en') === EN && e.brand('ar') === AR && a.brandSlug() === 'bluesea' && e.brandSlug() === 'bluesea')
+      && a.brand('en') === EN && e.brand('ar') === AR && a.brandSlug() === 'marsa' && e.brandSlug() === 'marsa')
       || J([a.brand(), e.brand(), a.brandFull(), e.brandFull()]);
   });
   await check('dictionaries: {brand} → short name, {brandFull} → bilingual name, in the current language', () => {
@@ -90,20 +93,20 @@ const PAGES = fs.readdirSync(ROOT).filter(f => /\.html$/.test(f)).sort();
     return (/I18N\.brand\('ar'\)/.test(m) && !/var BRAND = /.test(s) && /function brandForms\(\)/.test(s)) || 'cached';
   });
   await check('config.js is not edited by this change; the examples document platformNameAr as a comment only', () =>
-    (/\/\/ platformNameAr: 'البحر الأزرق'/.test(rd('assets/js/config.example.js')) && /platformNameAr/.test(rd('assets/js/config.production.example.js'))
+    (/\/\/ platformNameAr: 'مرساة'/.test(rd('assets/js/config.example.js')) && /platformNameAr/.test(rd('assets/js/config.production.example.js'))
       && !/^\s*platformNameAr:/m.test(rd('assets/js/config.production.example.js'))) || 'examples');
 
   section('(b) static fallbacks and manifest');
-  await check('no English-only «Blue Sea» left in the ' + PAGES.length + ' pages (outside the bilingual name and script fallbacks)', () => {
+  await check('no English-only «Marsa» left in the ' + PAGES.length + ' pages (outside the bilingual name and script fallbacks)', () => {
     const bad = [];
     PAGES.forEach(f => {
       const h = rd(f).replace(/<script[\s\S]*?<\/script>/g, '').split(FULL_AR).join('');
-      if (/Blue Sea/.test(h)) bad.push(f);
+      if (/\bMarsa\b/.test(h)) bad.push(f);
     });
     return bad.length === 0 || bad.join(', ');
   });
-  await check('no «| Blue Sea</title>», no «>Blue Sea<» and no doubled «البحر الأزرق — البحر الأزرق» in any page', () => {
-    const bad = PAGES.filter(f => /\| Blue Sea<\/title>|>Blue Sea<|البحر الأزرق — البحر الأزرق/.test(rd(f)));
+  await check('no «| Marsa</title>», no «>Marsa<» and no doubled «مرساة — مرساة» in any page', () => {
+    const bad = PAGES.filter(f => /\| Marsa<\/title>|>Marsa<|مرساة — مرساة/.test(rd(f)));
     return bad.length === 0 || bad.join(', ');
   });
   await check('index.html: the bilingual name in <title>, og:site_name, og:title, the logo and the footer ©', () => {
@@ -115,12 +118,23 @@ const PAGES = fs.readdirSync(ROOT).filter(f => /\.html$/.test(f)).sort();
     const js = rd('assets/js/i18n.js');
     return (/rights: '\{brandFull\}\. جميع الحقوق محفوظة\.'/.test(js) && /rights: '\{brandFull\}\. All rights reserved\.'/.test(js)) || 'rights';
   });
-  await check('manifest.json: name carries «البحر الأزرق — Blue Sea», short_name «البحر الأزرق», no «بيئة تجريبية»', () => {
+  await check('manifest.json: name carries «مرساة — Marsa», short_name «مرساة», no «بيئة تجريبية», no old name', () => {
     const m = JSON.parse(rd('manifest.json'));
-    return (m.name.indexOf(FULL_AR) === 0 && m.short_name === AR && !/تجريبية/.test(m.description) && !/Blue Sea/.test(m.description)) || J(m.name);
+    return (m.name.indexOf(FULL_AR) === 0 && m.short_name === AR && !/تجريبية/.test(m.description) && !/Marsa/.test(m.description) && !JSON.stringify(m).includes(OLD_AR) && !JSON.stringify(m).includes(OLD_EN)) || J(m.name);
   });
-  await check('the logo SVG is left as is (a bilingual logo is the owner\'s design decision)', () =>
-    fs.existsSync(path.join(ROOT, 'assets/img/logo-bluesea.svg')) || 'logo');
+  await check('logo: assets/img/logo-marsa.svg (same 174x48 box) used by the pages and precached; logo-bluesea.svg kept, unreferenced', () => {
+    const svg = rd('assets/img/logo-marsa.svg'), sw = rd('sw.js');
+    const uses = PAGES.filter(f => /logo-bluesea\.svg/.test(rd(f)));
+    const marsa = PAGES.filter(f => /logo-marsa\.svg/.test(rd(f)));
+    return (fs.existsSync(path.join(ROOT, 'assets/img/logo-bluesea.svg')) && /viewBox="0 0 174 48"/.test(svg) && svg.includes(AR) && svg.includes('>' + EN + '<')
+      && uses.length === 0 && marsa.length > 10 && sw.includes("'assets/img/logo-marsa.svg'") && !sw.includes("'assets/img/logo-bluesea.svg'")) || J([uses, marsa.length]);
+  });
+  await check('the old platform name «البحر الأزرق» / "Blue Sea" is gone from every page, manifest and sw.js (outside the version history)', () => {
+    const bad = PAGES.filter(f => rd(f).includes(OLD_AR) || rd(f).includes(OLD_EN));
+    const sw = rd('sw.js').split('\n').filter(l => !/^var VERSION = /.test(l)).join('\n');
+    if (sw.includes(OLD_AR) || sw.includes(OLD_EN)) bad.push('sw.js');
+    return bad.length === 0 || bad.join(', ');
+  });
 
   section('(c) office pages: every form of the platform name becomes the office name');
   await check('site-profile.js: swapped texts and titles with the Arabic, English and bilingual names', () => {

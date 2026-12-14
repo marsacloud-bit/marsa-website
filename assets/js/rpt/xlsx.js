@@ -263,7 +263,7 @@
     }
     if (!sheets.length) sheets.push({ name: 'Sheet1', columns: [], rows: [], totals: null });
     var iso = new Date(Math.floor(when.getTime() / 1000) * 1000).toISOString().replace(/\.000Z$/, 'Z');
-    var brand = (root.MarsaI18n && typeof root.MarsaI18n.brand === 'function' ? root.MarsaI18n.brand() : 'Blue Sea');
+    var brand = (root.MarsaI18n && typeof root.MarsaI18n.brand === 'function' ? root.MarsaI18n.brand() : 'Marsa');
     var title = esc(spec.title || (brand + ' report'));
     var files = [];
     files.push({ name: '[Content_Types].xml', data: utf8(XML_HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +

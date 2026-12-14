@@ -49,7 +49,7 @@
   if (I && typeof I.register === 'function') I.register('pwa', STR);
   function t(k) {
     if (I && typeof I.t === 'function') { var s = I.t('pwa.' + k); if (s && s !== 'pwa.' + k) return s; }
-    return String(STR.ar[k] || k).replace(/\{brand\}/g, (window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Blue Sea'));
+    return String(STR.ar[k] || k).replace(/\{brand\}/g, (window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Marsa'));
   }
 
   var deferredPrompt = null;   // BeforeInstallPromptEvent

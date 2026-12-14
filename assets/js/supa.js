@@ -848,7 +848,7 @@
     if (!tpl) tpl = i18nStr('err.' + code) || AR.errors[code] || i18nStr('err.UNKNOWN') || AR.errors.UNKNOWN;
     var msg = (PLAN_CODES[code] ? String(tpl).replace(/\{f\}|\{field\}/g, planLabel(code, field)) : fmt(tpl, field))
       .replace(/\{x\}/g, extra == null ? '' : String(extra)).replace(/\s*\(\)/g, '')
-      .replace(/\{brand\}/g, window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Blue Sea');
+      .replace(/\{brand\}/g, window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Marsa');
     return { code: code, field: field || null, message: msg, raw: raw || null };
   }
   // G4 details may carry a reference after the code ('invoice_number_taken:<uuid>', 'lines_unallocated:1,3'),

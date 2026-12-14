@@ -12,7 +12,7 @@
      hasPageDict()                    true once a page dictionary (not only the shared chrome) is registered
      apply(root?)                     [data-i18n] → text, [data-i18n-html] → innerHTML (trusted dicts only),
                                       [data-i18n-attr="placeholder:ns.k;title:ns.k;aria-label:ns.k"]
-     brand() / brandSlug()            the platform name (one source) / its download file-name prefix ('bluesea')
+     brand() / brandSlug()            the platform name (one source) / its download file-name prefix ('marsa')
      label(domain, code, row?)        status_labels row.label_ar/label_en, else 'label.<domain>.<code>', else code
      fmtDate(d, {time?}) fmtNumber(n, {digits?}) fmtMoney(n, currency='SAR')   Intl, latin digits
      has(key)
@@ -35,15 +35,16 @@
   var SHARED_NS = { common: 1, nav: 1, banner: 1, footer: 1, err: 1, field: 1, label: 1, site: 1, stage: 1 };
   var pageDict = false;
   // Platform display name: the ONE source for every page (dictionaries write '{brand}').
-  // Owner decision 2026-12-12: the public name is «البحر الأزرق — Blue Sea». Short form per language
+  // Owner decision 2026-12-14: the public name is «مرساة — Marsa» (it replaced «البحر الأزرق — Blue Sea» of
+  // 2026-12-12; the office / organization name is a separate setting and did not change). Short form per language
   // (running text, '| title' suffixes) and a full bilingual form (hero, footer ©, <title>/og, manifest).
   // MARSA_CONFIG.platformName (English) / platformNameAr (Arabic) override the defaults.
   var CFG = window.MARSA_CONFIG || {};
-  var BRAND_EN = CFG.platformName || 'Blue Sea';
+  var BRAND_EN = CFG.platformName || 'Marsa';
   // only the English name configured: the Arabic UI shows it too, so the two languages never name two platforms
-  var BRAND_AR = CFG.platformNameAr || (CFG.platformName ? CFG.platformName : 'البحر الأزرق');
+  var BRAND_AR = CFG.platformNameAr || (CFG.platformName ? CFG.platformName : 'مرساة');
   var BRAND = BRAND_EN;   // latin source of the download slug below
-  // File-name prefix of downloads ('bluesea-<report>-<stamp>.xlsx'): MARSA_CONFIG.platformSlug, else derived from
+  // File-name prefix of downloads ('marsa-<report>-<stamp>.xlsx'): MARSA_CONFIG.platformSlug, else derived from
   // the same platform name (latin letters / digits only, lower case); 'file' when the name has none.
   var BRAND_SLUG = (function () {
     var c = window.MARSA_CONFIG && window.MARSA_CONFIG.platformSlug;

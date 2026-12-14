@@ -602,7 +602,7 @@
   // platform name for the file properties (one source: MarsaI18n.brand())
   function XL_BRAND() {
     var I = typeof window !== 'undefined' ? window.MarsaI18n : null;
-    return I && typeof I.brand === 'function' ? I.brand() : 'Blue Sea';
+    return I && typeof I.brand === 'function' ? I.brand() : 'Marsa';
   }
   function xmlEsc(s) {
     return String(s == null ? '' : s)

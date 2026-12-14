@@ -231,7 +231,7 @@
   if (location.hash === '#subscribe') setTimeout(function () { openSubscribe(''); }, 0);
 
   function fillBrand() {
-    // short name in running text; [data-brand="full"] = the bilingual name (owner 2026-12-12: «البحر الأزرق — Blue Sea»)
+    // short name in running text; [data-brand="full"] = the bilingual name (owner 2026-12-14: «مرساة — Marsa»)
     var name = t('brand');
     var I = window.MarsaI18n;
     var full = I && typeof I.brandFull === 'function' ? I.brandFull() : name;

@@ -48,6 +48,6 @@ window.MARSA_CONFIG = {
   // Supabase Auth e-mail settings — owner steps, never automatic
   emailOtpLogin: false
   // optional, not written by the release build: platformName (English, default
-  // 'Blue Sea') / platformNameAr (Arabic, default 'البحر الأزرق') — the public
-  // name of the platform (assets/js/i18n.js builds «البحر الأزرق — Blue Sea»)
+  // 'Marsa') / platformNameAr (Arabic, default 'مرساة') — the public
+  // name of the platform (assets/js/i18n.js builds «مرساة — Marsa»)
 };

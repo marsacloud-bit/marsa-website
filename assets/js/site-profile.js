@@ -165,6 +165,8 @@
     var add = function (v) { if (v && out.indexOf(v) < 0) out.push(v); };
     if (I18N && typeof I18N.brandFull === 'function') { add(I18N.brandFull('ar')); add(I18N.brandFull('en')); }
     if (I18N && typeof I18N.brand === 'function') { add(I18N.brand('ar')); add(I18N.brand('en')); }
+    add('مرساة — Marsa'); add('Marsa (مرساة)'); add('مرساة'); add('Marsa');
+    // the platform name of 2026-12-12..14 (a cached page may still carry it)
     add('البحر الأزرق — Blue Sea'); add('Blue Sea (البحر الأزرق)'); add('البحر الأزرق'); add('Blue Sea');
     return out.sort(function (a, b) { return b.length - a.length; });
   }
@@ -197,7 +199,7 @@
   // «مرسى | MARSA — وصف» → «المكتب — وصف»; «من نحن | مرسى MARSA» → «من نحن | المكتب»; «المدونة» → «المدونة | المكتب»
   function titled(t, name) {
     // the bilingual name holds its own ' — ': collapse it first so it is not read as the title's separator
-    t = String(t).replace(fullRe(), I18N && typeof I18N.brand === 'function' ? I18N.brand() : 'البحر الأزرق');
+    t = String(t).replace(fullRe(), I18N && typeof I18N.brand === 'function' ? I18N.brand() : 'مرساة');
     var PLATFORM = new RegExp(brandRe() + '|مرسى|MARSA|Marsa');
     var bar = t.indexOf(' | '), dash = t.indexOf(' — ');
     if (bar > 0) {

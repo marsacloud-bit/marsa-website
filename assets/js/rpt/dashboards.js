@@ -127,7 +127,7 @@
   if (I && typeof I.register === 'function') { try { I.register('dash', DICT); } catch (e) { /* local fallback below */ } }
 
   function lang(api) { return api && typeof api.isEn === 'function' && api.isEn() ? 'en' : 'ar'; }
-  function interp(s, vars) { if (s != null) s = String(s).replace(/\{brand\}/g, window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Blue Sea'); return vars ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; }) : String(s); }
+  function interp(s, vars) { if (s != null) s = String(s).replace(/\{brand\}/g, window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Marsa'); return vars ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; }) : String(s); }
   function t(api, k, vars) {
     var key = 'dash.' + k;
     if (I && typeof I.t === 'function') { var s = I.t(key, vars); if (s && s !== key) return s; }
