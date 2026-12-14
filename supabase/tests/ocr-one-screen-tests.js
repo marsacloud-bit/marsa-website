@@ -163,12 +163,13 @@ const dict = (() => {
     return (css.indexOf(gate + '#docb-root') !== -1 && css.indexOf(gate + sel) !== -1 && css.indexOf(gate + '#ocr-match-section #ocr-match-slots') !== -1
       && /#docb-pending/.test(css) === false) || 'css';
   });
-  await check('ocr.js: the deep links that keep the earlier tools working (#new-tx, #match=, #match-tx=, #batch=, #tx=) — not #decl-tx / #appt', () => {
+  // owner decision 2026-12-14: #new-tx is no deep link any more (ocr-match.js sends it to admin.html#tx_new)
+  await check('ocr.js: the deep links that keep the earlier tools working (#match=, #match-tx=, #batch=, #tx=) — not #new-tx / #decl-tx / #appt', () => {
     const m = /var DEEP_LINK_RE = (\/.+\/i);/.exec(ocr);
     if (!m) return 'regex';
     const re = vm.runInNewContext(m[1]);
-    const yes = ['#new-tx', '#match=0b7d5a3e-1111-4222-8333-944445555666', '#match-tx=abc', '#batch=x', '#tx=y'].every(h => re.test(h));
-    const no = ['#decl-tx=x', '#appt=y', '', '#new-txx', '#history'].every(h => !re.test(h));
+    const yes = ['#match=0b7d5a3e-1111-4222-8333-944445555666', '#match-tx=abc', '#batch=x', '#tx=y'].every(h => re.test(h));
+    const no = ['#new-tx', '#decl-tx=x', '#appt=y', '', '#new-txx', '#history'].every(h => !re.test(h));
     return (yes && no && /b\.classList\.add\('ocr-one'\)/.test(ocr) && /marsa\.ocr\.legacyTools/.test(ocr)) || J({ yes, no });
   });
   await check('ocr-match.js: a report on screen marks the section (has-result); clearing it removes the mark', () =>

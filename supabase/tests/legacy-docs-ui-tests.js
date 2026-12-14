@@ -712,17 +712,25 @@ async function domFlow() {
     return (cb.length === 1 && cb[0].id === 'docb-client-q' && !m.querySelector('select') && !m.querySelectorAll('button').some(b => /^بحث$/.test(b.textContent.trim()))) || (m ? m.textContent.slice(0, 300) : 'no #docb-match');
   });
   check('shipping agent suggested from the shipping line', () => (M.calls.some(c => c.n === 'matchShippingAgent' && c.a === 'MSC') && D.getElementById('docb-agent').value === AG) || D.getElementById('docb-agent').value);
-  // target: a new transaction for the chosen client; confirm the alias
-  root.querySelectorAll('input').filter(x => x.type === 'radio' && x.value === 'new')[0].click();
+  // owner decision 2026-12-14: «معاملة جديدة من المسودة» is hidden — no 'new' target; the batch links to the new
+  // running-transaction screen (admin.html#tx_new/<batchId>) or to an EXISTING transaction (kept)
+  const bid1 = Object.keys(M.db.batches)[0];
+  check('owner 2026-12-14: no «معاملة جديدة من المسودة» target; a link «أكمل في شاشة المعاملة الجديدة» → admin.html#tx_new/<batch>', () => {
+    const tgt = D.getElementById('docb-target'), nl = tgt && tgt.querySelector('[data-act="new-tx-link"]');
+    return (tgt && !root.querySelectorAll('input').some(x => x.type === 'radio' && x.value === 'new')
+      && nl && nl.getAttribute('href') === 'admin.html#tx_new/' + bid1 && nl.textContent === 'أكمل في شاشة المعاملة الجديدة') || (tgt ? tgt.textContent.slice(0, 200) : 'no target');
+  });
+  btnByText(D.getElementById('docb-target'), /^بحث$/).click(); await settle(10);
+  { const s1 = D.getElementById('docb-tx'); s1.value = TX; s1.dispatch('change'); }
   await settle(5);
   const cc = D.getElementById('docb-confirm-client'); cc.checked = true; cc.dispatch('change');
   await settle(5);
   D.getElementById('docb-approve-btn').click();
   await settle(40);
   const ap = M.calls.filter(c => c.n === 'approveDocBatch');
-  check('approve: confirm dialog first, then approveDocBatch with version + new transaction + agent + confirmClient + idemKey', () => {
-    const o = ap[0] && ap[0].a, b = M.db.batches[Object.keys(M.db.batches)[0]];
-    return (P1.confirms.length === 1 && ap.length === 1 && J(o.newTransaction) === J({ clientId: C1, operation: 'import', mode: 'sea' }) && o.shippingAgentId === AG
+  check('approve: confirm dialog first, then approveDocBatch with version + the existing transaction + agent + confirmClient + idemKey (no newTransaction)', () => {
+    const o = ap[0] && ap[0].a, b = M.db.batches[bid1];
+    return (P1.confirms.length === 1 && ap.length === 1 && o.transactionId === TX && !o.newTransaction && o.shippingAgentId === AG
       && o.confirmClient === true && !!o.idemKey && typeof o.version === 'number' && b.status === 'approved') || J({ ap, confirms: P1.confirms.length });
   });
   check('approved: result panel (transaction link, approved alias) and a read-only draft', () => {

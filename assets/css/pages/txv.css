@@ -141,6 +141,23 @@
 .txv-voided-toggle { display: flex; align-items: center; gap: 6px; margin: 8px 4px 0; }
 
 /* 1366 and smaller laptops: the files pane narrows; below 1180 it goes under the stage; phones: one column */
+/* owner decision 2026-12-14: the start of a running transaction (#tx_new, ops/tx-new.js) — the same three panes */
+.txv-new-drop { cursor: pointer; }
+.txv-new-drop.is-over { background: #DCEAE7; }
+.txv-new-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.txv-new-readnote:empty { display: none; }
+.txv-new-kind { font-weight: 600; }
+.txv-new-nums { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--muted, #67626E); }
+.txv-new-err { color: var(--warning, #C98A0B); }
+.txv-new-field { display: flex; flex-direction: column; gap: 4px; max-width: 460px; }
+/* the shared combo grows in rows (flex-basis 220px); in this column it must not */
+.txv-new-field > .mcc { flex: none; }
+.txv-new-client, .txv-new-details { display: flex; flex-direction: column; gap: 10px; }
+.txv-new-details { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; }
+.txv-new-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.txv-new-status:empty { display: none; }
+.txv-new-why { margin: 0; }
+.txv-new-bl { font-size: .85rem; }
 @media (max-width: 1440px) { .txv-grid { grid-template-columns: 210px minmax(0, 1fr) 250px; } }
 @media (max-width: 1180px) {
   .txv-grid { grid-template-columns: 210px minmax(0, 1fr); }
@@ -163,4 +180,8 @@
   .txv-head-actions .txv-menu-list { inset-inline-end: auto; inset-inline-start: 0; }
   .txv-menu-list { max-width: calc(100vw - 24px); }
   .txv-doc-menu .txv-menu-list { inset-inline-start: auto; inset-inline-end: 0; }
+  /* #tx_new on a phone: the files come first (drop / pick), then the client and «إنشاء المعاملة» */
+  .txv-new .txv-pane-docs { order: 1; }
+  .txv-new .txv-pane-main { order: 2; }
+  .txv-new .txv-new-pick .btn, .txv-new .txv-new-next .btn { min-height: 40px; }
 }

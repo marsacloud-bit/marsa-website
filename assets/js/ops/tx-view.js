@@ -14,8 +14,10 @@
                the invoices… — the same txSections, mounted as they are through OPS.txHost), and ONE main button;
      - left:   the transaction's files and what has been read, under one «أسقط أي مستند هنا» box. Phase 1 reads nothing
                on a drop (no AI cost): the type is guessed from the file name and the staff confirm it before saving; the
-               saved file marks its stage «تحتاج مراجعة» with the link to its reader. Automatic classification (saved,
-               never read twice) is a later phase of the plan.
+               saved file marks its stage «تحتاج مراجعة» with the link to its reader. G5 (owner decision 2026-12-14): when the
+               inbox queue is loaded and the person has msgTriage at the branch, a plain drop goes through the inbox
+               reading (MarsaInboxQueue: the server classifies, never read twice) and is attached here (inboxConfirm,
+               mode attach); the name guess + type picker stays the fallback.
    «مسودة» is not shown as a stage: the approval of a draft is an action inside «جديدة» (owner, 3 Dec 2026).
    No database change; every write goes through the existing RPCs (setTransactionStatus, uploadDocument).
    Phase 3 (20261216011100): the stage's checklist «الإجراءات» under the stage note — per-item questions answered with
@@ -872,7 +874,8 @@
         take(Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []));
       });
       pane.appendChild(P.zone);
-      pane.appendChild(el('p', { class: 'txv-note text-xs text-muted', text: t('txv_drop_note') }));
+      // the hint follows the path a plain drop will take: server reading (G5) or the name guess fallback
+      pane.appendChild(el('p', { class: 'txv-note text-xs text-muted', text: t(viaInbox() ? 'txv_drop_note_ai' : 'txv_drop_note') }));
       if (w) pane.appendChild(buildUpOpts());
       P.dropLog = el('ul', { class: 'txv-droplog', 'aria-live': 'polite' });
       pane.appendChild(P.dropLog);
@@ -992,8 +995,120 @@
       // drop is never shown to the client without being chosen again
       var vis = P.upVis && P.upVis.value === 'client' ? 'client' : 'internal';
       if (P.upVis) P.upVis.value = 'internal';
+      // G5 (owner decision 2026-12-14): a plain drop goes through the inbox reading (the SERVER classifies and reads), then is
+      // attached to this transaction (inboxConfirm, mode attach). The name guess + type picker below stays the fallback: no
+      // queue scripts / no msgTriage role at this branch, a checklist receipt, a preset type, «يظهر للعميل», another source.
+      if (!preset && !act && vis === 'internal' && viaInbox()) { inboxDrop(files); return; }
       // a checklist receipt goes with the first file only
       files.forEach(function (f, i) { fileRow(f, preset, i === 0 ? act : null, vis); });
+    }
+    function viaInbox() {
+      if (!window.MarsaInboxQueue || !window.MarsaInboxIntake || !M || typeof M.inboxConfirm !== 'function' || typeof M.inboxGet !== 'function') return false;
+      if (!S.tx || !S.tx.branch_id || typeof api.can !== 'function' || !api.can('msgTriage', S.tx.branch_id)) return false;
+      if (P.upSrc && P.upSrc.value && P.upSrc.value !== 'upload') return false;
+      return !(P.upRef && String(P.upRef.value || '').trim());
+    }
+    function ixw(k, vars) {
+      var I = window.MarsaI18n, key = 'inbx.' + k;
+      if (I && typeof I.t === 'function') { var s0 = I.t(key, vars); if (s0 != null && s0 !== key) return s0; }
+      return null;
+    }
+    // one row per file: saved → read and classified by the server → attached here; a failed upload falls back to the picker
+    function inboxDrop(files) {
+      var I = window.MarsaInboxIntake, q = window.MarsaInboxQueue, orgId = api.orgId || null;
+      var sp = I.split(files.map(function (f) { return { file: f, folder: '' }; }));
+      sp.refused.forEach(function (x) {
+        var li = el('li', { class: 'txv-dl', 'data-tone': 'danger' }, [el('span', { class: 'txv-dl-name', text: x.name || '' }),
+          el('span', { class: 'txv-dl-state', text: ixw('refuse_' + x.reason) || t('txv_dl_big') })]);
+        P.dropLog.insertBefore(li, P.dropLog.firstChild);
+      });
+      var rows = {};
+      var ok = sp.ok.map(function (e, i) {
+        var state = el('span', { class: 'txv-dl-state', text: t('txv_dl_saving') });
+        var li = el('li', { class: 'txv-dl', 'data-via': 'inbox' }, [el('span', { class: 'txv-dl-name', text: (e.file && e.file.name) || '' }), state]);
+        P.dropLog.insertBefore(li, P.dropLog.firstChild);
+        rows['k' + i] = { li: li, file: e.file, set: function (txt, tone) { state.textContent = txt; if (tone) li.setAttribute('data-tone', tone); else li.removeAttribute('data-tone'); } };
+        // ref: this screen's own key, echoed on every row (the queue's client keys skip the files it refuses itself)
+        return { file: e.file, folder: '', ref: 'k' + i };
+      });
+      if (!ok.length) return;
+      var items = {};
+      Promise.resolve(q.ingest(ok, { orgId: orgId, branchId: S.tx.branch_id, via: 'drop' })).then(function (res) {
+        if (!sc.alive()) return;
+        (res && res.rows || []).forEach(function (r) {
+          var row = rows[r.ref != null ? r.ref : r.client_key];
+          if (!row) return;
+          if (r.status === 'stored' && UUID.test(String(r.item_id || ''))) { row.item = r.item_id; items[r.item_id] = row; row.set(t('txv_dl_reading'), ''); return; }
+          // the same bytes wait in the inbox (not yet in any transaction): that original is attached here (the staff dropped it
+          // on this transaction), unless it already waits for a new transaction of its own (awaiting_tx, see pollInbox)
+          if (r.status === 'duplicate' && UUID.test(String(r.dup_of || '')) && !items[r.dup_of]) {
+            row.item = r.dup_of; row.dupOf = true; items[r.dup_of] = row; row.set(t('txv_dl_reading'), ''); return;
+          }
+          if (r.status === 'duplicate') { row.set(t('txv_dl_q_dup'), ''); return; }
+          if (r.status === 'known') { row.set(t('txv_dl_q_known'), ''); return; }
+          // not saved in the inbox: the old way for this file (the type picker, uploadDocument), never lost
+          if (row.li.parentNode) row.li.parentNode.removeChild(row.li);
+          fileRow(row.file, null, null, 'internal');
+        });
+        if (!Object.keys(items).length) return;
+        var I18 = window.MarsaI18n;
+        if (!(typeof q.isRunning === 'function' && q.isRunning({ orgId: orgId }))) {
+          Promise.resolve(q.run({ orgId: orgId, lang: I18 && typeof I18.lang === 'function' ? I18.lang() : 'ar',
+            onState: function (st) {
+              if (!sc.alive() || !st || st.state !== 'paused' || (st.reason !== 'quota' && st.reason !== 'budget')) return;
+              Object.keys(items).forEach(function (k) { if (!items[k].done) items[k].set(ixw('reading_' + st.reason) || t('txv_dl_reading'), 'warning'); });
+            } })).then(null, function () { /* the rows keep their state */ });
+        }
+        pollInbox(items, 0);
+      });
+    }
+    // reads the dropped items until the server has read them, then attaches each to this transaction
+    function pollInbox(items, n) {
+      var ids = Object.keys(items).filter(function (k) { return !items[k].done && !items[k].busy; });
+      if (!ids.length || !sc.alive()) return;
+      Promise.all(ids.map(function (k) { return U.call(api, 'inboxGet', k); })).then(function (res) {
+        if (!sc.alive()) return;
+        res.forEach(function (r, i) {
+          var it = r && !r.error ? r.data : null, row = items[ids[i]];
+          if (!it) return;
+          if (row.dupOf && (it.state === 'awaiting_tx' || it.hidden)) { row.done = true; row.set(t('txv_dl_q_dup'), ''); }
+          else if (['ready', 'attachment', 'failed', 'awaiting_tx'].indexOf(it.state) !== -1) inboxAttach(it, row, false);
+          else if (it.state === 'confirmed' && it.transaction_id === id) { row.done = true; row.set(t('txv_dl_saved', { kind: kindLabel(it.kind || 'other') }), 'success'); }
+          else if (it.state === 'confirmed') { row.done = true; row.set(t('txv_dl_q_known'), ''); }
+          else if (it.state === 'duplicate' || it.state === 'known') { row.done = true; row.set(t(it.state === 'known' ? 'txv_dl_q_known' : 'txv_dl_q_dup'), ''); }
+        });
+        if (n < 480) setTimeout(function () { pollInbox(items, n + 1); }, 2500);
+      });
+    }
+    function inboxAttach(it, row, again) {
+      row.busy = true;
+      row.set(t('txv_dl_attaching'), '');
+      var payload = { version: it.version, transaction_id: id, mode: 'attach' };
+      var scope = 'txv-inbox:' + it.id;
+      return U.call(api, 'inboxConfirm', it.id, payload, U.idemKey(api, scope, payload)).then(function (r) {
+        U.idemSettle(scope, r.error);
+        if (!sc.alive()) return;
+        if (r.error && U.errCode(r.error) === 'MRS_INBOX_STALE' && !again) {
+          return U.call(api, 'inboxGet', it.id).then(function (g) {
+            if (g && !g.error && g.data) return inboxAttach(g.data, row, true);
+            // not read again: the row says so and offers «أعد المحاولة» (never left «يُرفق…» with the polling stopped)
+            return showFail(r.error);
+          });
+        }
+        if (r.error) return showFail(r.error);
+        function showFail(e) {
+          row.busy = false; row.done = true;
+          row.set(t('txv_dl_q_failed', { msg: U.errMsg(e, api) }), 'danger');
+          var rb = U.btn(t('txv_retry'), 'btn-secondary', function () { if (rb.parentNode) rb.parentNode.removeChild(rb); row.done = false; inboxAttach(it, row, false); }, { 'data-act': 'txv-inbox-retry' });
+          row.li.appendChild(rb);
+        }
+        row.busy = false; row.done = true;
+        var kind = it.kind || 'other';
+        row.set(t('txv_dl_saved', { kind: kindLabel(kind) }), 'success');
+        markStage(kind, it.name || '');
+        loadDocs();
+        if (S.acts) loadActs();
+      });
     }
     function fileRow(file, preset, act, vis) {
       var state = el('span', { class: 'txv-dl-state' });

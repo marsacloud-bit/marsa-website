@@ -24,9 +24,9 @@ const fn = admin.slice(admin.indexOf('function renderToday('), admin.indexOf('fu
 check('tabs: «مهامي اليوم» first and the default; overview / role tabs kept', () =>
   (/var tabs = \['today', 'overview', 'ops'\]/.test(admin) && /function dashDefaultTab\(\) \{\n    return 'today';/.test(admin)
     && /if \(tab === 'today'\) return renderToday\(strip\);/.test(admin) && /function renderOverview\(strip\)/.test(admin)) || 'tabs');
-check('renderToday: the existing reads only; one main action (new transaction by reading); no innerHTML', () =>
+check('renderToday: the existing reads only; one main action «معاملة جديدة» (newTxAsk dialog, owner 2026-12-14); no old reading link; no innerHTML', () =>
   (fn.length > 500 && /call\('listAlerts'/.test(fn) && /call\('listAppointments'/.test(fn) && /api\.listTransactions\(/.test(fn) && /dashboardStats/.test(fn)
-    && (fn.match(/btn btn-primary/g) || []).length === 1 && /ocr\.html#new-tx/.test(fn) && !/innerHTML|\.rpc\(/.test(fn)) || 'renderToday');
+    && (fn.match(/btn btn-primary/g) || []).length === 1 && /newTxAsk\(\)/.test(fn) && /'data-act': 'new-tx'/.test(fn) && !/href: [^,]*'ocr\.html#new-tx'/.test(fn) && !/new-tx-read|new-tx-intake/.test(fn.replace(/\/\/[^\n]*/g, '')) && !/innerHTML|\.rpc\(/.test(fn)) || 'renderToday');
 check('a count that could not be read shows «—» (fmtCount), meaning colours always with a word', () =>
   (/fmtCount\(o\.value\)/.test(fn) && /todayChip\(tone, opsT\('ops\.severity_' \+ x\.severity, null, t\('tdy_sev_' \+ tone\)\)\)/.test(fn)) || 'tones');
 check('menu and view label «مهامي اليوم» (ar) / «My day» (en)', () => {

@@ -145,6 +145,9 @@
       nt_match_failed: 'تعذّر التحقق من اسم المستورد «{name}» الآن. تأكد يدويًا أنه هو المستورد ثم ضع علامة التأكيد.',
       nt_need_confirm: 'اسم المستورد في المستندات لا يطابق العميل المختار بعد. تأكد ثم ضع علامة التأكيد.',
       mx_draft_title: 'إنشاء مسودة معاملة', mx_draft_btn: 'إنشاء مسودة معاملة',
+      // owner decision 2026-12-14: new transactions start from admin.html#tx_new («معاملة جديدة» → «معاملة جارية»)
+      mx_draft_moved_title: 'معاملة جديدة', mx_draft_moved: 'إنشاء المعاملات الجديدة صار من شاشة «معاملة جديدة» في لوحة الموظفين: تُسقط مستندات الشحنة هناك والنظام يقرؤها. ربط هذه المطابقة بمعاملة موجودة يبقى من هنا.',
+      mx_draft_moved_link: 'إنشاء معاملة جديدة',
       mx_draft_lead: 'هنا تبدأ المعاملة: تُنشأ معاملة «مسودة» من البوليصة والفاتورة (وبيان التعبئة) — العميل والبوليصة والحاويات وبيانات فسح والبنود — ثم تُحفظ هذه المطابقة عليها. لا تظهر للعميل حتى تُعتمد بعد البيان الجمركي.',
       mx_draft_block_decl: 'المسودة تُنشأ من البوليصة والفاتورة فقط. هذا التقرير فيه بيان جمركي: أنشئ المسودة بدونه، أو احفظ المطابقة على معاملة موجودة.',
       mx_draft_block_saved: 'حُفظت هذه المطابقة بدون معاملة. لإنشاء مسودة أعد المقارنة ثم استخدم «إنشاء مسودة معاملة» قبل الحفظ.',
@@ -439,6 +442,8 @@
       nt_match_failed: 'The importer name «{name}» could not be checked right now. Make sure by hand that it is the importer, then tick the confirmation.',
       nt_need_confirm: 'The importer name on the documents does not match the chosen client yet. Check it, then tick the confirmation.',
       mx_draft_title: 'Create a draft transaction', mx_draft_btn: 'Create a draft transaction',
+      mx_draft_moved_title: 'New transaction', mx_draft_moved: 'New transactions now start from the «New transaction» screen of the staff panel: drop the shipment documents there and the system reads them. Linking this match to an existing transaction stays here.',
+      mx_draft_moved_link: 'Create a new transaction',
       mx_draft_lead: 'The transaction starts here: a «draft» transaction is made from the B/L and the invoice (and the packing list) — client, B/L, containers, Fasah data, items — and this match is saved on it. The client does not see it until it is approved after the customs declaration.',
       mx_draft_block_decl: 'A draft is made from the B/L and the invoice only. This report has a customs declaration: make the draft without it, or save the match on an existing transaction.',
       mx_draft_block_saved: 'This match was saved without a transaction. To make a draft, compare again and use «Create a draft transaction» before saving.',

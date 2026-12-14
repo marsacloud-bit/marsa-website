@@ -111,6 +111,7 @@
       client_differs: 'تنبيه: عميل المعاملة المختارة ({tx}) غير العميل المطابق ({client}). عميل المعاملة لا يتغير عند الاعتماد.',
       // target
       target_title: 'المعاملة المستهدفة', target_existing: 'معاملة موجودة', target_new: 'معاملة جديدة من المسودة',
+      target_new_moved_link: 'أكمل في شاشة المعاملة الجديدة', target_new_moved: 'أو اربط الدفعة بمعاملة موجودة:',
       target_fixed: 'الحزمة مرتبطة بالمعاملة', target_client: 'العميل:', target_need_client: 'اختر العميل أعلاه أولًا.',
       target_fill_rule: 'تُملأ الحقول الفارغة في المعاملة فقط؛ القيمة الموجودة لا تُستبدل أبدًا، والحاويات تمر بفحص التكرار.',
       target_new_rule: 'تُنشأ معاملة جديدة للعميل المختار بالفرع نفسه، وتُملأ بياناتها من المسودة.',
@@ -262,6 +263,7 @@
       client_confirm_hint: 'Without the confirmation the name is saved only as a suggestion and is not trusted in later matches.',
       client_differs: 'Note: the client of the chosen transaction ({tx}) is not the matched client ({client}). The transaction’s client does not change on approval.',
       target_title: 'Target transaction', target_existing: 'An existing transaction', target_new: 'A new transaction from the draft',
+      target_new_moved_link: 'Continue on the new transaction screen', target_new_moved: 'or link the batch to an existing transaction:',
       target_fixed: 'The batch is tied to transaction', target_client: 'Client:', target_need_client: 'Choose the client above first.',
       target_fill_rule: 'Only empty transaction fields are filled; an existing value is never replaced, and the containers pass the duplicate check.',
       target_new_rule: 'A new transaction is created for the chosen client in the same branch and filled from the draft.',

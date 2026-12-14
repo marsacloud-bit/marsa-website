@@ -96,6 +96,8 @@
     if (f === 'doc_batch_review') return 'ocr.html#tx=' + encodeURIComponent(String(txId));
     return '#txv/' + txId;
   }
+  // owner decision 2026-12-14: a doc batch that is not yet a transaction opens the new running-transaction screen (resume mode)
+  function newTxHref(batchId) { return '#tx_new/' + encodeURIComponent(String(batchId || '')); }
   function sourceWord(it) {
     var s = it && it.source;
     if (s === 'manual') return it.created_by_name ? T('src_manual', { name: it.created_by_name }) : T('src_manual_plain');
@@ -617,7 +619,9 @@
       if (it.display === 'not_stored') return el('div', { class: 'inbx-tx text-sm text-muted', text: T('not_stored_hint') });
       if (it.display === 'awaiting_tx') {
         kids.push(el('span', { class: 'text-sm text-muted', text: T('awaiting_hint') }));
-        if (it.doc_batch_id) kids.push(el('a', { class: 'inbx-draft', href: 'ocr.html#batch=' + encodeURIComponent(it.doc_batch_id), text: T('open_draft') }));
+        // owner decision 2026-12-14: the batch made here continues on the new running-transaction screen (#tx_new/<batchId>),
+        // not the old reading page (مخفي بقرار المالك 2026-12-14: ocr.html#batch=)
+        if (it.doc_batch_id) kids.push(el('a', { class: 'inbx-draft', href: newTxHref(it.doc_batch_id), text: T('open_draft') }));
         return el('div', { class: 'inbx-tx' }, kids);
       }
       if (chosen) {
@@ -747,7 +751,7 @@
         var b = r.data && r.data.doc_batch_id;
         ids.forEach(function (id) { delete SEL[id]; });
         u.toast(api, T('new_tx_done'), 'success');
-        if (b) notes.appendChild(u.alertBox('success', T('new_tx_done'), [el('a', { class: 'btn btn-sm btn-primary inbx-draft', href: 'ocr.html#batch=' + encodeURIComponent(b), text: T('open_draft') })]));
+        if (b) notes.appendChild(u.alertBox('success', T('new_tx_done'), [el('a', { class: 'btn btn-sm btn-primary inbx-draft', href: newTxHref(b), text: T('open_draft') })]));
         emitChange();
         load();
       });
@@ -839,7 +843,7 @@
   Ops.views.inbox_today = {
     allow: 'msgRead', titleKey: 'inbx.nav_today', icon: 'inbox',
     render: function (root, api, param) { return render(root, api, param); },
-    _pure: { statusWord: statusWord, tone: tone, kindWord: kindWord, matchWord: matchWord, followWord: followWord, followHref: followHref,
+    _pure: { statusWord: statusWord, tone: tone, kindWord: kindWord, matchWord: matchWord, followWord: followWord, followHref: followHref, newTxHref: newTxHref,
       sourceWord: sourceWord, viaWord: viaWord, fmtCtr: fmtCtr, targetOf: targetOf, filterOf: filterOf, riyadhDay: riyadhDay,
       hijriDay: hijriDay, dateLine: dateLine, mailWhen: mailWhen, mailOf: mailOf, resultWords: resultWords, upSummary: upSummary, triageBranches: triageBranches,
       _state: function () { return { ST: ST, CHOSEN: CHOSEN, SEL: SEL, UP: UP, PENDING: PENDING }; },

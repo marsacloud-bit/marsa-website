@@ -68,7 +68,7 @@ function page(opts) {
     isOnline: () => true,
     getSession: () => ok({ user: { id: U1 } }),
     myContext: () => ok({ user_id: U1, profile: { full_name: 'منى الاختبار' },
-      memberships: [{ org_id: ORG, org_slug: 'test', org_name_ar: 'مؤسسة الاختبار', role: 'clearance_staff', branch_id: null }] }),
+      memberships: [{ org_id: ORG, org_slug: 'test', org_name_ar: 'مؤسسة الاختبار', role: opts.role || 'clearance_staff', branch_id: null }] }),
     activeOrgId: () => ok(ORG),
     listBranches: () => ok([{ id: BR, org_id: ORG, code: 'TST', name_ar: 'فرع الاختبار', is_active: true }]),
     statusLabels: () => ok([]),
@@ -97,6 +97,8 @@ function page(opts) {
   // anything else the page asks for answers "nothing" ({ data: [], error: null })
   w.MarsaApi = new Proxy(known, { get: (o, k) => (k in o ? o[k] : (typeof k === 'string' && !/^(then|toJSON)$/.test(k) ? () => ok([]) : undefined)) });
   w.Marsa = { toast: (m, t) => toasts.push({ m, t }) };
+  // opts.arc: stand-in «إدخال المعاملات المنتهية» (arc/arc-entry.js) and #tx_new (ops/tx-new.js) views so both choices are offered
+  if (opts.arc) w.MarsaOps = { views: { archive_entry: { allow: 'opsWriter', titleKey: 'arc.nav_title', render: () => {} }, tx_new: { allow: 'opsWriter', titleKey: 'ops.txn_nav', nav: false, render: () => {} } }, txSections: [] };
   const errors = [];
   w.addEventListener('error', e => errors.push(String(e.message)));
   // opts.lx: also the legacy transaction module (tx-legacy.js fields + Ro-Ro toggles) as admin.html loads it
@@ -114,9 +116,13 @@ function setVal(w, n, v) { n.value = v; fire(w, n, 'input'); fire(w, n, 'change'
 async function openTxNew(P) {
   P.w.location.hash = '#transactions';
   await settle(80);
-  const btn = Array.prototype.find.call(P.d.querySelectorAll('button'), b => /معاملة جديدة/.test(b.textContent));
+  // owner decision 2026-12-14: the «معاملة جديدة» button asks جارية / منتهية; the manual form is hidden (no button) and is
+  // driven directly through MarsaOps.txTools.manualNew (the form itself is unchanged)
+  const btn = P.d.querySelector('[data-act=new-tx]');
   if (!btn) throw new Error('no «معاملة جديدة» button; errors: ' + J(P.errors) + ' gate: ' + P.d.getElementById('adm-gate').hidden + ' ' + P.d.getElementById('adm-gate').textContent.trim().slice(0, 200) + ' view: ' + P.d.getElementById('adm-view').textContent.slice(0, 300));
-  btn.click();
+  const tools = P.w.MarsaOps && P.w.MarsaOps.txTools;
+  if (!tools || typeof tools.manualNew !== 'function') throw new Error('no MarsaOps.txTools.manualNew');
+  tools.manualNew();
   await settle(40);
   return P.d.getElementById('adm-dialog-body');
 }
@@ -151,6 +157,44 @@ function submit(P) { P.d.getElementById('adm-dialog-form').dispatchEvent(new P.w
   });
   await check("admin.js loads the 'client_port_category' label domain (fallback مطار / ميناء / مشترك)", () =>
     (/'movement_status', 'client_port_category'[,\]]/.test(ADMIN) && /client_port_category: \{ airport: 'مطار', port: 'ميناء', shared: 'مشترك' \}/.test(ADMIN)) || 'missing');
+
+  if (!QUIET) console.log('\n== the one «معاملة جديدة» question (owner decision 2026-12-14)');
+  {
+    const P = page({ arc: true });
+    await settle(60);
+    P.w.location.hash = '#transactions'; await settle(80);
+    const btns = P.d.querySelectorAll('[data-act=new-tx]');
+    await check('the old list: ONE «معاملة جديدة» (data-act new-tx), no «إدخال يدوي» / «الوارد اليوم» buttons', () =>
+      (btns.length === 1 && /معاملة جديدة/.test(btns[0].textContent) && !P.d.querySelector('[data-act=new-tx-intake]')
+        && !Array.prototype.some.call(P.d.querySelectorAll('#adm-view button'), b => /إدخال يدوي/.test(b.textContent))) || btns.length);
+    btns[0] && btns[0].click(); await settle(40);
+    const body = P.d.getElementById('adm-dialog-body');
+    const run = body.querySelector('[data-act=new-tx-running]'), arc = body.querySelector('[data-act=new-tx-archive]');
+    await check('the dialog asks ONE question with two choices: «معاملة جارية» and «معاملة منتهية (أرشيف)» (both enabled for a clearance employee)', () =>
+      (P.d.getElementById('adm-dialog').open && body.querySelectorAll('.adm-newtx-choice').length === 2 && run && arc && !run.disabled && !arc.disabled
+        && /معاملة جارية/.test(run.textContent) && /معاملة منتهية \(أرشيف\)/.test(arc.textContent) && /هل هي معاملة جارية أم منتهية؟/.test(body.textContent)
+        && body.innerHTML.indexOf('<script') === -1) || body.textContent.slice(0, 200));
+    run.click(); await settle(40);
+    await check('«معاملة جارية» → #tx_new (the dialog closes)', () => (P.w.location.hash === '#tx_new' && !P.d.getElementById('adm-dialog').open) || P.w.location.hash);
+    P.w.location.hash = '#transactions'; await settle(80);
+    P.d.querySelector('[data-act=new-tx]').click(); await settle(40);
+    P.d.getElementById('adm-dialog-body').querySelector('[data-act=new-tx-archive]').click(); await settle(40);
+    await check('«معاملة منتهية (أرشيف)» → #archive_entry/new', () => P.w.location.hash === '#archive_entry/new' || P.w.location.hash);
+  }
+  {
+    // a supervisor (opsWriter without msgTriage) cannot upload through the inbox reading: «معاملة جارية» disabled with the reason
+    const P = page({ role: 'supervisor' });
+    await settle(60);
+    P.w.location.hash = '#transactions'; await settle(80);
+    const nb = P.d.querySelector('[data-act=new-tx]');
+    nb && nb.click(); await settle(40);
+    const body = P.d.getElementById('adm-dialog-body');
+    const run = body.querySelector('[data-act=new-tx-running]'), why = body.querySelector('[data-newtx-why=new-tx-running]');
+    await check('supervisor: «معاملة جارية» disabled with a one-line reason; no archive view loaded → archive disabled too', () =>
+      (nb && run && run.disabled && why && /غير متاح لدورك/.test(why.textContent) && body.querySelector('[data-act=new-tx-archive]').disabled) || (nb ? body.textContent.slice(0, 200) : 'no button'));
+    run && run.click(); await settle(20);
+    await check('supervisor: clicking the disabled choice goes nowhere', () => P.w.location.hash === '#transactions' || P.w.location.hash);
+  }
 
   if (!QUIET) console.log('\n== new transaction form');
   {

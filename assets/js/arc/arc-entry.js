@@ -379,6 +379,15 @@
     if (!U.can(api, 'opsWriter')) { root.appendChild(U.emptyState('alert', null, U.t('forbidden'))); return; }
     if (param && UUID_RE.test(param)) return renderBatch(root, api, param, U, el, sc);
     LAST_BATCH = null;
+    // owner decision 2026-12-14: «معاملة جديدة» → «معاملة منتهية (أرشيف)» lands on #archive_entry/new: the list
+    // paints behind and the new-batch dialog opens at once (cancelled → the hash goes back to the plain list, no reopen on reload)
+    if (param === 'new') {
+      var listP = renderBatches(root, api, U, el, sc);
+      Promise.resolve(openNewBatch(api, U, el)).then(null, function () { /* the dialog shows its own errors */ }).then(function () {
+        try { if (location.hash === '#archive_entry/new' && window.history && history.replaceState) history.replaceState(null, '', '#archive_entry'); } catch (e) { /* ignore */ }
+      });
+      return listP;
+    }
     return renderBatches(root, api, U, el, sc);
   }
 

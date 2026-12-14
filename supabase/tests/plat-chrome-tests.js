@@ -104,6 +104,7 @@ check('two panels: platform.html has its own menu (its sections), the office men
 
 // UI/UX quick wins (2026-12-12): every MarsaOps view is reachable from the menu / the palette
 const VIEW_ALLOW = { txv: 'detail route #txv/<id>, opened from a transaction, not a menu item',
+  tx_new: 'the start of a running transaction #tx_new (owner decision 2026-12-14), opened from the ONE «معاملة جديدة» question, not a menu item',
   container_charges: 'finance sub-page #container_charges (owner ج8 phase 5), opened from #demurrage and a supplier invoice, not a menu item' };
 function walk(dir) {
   return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap(d => d.isDirectory() ? walk(dir + '/' + d.name)

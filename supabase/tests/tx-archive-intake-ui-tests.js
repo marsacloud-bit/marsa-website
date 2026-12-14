@@ -309,6 +309,14 @@ const txt = n => (n && n.textContent) || '';
   });
   v.root.querySelector('[data-act="arc-open-batch"]').click(); await settle();
   eq('«فتح» goes to #archive_entry/<batch>', v.log.go, ['#archive_entry/' + BAT]);
+  // owner decision 2026-12-14: «معاملة جديدة» → «معاملة منتهية (أرشيف)» lands on #archive_entry/new → the list + the new batch dialog at once
+  v = await show({ param: 'new' });
+  check('#archive_entry/new: the batches list paints and the «دفعة جديدة» dialog opens by itself (no batch RPC for «new»)', () => {
+    const m = v.ctx.document.querySelector('.ops-modal');
+    return (v.root.querySelectorAll('tr.arc-batch-row').length === 1 && m && txt(m).indexOf(D.ar.batch_new) !== -1
+      && !v.rc.some(x => x[1] === 'new')) || J([!!m, v.rc]);
+  });
+  { const m = v.ctx.document.querySelector('.ops-modal'), bd = m && m.parentNode; if (bd && bd.parentNode) bd.parentNode.removeChild(bd); }
   v = await show({ param: null, roles: ['accountant'] });
   check('a non ops writer sees «not allowed» and no RPC is called', () => (!v.rc.length && !v.root.querySelector('[data-act="arc-new-batch"]')) || J(v.rc));
 

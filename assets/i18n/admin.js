@@ -222,6 +222,12 @@
       batch_cancelled: 'تم إلغاء الدفعة.',
       // dashboard
       tdy_title: 'مهامي اليوم', tdy_morning: 'صباح الخير', tdy_evening: 'مساء الخير', tdy_name_sep: '، ', tdy_sub_sep: '. ', tdy_sub: 'هذا ما يحتاج عملك اليوم.',
+      // owner decision 2026-12-14: the one «معاملة جديدة» question (admin.js newTxAsk)
+      newtx_q_title: 'معاملة جديدة', newtx_q: 'هل هي معاملة جارية أم منتهية؟',
+      newtx_running: 'معاملة جارية', newtx_running_sub: 'ابدأ بإسقاط مستندات الشحنة، والنظام يقرؤها',
+      newtx_archive: 'معاملة منتهية (أرشيف)', newtx_archive_sub: 'من مجلدات المعاملات المنتهية',
+      newtx_no_role: 'رفع المستندات للقراءة غير متاح لدورك، فلا يمكنك بدء معاملة جارية.',
+      newtx_no_archive: 'إدخال المعاملات المنتهية غير متاح لك.',
       tdy_new: 'معاملة جديدة', tdy_new_read_old: 'الطريقة القديمة (بالقراءة)', tdy_new_read: 'معاملة جديدة بالقراءة', tdy_requests: 'الطلبات الواردة',
       tdy_late: 'تنبيهات حرجة', tdy_late_sub: 'مفتوحة وتحتاج عملًا الآن', tdy_review: 'تحتاج مراجعة', tdy_review_sub: 'مستندات لم تُراجع بعد',
       tdy_appts: 'مواعيد اليوم', tdy_appts_sub: 'مؤكدة {c} · مطلوبة {r}', tdy_returns: 'حاويات تأخر إرجاعها', tdy_returns_sub: 'وخلال 3 أيام: {n}',
@@ -305,7 +311,7 @@
       client_bad_fasah_no: 'رقم العميل في فسح: أرقام وحروف إنجليزية فقط، حتى 30 خانة.', col_fasah_no: 'رقم فسح',
       client_fasah_no_not_saved: 'حُفظ العميل، لكن «رقم العميل في فسح» لم يُحفظ لأن قاعدة البيانات لم تُحدَّث بعد.',
       // owner reorg (20 Nov 2026): the transaction page tabs
-      txdoc_add_other: 'إضافة مستند آخر', txdoc_add_hint: 'للمستندات التي تصل لاحقًا. مستندات بداية المعاملة تُرفع وتُقرأ من «معاملة جديدة بالقراءة».',
+      txdoc_add_other: 'إضافة مستند آخر', txdoc_add_hint: 'للمستندات التي تصل لاحقًا. مستندات بداية المعاملة تُرفع وتُقرأ من «معاملة جديدة» ← «معاملة جارية».',
       txtab_aria: 'أقسام المعاملة', txtab_summary: 'الملخص', txtab_docs: 'المستندات', txtab_containers: 'الحاويات والأرضيات', txtab_transport: 'الموعد والنقل',
       txtab_return: 'إرجاع الفارغ', txtab_finance: 'المالية', txtab_log: 'السجل', txtab_flag_danger: 'فيه أمر متأخر أو يمنع الإجراء', txtab_flag_warning: 'فيه أمر يحتاج مراجعة',
       txv_open_new: 'شاشة المعاملة',
@@ -586,6 +592,11 @@
       confirm_cancel_batch: 'Cancelling is final and the batch cannot be committed afterwards. The rows stay on record. Continue?',
       batch_cancelled: 'Batch cancelled.',
       tdy_title: 'My day', tdy_morning: 'Good morning', tdy_evening: 'Good evening', tdy_name_sep: ', ', tdy_sub_sep: '. ', tdy_sub: 'Here is what needs your work today.',
+      newtx_q_title: 'New transaction', newtx_q: 'Is it a running or a finished transaction?',
+      newtx_running: 'Running transaction', newtx_running_sub: 'Start by dropping the shipment documents; the system reads them',
+      newtx_archive: 'Finished transaction (archive)', newtx_archive_sub: 'From the folders of finished transactions',
+      newtx_no_role: 'Your role cannot upload documents for reading, so you cannot start a running transaction.',
+      newtx_no_archive: 'Entering finished transactions is not available to you.',
       tdy_new: 'New transaction', tdy_new_read_old: 'Old way (read documents)', tdy_new_read: 'New transaction by reading', tdy_requests: 'Incoming requests',
       tdy_late: 'Critical alerts', tdy_late_sub: 'Open and need action now', tdy_review: 'To review', tdy_review_sub: 'Documents not reviewed yet',
       tdy_appts: 'Today\'s appointments', tdy_appts_sub: 'Confirmed {c} · requested {r}', tdy_returns: 'Containers returned late', tdy_returns_sub: 'Due within 3 days: {n}',
@@ -694,7 +705,7 @@
       client_bad_fasah_no: 'Client number in Fasah: digits and Latin letters only, up to 30 characters.', col_fasah_no: 'Fasah no.',
       client_fasah_no_not_saved: 'The client was saved, but the "Client number in Fasah" was not saved because the database is not updated yet.',
       // owner reorg (20 Nov 2026): the transaction page tabs
-      txdoc_add_other: 'Add another document', txdoc_add_hint: 'For documents that arrive later. The first documents are uploaded and read from «New transaction from documents».',
+      txdoc_add_other: 'Add another document', txdoc_add_hint: 'For documents that arrive later. The first documents are uploaded and read from «New transaction» → «Running transaction».',
       txtab_aria: 'Transaction sections', txtab_summary: 'Summary', txtab_docs: 'Documents', txtab_containers: 'Containers & storage', txtab_transport: 'Appointment & transport',
       txtab_return: 'Empty return', txtab_finance: 'Finance', txtab_log: 'Log', txtab_flag_danger: 'something is late or blocks the next step', txtab_flag_warning: 'something needs review',
       txv_open_new: 'Transaction screen',

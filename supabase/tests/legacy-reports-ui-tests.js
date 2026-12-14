@@ -761,23 +761,20 @@ function rtApi(calls, rows) {
     await R.render(r4, mkApi(ctx, rtApi(calls), ['clearance_staff'], { newTx: () => { opened++; } })); await settle(20);
     const nb = r4.querySelector('[data-act="new-tx"]');
     if (nb) nb.click();
-    check('owner 3أ: «معاملة جديدة بالقراءة» (primary link to ocr.html#new-tx) + the manual form as a quieter «إدخال يدوي»; a click calls it once', () => {
-      const rb = r4.querySelector('[data-act="new-tx-read"]');
-      return (nb && nb.textContent === 'إدخال يدوي' && !/btn-primary/.test(nb.className) && opened === 1
-        && rb && rb.getAttribute('href') === 'ocr.html#new-tx' && /btn-primary/.test(rb.className) && rb.textContent === 'معاملة جديدة بالقراءة') || (nb ? nb.outerHTML + (rb ? rb.outerHTML : ' no read button') : 'no button');
-    });
-    check('… no opsApi.intakeHref (cannot upload in «الوارد اليوم»): no «معاملة جديدة» to #inbox_today', () => !r4.querySelector('[data-act="new-tx-intake"]') || 'intake shown');
-    // owner message 2026-12-12 (1): ONE «معاملة جديدة» → «الوارد اليوم»; the old reading page and the manual form become small links
+    // owner decision 2026-12-14: ONE «معاملة جديدة» (api.newTx = admin.js newTxAsk, the جارية / منتهية question); the old
+    // reading page, «إدخال يدوي» and the «الوارد اليوم» button are hidden
+    check('owner 2026-12-14: ONE primary «معاملة جديدة» (data-act new-tx); a click calls api.newTx once; no reading / intake / manual buttons', () =>
+      (nb && nb.textContent === 'معاملة جديدة' && /btn-primary/.test(nb.className) && opened === 1
+        && !r4.querySelector('[data-act="new-tx-read"]') && !r4.querySelector('[data-act="new-tx-intake"]') && !r4.querySelector('a[href="ocr.html#new-tx"]'))
+        || (nb ? nb.outerHTML : 'no button'));
     let opened2 = 0;
     const r6 = ctx.document.createElement('div'); ctx.document.body.appendChild(r6);
     await R.render(r6, mkApi(ctx, rtApi(calls), ['clearance_staff'], { newTx: () => { opened2++; }, intakeHref: '#inbox_today' })); await settle(20);
-    const ib = r6.querySelector('[data-act="new-tx-intake"]'), ob = r6.querySelector('[data-act="new-tx-read"]'), mb = r6.querySelector('[data-act="new-tx"]');
+    const mb = r6.querySelector('[data-act="new-tx"]');
     if (mb) mb.click();
-    check('owner 2026-12-12 (1): the one primary «معاملة جديدة» opens #inbox_today; «الطريقة القديمة (بالقراءة)» (ocr.html#new-tx) and «إدخال يدوي» stay as quiet links', () =>
-      (ib && ib.getAttribute('href') === '#inbox_today' && /btn-primary/.test(ib.className) && ib.textContent === 'معاملة جديدة'
-        && ob && ob.getAttribute('href') === 'ocr.html#new-tx' && !/btn-primary/.test(ob.className) && ob.textContent === 'الطريقة القديمة (بالقراءة)'
-        && mb && !/btn-primary/.test(mb.className) && mb.textContent === 'إدخال يدوي' && opened2 === 1
-        && ib.parentNode === ob.parentNode && ib.parentNode.querySelectorAll('.btn-primary').length === 1) || J([ib, ob, mb].map(x => x ? [x.className, x.getAttribute('href'), x.textContent] : 'none').concat([opened2, ib && ib.parentNode ? ib.parentNode.querySelectorAll('.btn-primary').length : -1])));
+    check('… an intakeHref (older admin.js) changes nothing: still the one «معاملة جديدة», no #inbox_today button', () =>
+      (mb && opened2 === 1 && !r6.querySelector('[data-act="new-tx-intake"]') && !r6.querySelector('[data-act="new-tx-read"]')
+        && mb.parentNode.querySelectorAll('.btn-primary').length === 1) || J([mb ? mb.className : 'none', opened2]));
     const r5 = ctx.document.createElement('div'); ctx.document.body.appendChild(r5);
     await R.render(r5, mkApi(ctx, rtApi(calls), ['accountant'], { newTx: null, intakeHref: '#inbox_today' })); await settle(20);
     check('no «معاملة جديدة» when opsApi.newTx is null (no right to create), even with an intakeHref', () => (!r5.querySelector('[data-act="new-tx"]') && !r5.querySelector('[data-act="new-tx-read"]') && !r5.querySelector('[data-act="new-tx-intake"]')) || 'button shown');

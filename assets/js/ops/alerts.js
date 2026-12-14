@@ -479,6 +479,7 @@
       function finish(v) {
         if (done) return; done = true;
         doc.removeEventListener('keydown', onKey, true);
+        if (win && win.removeEventListener) win.removeEventListener('hashchange', onRoute);
         if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
         inertEls.forEach(function (n) { n.removeAttribute('inert'); });
         if (!doc.querySelector('.app-modal-backdrop')) doc.documentElement.classList.remove('app-lock');
@@ -486,6 +487,10 @@
         resolve(v);
       }
       function dismiss() { if (!busy) finish(null); }
+      // leaving the screen (Back, a link, a route change) closes the modal like Esc, as the shell dialog does in route()
+      var win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+      function onRoute() { dismiss(); }
+      if (win && win.addEventListener) win.addEventListener('hashchange', onRoute);
       function focusables() {
         return Array.prototype.filter.call(box.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled])'),
           function (n) { return !n.closest('[hidden]'); });

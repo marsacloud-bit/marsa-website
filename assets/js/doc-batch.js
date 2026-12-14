@@ -1709,8 +1709,22 @@
         body.appendChild(p);
         body.appendChild(el('p', 'text-sm text-muted', T('target_fill_rule')));
       } else {
+        // owner decision 2026-12-14: ONE «معاملة جديدة». مخفي بقرار المالك 2026-12-14: «معاملة جديدة من المسودة» (the 'new'
+        // target: its radio and fields below stay in the code, unreachable). A batch without a transaction either links to
+        // an EXISTING transaction here, or continues on the new running-transaction screen (admin.html#tx_new/<batchId>).
+        var TARGET_KINDS = ['existing'];   // was ['existing', 'new']
+        if (TARGET_KINDS.indexOf(S.target) === -1) S.target = 'existing';
+        if (b && isUuid(b.id)) {
+          var np = el('p', 'docb-new-tx-link');
+          var na = el('a', 'btn btn-secondary btn-sm', T('target_new_moved_link'));
+          na.href = 'admin.html#tx_new/' + encodeURIComponent(b.id);
+          na.setAttribute('data-act', 'new-tx-link');
+          np.appendChild(na);
+          np.appendChild(el('span', 'text-sm text-muted', ' ' + T('target_new_moved')));
+          body.appendChild(np);
+        }
         var fs = el('div', 'docb-radios');
-        ['existing', 'new'].forEach(function (k) {
+        TARGET_KINDS.forEach(function (k) {
           var lab = el('label', 'check');
           var r = el('input'); r.type = 'radio'; r.name = 'docb-target'; r.value = k; r.checked = S.target === k; r.disabled = !editable;
           r.addEventListener('change', function () { if (r.checked) { S.target = k; paintTarget(); paintMatch(editable); scheduleSave(); } });

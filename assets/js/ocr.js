@@ -88,7 +88,8 @@
        #match-tx=, #batch=, #tx=). A comparison opened from here (compareReadings) still shows its report.
        --------------------------------------------------------------- */
     var LEGACY_PREF = 'marsa.ocr.legacyTools';
-    var DEEP_LINK_RE = /^#(new-tx$|match=|match-tx=|batch=|tx=)/i;
+    // مخفي بقرار المالك 2026-12-14: #new-tx is no deep link any more (ocr-match.js sends it to admin.html#tx_new)
+    var DEEP_LINK_RE = /^#(match=|match-tx=|batch=|tx=)/i;
     function syncOneScreen() {
       var b = document.body, box = $('ocr-legacy-tools');
       if (!b || !b.classList) return;

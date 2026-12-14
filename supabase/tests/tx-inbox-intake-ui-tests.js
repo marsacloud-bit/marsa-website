@@ -464,10 +464,11 @@ const btnIn = (n, cls) => n && n.querySelector('button.' + cls);
   check('selecting a packing list shows «معاملة جديدة من المختار (1)»; nothing written yet', () =>
     (v.root.querySelector('button.inbx-new-tx-sel') && v.root.querySelector('button.inbx-new-tx-sel').textContent === 'معاملة جديدة من المختار (1)' && !v.writes().length) || 'sel');
   v.root.querySelector('button.inbx-new-tx-sel').click(); await settle(20);
-  check('«معاملة جديدة»: inboxNewTransaction with the items and their versions; then «افتح مسودة المعاملة» → ocr.html#batch=<doc batch>', () => {
+  // owner decision 2026-12-14: the batch continues on the new running-transaction screen (#tx_new/<batchId>)
+  check('«معاملة جديدة»: inboxNewTransaction with the items and their versions; then «افتح مسودة المعاملة» → #tx_new/<doc batch>', () => {
     const c = v.writes(), a = v.root.querySelector('a.inbx-draft');
     return (c.length === 1 && c[0][0] === 'inboxNewTransaction' && J(c[0][2]) === J([I(4)]) && c[0][3][I(4)] === '1765300000000001'
-      && a && a.getAttribute('href') === 'ocr.html#batch=bbbbbbbb-0000-4000-8000-000000000001') || J(c);
+      && a && a.getAttribute('href') === '#tx_new/bbbbbbbb-0000-4000-8000-000000000001') || J(c);
   });
   v = await show();
   const ks = rowOf(v, I(5)).querySelector('select.inbx-kind-sel');

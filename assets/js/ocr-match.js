@@ -35,6 +35,18 @@
 (function () {
   'use strict';
 
+  // owner decision 2026-12-14: ONE «معاملة جديدة» (admin.html → جارية / منتهية). مخفي بقرار المالك 2026-12-14: the old
+  // reading start ocr.html#new-tx now sends the employee to the new running-transaction screen (admin.html#tx_new);
+  // openNewTx() below stays in the code, unreachable from the page
+  var NEW_TX_HREF = 'admin.html#tx_new';
+  function newTxRedirect() {
+    var loc = typeof window !== 'undefined' ? window.location : null;
+    if (!loc || !/^#new-tx$/i.test(loc.hash || '')) return false;
+    try { loc.replace(NEW_TX_HREF); } catch (e) { loc.href = NEW_TX_HREF; }
+    return true;
+  }
+  newTxRedirect();
+
   function ready(fn) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
     else fn();
@@ -82,30 +94,9 @@
       if (!st.draftSaved) return 'draft';
       return st.target === 'existing' ? 'approve' : 'create';
     }
-    // the panel → createDraftTransaction options { o } | { error: 'version' | 'client' | 'chassis' }
-    function draftPayload(st) {
-      st = st || {};
-      if (typeof st.version !== 'number' || !isFinite(st.version)) return { error: 'version' };
-      if (!isUuid(st.clientId)) return { error: 'client' };
-      var o = { version: st.version, newTransaction: { clientId: st.clientId, operation: st.operation === 'export' ? 'export' : 'import',
-        mode: ['sea', 'air', 'land'].indexOf(st.mode) !== -1 ? st.mode : 'sea' } };
-      if (st.roro) {
-        var ch = String(st.chassis || '').trim();
-        if (!ch) return { error: 'chassis' };
-        o.cargoUnitType = 'roro'; o.chassisNo = ch.slice(0, 40);
-        var pl = String(st.plate || '').trim();
-        if (pl) o.vehiclePlateNo = pl.slice(0, 20);
-      }
-      if (st.confirmClient) o.confirmClient = true;
-      if (st.idemKey) o.idemKey = st.idemKey;
-      return { o: o };
-    }
-    // one key per request signature: a retry of the same request replays, a changed one (other client / mode …) is new
-    function draftKey(prev, o, gen) {
-      var sig = JSON.stringify([o && o.newTransaction || null, o && o.cargoUnitType || null, o && o.chassisNo || null, o && o.vehiclePlateNo || null, !!(o && o.confirmClient)]);
-      if (prev && prev.sig === sig && prev.key) return prev;
-      return { sig: sig, key: typeof gen === 'function' ? gen() : null };
-    }
+    // the createDraftTransaction options and the one-key-per-request rule live in match-core.js (shared with the new
+    // running-transaction screen admin.html#tx_new, ops/tx-new.js, owner decision 2026-12-14); re-exported unchanged
+    var draftPayload = CORE.draftPayload, draftKey = CORE.draftKey;
     // the importer name to match against the clients: the B/L consignee, else the invoice buyer (first line, ≤ 300)
     function importerName(bl, inv) {
       var f = function (o, keys) { for (var i = 0; i < keys.length; i++) { var v = o && o[keys[i]]; if (typeof v === 'string' && v.trim()) return v; } return ''; };
@@ -2091,6 +2082,19 @@
       box.textContent = '';
       if (block === 'hide' && !(D && D.txId)) { box.hidden = true; return; }
       box.hidden = false;
+      // owner decision 2026-12-14: ONE «معاملة جديدة». مخفي بقرار المالك 2026-12-14: «إنشاء مسودة معاملة» (the new target,
+      // #ocr-mx-draft-btn → openDraft / confirmDraft / runDraft('new')) — kept in the code below, unreachable; the panel
+      // links to the new running-transaction screen instead (with this report's batch when one was already made).
+      // Linking to an EXISTING transaction (the save form, runDraft('existing')) stays as it is.
+      if (!(D && D.txId)) {
+        box.appendChild(el('h4', 'ocr-mx-draft-title', T('mx_draft_moved_title')));
+        box.appendChild(el('p', 'text-sm text-muted', T('mx_draft_moved')));
+        var nl = el('a', 'btn btn-secondary', T('mx_draft_moved_link'));
+        nl.href = 'admin.html#tx_new' + (D && D.target !== 'existing' && P.isUuid(D.batchId) ? '/' + encodeURIComponent(D.batchId) : '');   // a batch meant for an existing transaction is never resumed as a new one
+        nl.setAttribute('data-act', 'new-tx-link');
+        box.appendChild(nl);
+        return;
+      }
       box.appendChild(el('h4', 'ocr-mx-draft-title', T('mx_draft_title')));
       if (D && D.txId) {
         var p = el('p', 'ocr-mx-draft-done');
@@ -2746,7 +2750,8 @@
     }
     function routeHash() {
       if (MT && !/^#match-tx=/i.test(window.location.hash || '')) closeMatchTxMode();   // the focused mode ends with its link
-      if (/^#new-tx$/i.test(window.location.hash || '')) { openNewTx(); return; }
+      // مخفي بقرار المالك 2026-12-14: #new-tx → admin.html#tx_new (the old reading mode is no longer opened)
+      if (newTxRedirect()) return;
       if (NT) closeNewTx();
       var id = P.parseMatchId(window.location.hash);
       if (id) { if (!(S.saved.match && S.saved.match.id === id && S.result)) openSavedMatch(id); return; }

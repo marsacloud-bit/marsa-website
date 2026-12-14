@@ -790,9 +790,39 @@
   // Only when this user may upload there: the view is loaded and allowed, and a msgTriage role (inbox/today.js shows the
   // drop zone to triage roles only — e.g. a supervisor may create a transaction but not upload there). Else null: the
   // old reading page (ocr.html#new-tx) stays the primary «معاملة جديدة» action, as before.
+  // مخفي بقرار المالك 2026-12-14: no button uses it any more (newTxAsk below is the one entry); kept in the code
   function intakeHref() {
     var v = opsView('inbox_today');
     return v && canAny(opsRoleSet(v.allow)) && canAny(R.msgTriage) ? '#inbox_today' : null;
+  }
+  // owner decision 2026-12-14 (design §أ): ONE «معاملة جديدة» everywhere (dashboard, the old list, the register) asks ONE
+  // question — «معاملة جارية» (#tx_new: drop the documents, the server reads them) or «معاملة منتهية (أرشيف)»
+  // (#archive_entry/new: the new archive batch dialog). A user without a msgTriage role cannot upload through the inbox
+  // reading pipeline: «معاملة جارية» is shown disabled with the reason (no fallback path, owner decision).
+  function canNewTx() { return branchesFor(R.opsWriter).length > 0; }
+  function newTxAsk() {
+    if (!canNewTx()) return toast(t('txnew_no_branch'), 'error');
+    // a branch where this person may both create (opsWriter) and upload to the inbox (msgTriage), and the #tx_new module loaded
+    var runOk = !!opsView('tx_new') && branchesFor(R.opsWriter).some(function (b) { return canAt(b.id, R.msgTriage); });
+    var arcV = opsView('archive_entry'), arcOk = !!(arcV && canAny(opsRoleSet(arcV.allow)));
+    var pick = function (hash) { return function () { closeDialog(); go(hash); }; };
+    var choice = function (act, title, sub, ok, why, hash) {
+      var b = el('button', { type: 'button', class: 'btn btn-secondary adm-newtx-choice', 'data-act': act },
+        [el('span', { class: 'adm-newtx-choice-t', text: title }), el('span', { class: 'adm-newtx-choice-s', text: sub })]);
+      if (ok) b.addEventListener('click', pick(hash));
+      else b.disabled = true;
+      return el('div', { class: 'adm-newtx-opt' }, [b, !ok && why ? el('p', { class: 'adm-newtx-why', 'data-newtx-why': act, text: why }) : null]);
+    };
+    opsModal({
+      title: t('newtx_q_title'), noSubmit: true,
+      body: [
+        el('p', { class: 'adm-newtx-q', text: t('newtx_q') }),
+        el('div', { class: 'adm-newtx-choices', 'data-newtx-ask': '1' }, [
+          choice('new-tx-running', t('newtx_running'), t('newtx_running_sub'), runOk, t('newtx_no_role'), '#tx_new'),
+          choice('new-tx-archive', t('newtx_archive'), t('newtx_archive_sub'), arcOk, t('newtx_no_archive'), '#archive_entry/new')
+        ])
+      ]
+    });
   }
   function activeOrgName() {
     var o = (S.orgs || []).filter(function (x) { return x && x.org_id === S.orgId; })[0];
@@ -838,9 +868,10 @@
       query: parseHash().query, hashQuery: hashQuery,
       // owner decision 2026-11-18: the register (the merged «المعاملات») offers «معاملة جديدة» like the old list did;
       // null when the user may not create one (the same rule as the old list's button)
-      newTx: branchesFor(R.opsWriter).length > 0 ? function () { txNew(); } : null,
-      // owner message 2026-12-12 (1): where the primary «معاملة جديدة» goes (null → the old reading page stays primary)
-      intakeHref: branchesFor(R.opsWriter).length > 0 ? intakeHref() : null
+      // owner decision 2026-12-14: the one «معاملة جديدة» question (جارية / منتهية), not the manual form
+      newTx: canNewTx() ? function () { newTxAsk(); } : null,
+      // مخفي بقرار المالك 2026-12-14: the register no longer shows a separate «الوارد اليوم» / reading button (kept null)
+      intakeHref: null
     };
   }
   // '#search?container_no=MSCU1&status=transport&status=appointment' → { container_no: 'MSCU1', status: ['transport', 'appointment'] }
@@ -1441,6 +1472,8 @@
       var param = id && /^[A-Za-z0-9_.:@-]{1,80}$/.test(id) ? id : null;
       fn = function () { return renderOpsView(name, param); };
     }
+    // a detail route whose module is not loaded (e.g. #txv without ops/tx-view.js): the dashboard, never a stuck spinner
+    if (typeof fn !== 'function') { name = 'dashboard'; parent = 'dashboard'; id = null; setNav(parent); fn = renderDashboard; }
     Promise.resolve(fn(id)).then(function (html) {
       if (seq !== S.renderSeq) return;            // a newer navigation won
       if (html && html.nodeType) { view.textContent = ''; view.appendChild(html); }   // DOM views
@@ -1873,12 +1906,9 @@
       var actions = [];
       if (ops) {
         actions.push(el('a', { class: 'btn btn-ghost', href: '#requests', text: t('tdy_requests') }));
-        // owner message 2026-12-12 (1): ONE «معاملة جديدة» → «الوارد اليوم»; the old reading page stays as a small link
-        var inHref = intakeHref();
-        // (no inHref: the user cannot upload there → the old reading page stays the one main action, as before)
-        if (inHref) actions.push(el('a', { class: 'btn btn-sm btn-ghost', href: 'ocr.html#new-tx', 'data-act': 'new-tx-read', text: t('tdy_new_read_old') }));
-        actions.push(el('a', { class: 'btn btn-primary', href: inHref || 'ocr.html#new-tx', 'data-act': inHref ? 'new-tx-intake' : 'new-tx-read' },
-          [svgIcon('plus'), t(inHref ? 'tdy_new' : 'tdy_new_read')]));
+        // owner decision 2026-12-14: ONE «معاملة جديدة» → the جارية / منتهية question (newTxAsk).
+        // مخفي بقرار المالك 2026-12-14: «الطريقة القديمة (بالقراءة)» (ocr.html#new-tx) and the «الوارد اليوم» button
+        if (canNewTx()) actions.push(dBtn([svgIcon('plus'), t('tdy_new')], 'btn-primary', function () { newTxAsk(); }, { class: 'btn btn-primary', 'data-act': 'new-tx' }));
       }
       out.appendChild(el('div', { class: 'tdy-head' }, [
         el('div', null, [el('h1', { class: 'tdy-title', text: t('tdy_title') }), el('p', { class: 'tdy-sub', text: hello + t('tdy_sub_sep') + t('tdy_sub') })]),
@@ -2409,6 +2439,8 @@
     });
     return { good: good, bad: bad };
   }
+  // مخفي بقرار المالك 2026-12-14: the manual «إدخال يدوي» form — no UI button opens it any more (the one «معاملة جديدة»
+  // asks جارية / منتهية instead); kept in the code (the tests still drive it, and the owner may bring it back)
   function txNew() {
     var branches = branchesFor(R.opsWriter);
     if (!branches.length) return toast(t('txnew_no_branch'), 'error');
@@ -2828,13 +2860,10 @@
       var canNew = branchesFor(R.opsWriter).length > 0;
       // legacy step 8: the full register (advanced + column filters, attention, follow-up export) when its module is loaded
       var regLink = opsView('register') ? el('a', { class: 'btn btn-sm btn-ghost', href: '#register', 'data-act': 'open-register', text: opsT('lrpt.open_register', null, 'كشف المعاملات') }) : null;
-      // owner message 2026-12-12 (1): the primary «معاملة جديدة» opens «الوارد اليوم» when this user may upload there;
-      // the manual form stays as a small secondary «إدخال يدوي» (nothing removed)
-      var inHref = canNew ? intakeHref() : null;
+      // owner decision 2026-12-14: ONE «معاملة جديدة» → the جارية / منتهية question (newTxAsk).
+      // مخفي بقرار المالك 2026-12-14: the «الوارد اليوم» button and «إدخال يدوي» (txNew stays in the code, unreachable here)
       var acts = [regLink,
-        inHref ? el('a', { class: 'btn btn-sm btn-primary', href: inHref, 'data-act': 'new-tx-intake' }, [svgIcon('plus'), t('txnew_btn')]) : null,
-        canNew ? (inHref ? dBtn(t('txnew_manual'), 'btn-ghost', function () { txNew(); })
-          : dBtn([svgIcon('plus'), t('txnew_btn')], 'btn-primary', function () { txNew(); })) : null].filter(Boolean);
+        canNew ? dBtn([svgIcon('plus'), t('txnew_btn')], 'btn-primary', function () { newTxAsk(); }, { 'data-act': 'new-tx' }) : null].filter(Boolean);
       var out = frag(dHead(viewLabel('transactions'), t('transactions_sub'), acts.length ? acts : null));
       var multi = S.branches.length > 1;
       var tools = [filterSelect('transactions', 'status', t('col_op_status'), ownerStatusOptions(f.status))];
@@ -3455,6 +3484,9 @@
   }
   OPS.txTools = {
     prime: txPrime,
+    // مخفي بقرار المالك 2026-12-14: the manual «إدخال يدوي» form (txNew) has no button any more; kept callable here only
+    // (tests, and a later owner decision on shipments without a B/L) — no screen calls it
+    manualNew: function () { txNew(); },
     edit: function (txId, done) { txEdit(txId, done); },
     token: function (txId, done) { txToken(txId, done); },
     containerAdd: function (txId, done) { containerDialog(txId, null, done); },

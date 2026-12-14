@@ -12,7 +12,9 @@
      * payloadRows(R, pairs, correctedFn) — the rows saveDocumentMatch stores (ocr-match.js calls it too);
      * tagNote(note, tag) — the reviewer's note + the check-level line (stripped again by noteOfSaved);
      * savePayload(o) — the saveDocumentMatch options of a three-way match on a transaction;
-     * cleanOf(R) — the server rule of approve_transaction (v_clean, migration 20261127000100).
+     * cleanOf(R) — the server rule of approve_transaction (v_clean, migration 20261127000100);
+     * draftPayload(st) / draftKey(prev, o, gen) — the createDraftTransaction options of a new draft transaction (moved from
+       ocr-match.js; shared with the new running-transaction screen ops/tx-new.js, owner decision 2026-12-14).
    ES5, no DOM, no network.
    ========================================================================== */
 (function (root, factory) {
@@ -210,10 +212,35 @@
     return out;
   }
 
+  // the new-transaction panel → createDraftTransaction options { o } | { error: 'version' | 'client' | 'chassis' } (moved from
+  // ocr-match.js unchanged, owner decision 2026-12-14: the new running-transaction screen ops/tx-new.js uses the same rules)
+  function draftPayload(st) {
+    st = st || {};
+    if (typeof st.version !== 'number' || !isFinite(st.version)) return { error: 'version' };
+    if (!isUuid(st.clientId)) return { error: 'client' };
+    var o = { version: st.version, newTransaction: { clientId: st.clientId, operation: st.operation === 'export' ? 'export' : 'import',
+      mode: ['sea', 'air', 'land'].indexOf(st.mode) !== -1 ? st.mode : 'sea' } };
+    if (st.roro) {
+      var ch = String(st.chassis || '').trim();
+      if (!ch) return { error: 'chassis' };
+      o.cargoUnitType = 'roro'; o.chassisNo = ch.slice(0, 40);
+      var pl = String(st.plate || '').trim();
+      if (pl) o.vehiclePlateNo = pl.slice(0, 20);
+    }
+    if (st.confirmClient) o.confirmClient = true;
+    if (st.idemKey) o.idemKey = st.idemKey;
+    return { o: o };
+  }
+  // one key per request signature: a retry of the same request replays, a changed one (other client / mode …) is new
+  function draftKey(prev, o, gen) {
+    var sig = JSON.stringify([o && o.newTransaction || null, o && o.cargoUnitType || null, o && o.chassisNo || null, o && o.vehiclePlateNo || null, !!(o && o.confirmClient)]);
+    if (prev && prev.sig === sig && prev.key) return prev;
+    return { sig: sig, key: typeof gen === 'function' ? gen() : null };
+  }
   return {
     VERSION: 'mc-1', SLOTS: SLOTS.slice(), KIND_SLOT: KIND_SLOT, PAIRS: PAIRS, CHECK: CHECK, isUuid: isUuid,
     noteOfSaved: noteOfSaved, tagNote: tagNote, savedMatchIds: savedMatchIds, savedDiff: savedDiff, savedSummary: savedSummary,
     pickReadings: pickReadings, readingOf: readingOf, engineInput: engineInput, compute: compute, payloadRows: payloadRows,
-    cleanOf: cleanOf, savePayload: savePayload
+    cleanOf: cleanOf, savePayload: savePayload, draftPayload: draftPayload, draftKey: draftKey
   };
 });

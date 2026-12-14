@@ -153,16 +153,12 @@
     // system sorts them) when opsApi.intakeHref says this user may upload there; the old reading page and the manual form
     // stay as small secondary links («الطريقة القديمة (بالقراءة)», «إدخال يدوي»). No intakeHref (the view is missing or
     // the user has no upload role there) → the old reading page stays the primary action, as before.
+    // owner decision 2026-12-14: ONE «معاملة جديدة» (opsApi.newTx = admin.js newTxAsk: the جارية / منتهية question).
+    // مخفي بقرار المالك 2026-12-14: «الطريقة القديمة (بالقراءة)» (ocr.html#new-tx), «إدخال يدوي» and the «الوارد اليوم» button
     var canNew = typeof api.newTx === 'function';
-    var intakeHref = canNew && typeof api.intakeHref === 'string' && api.intakeHref ? api.intakeHref : null;
     var newTxBtn = canNew
-      ? U.btn(lt('new_tx_manual'), 'btn-ghost', function () { api.newTx(); }, { 'data-act': 'new-tx' }) : null;
-    var readTxBtn = canNew
-      ? el('a', { class: intakeHref ? 'btn btn-sm btn-ghost' : 'btn btn-sm btn-primary', href: 'ocr.html#new-tx', 'data-act': 'new-tx-read',
-        text: lt(intakeHref ? 'new_tx_read_old' : 'new_tx_read') }) : null;
-    var intakeBtn = intakeHref
-      ? el('a', { class: 'btn btn-sm btn-primary', href: intakeHref, 'data-act': 'new-tx-intake', text: lt('new_tx') }) : null;
-    root.appendChild(U.head(lt('reg_title'), lt('reg_sub'), [el('a', { class: 'btn btn-sm btn-ghost', href: '#attention_rules', text: lt('rules_link') }), newTxBtn, readTxBtn, intakeBtn].filter(Boolean)));
+      ? U.btn(lt('new_tx'), 'btn-primary', function () { api.newTx(); }, { 'data-act': 'new-tx' }) : null;
+    root.appendChild(U.head(lt('reg_title'), lt('reg_sub'), [el('a', { class: 'btn btn-sm btn-ghost', href: '#attention_rules', text: lt('rules_link') }), newTxBtn].filter(Boolean)));
     if (!K.hasFn(api, 'reportTransactions')) { root.appendChild(U.alertBox('warning', t('api_missing', { fn: 'reportTransactions' }))); return; }
     var bannerBox = el('div', { class: 'lrpt-banner-box', 'aria-live': 'polite' });
     var dftBox = el('div', { class: 'lrpt-dft-banner-box', 'aria-live': 'polite' });

@@ -406,3 +406,17 @@ a.adm-mini-row:focus-visible { outline: none; box-shadow: var(--ring); }
   .adm-team-card .card-header .btn-group { width: 100%; }
   .adm-team-card .card-header .btn-group .btn { flex: 1 1 auto; }
 }
+
+/* owner decision 2026-12-14: the one «معاملة جديدة» question (admin.js newTxAsk) — two large choices */
+.adm-newtx-q { margin: 0 0 .75rem; font-weight: 600; }
+.adm-newtx-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .75rem; }
+.adm-newtx-opt { display: flex; flex-direction: column; gap: .35rem; }
+.adm-newtx-choice { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; min-height: 5.5rem; padding: .9rem 1rem; text-align: start; white-space: normal; height: auto; }
+.adm-newtx-choice-t { font-size: 1.05rem; font-weight: 700; }
+.adm-newtx-choice-s { font-size: .85rem; font-weight: 400; opacity: .8; }
+.adm-newtx-choice:disabled { opacity: .55; cursor: not-allowed; }
+/* calm cards, not dark pills: plain surface, one accent on hover/focus */
+.btn.adm-newtx-choice { background: var(--surface, #fff); color: var(--text, #1F1C24); border: 1.5px solid var(--border-strong, #D6D0C7); border-radius: 14px; box-shadow: none; }
+.btn.adm-newtx-choice:not(:disabled):hover, .btn.adm-newtx-choice:focus-visible { background: var(--accent-soft, #EAF1F0); border-color: var(--accent, #2F6F6A); color: var(--text, #1F1C24); }
+.adm-newtx-choice-s { color: var(--muted, #67626E); opacity: 1; }
+.adm-newtx-why { margin: 0; font-size: .8rem; color: var(--danger, #b42318); }

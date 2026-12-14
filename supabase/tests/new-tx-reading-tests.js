@@ -37,25 +37,26 @@ const M = rd('assets/js/ocr-match.js');
 const REG = rd('assets/js/rpt/register.js');
 const fnBody = name => { const a = M.indexOf('function ' + name + '('); if (a < 0) return ''; const b = M.indexOf('\n    }\n', a); return M.slice(a, b); };
 
-// owner message 2026-12-12 (1): the one primary «معاملة جديدة» opens «الوارد اليوم» (opsApi.intakeHref); the reading page
-// (ocr.html#new-tx) stays — primary only when the user cannot upload there, else the small «الطريقة القديمة (بالقراءة)»
-check('register: «معاملة جديدة» → opsApi.intakeHref (#inbox_today); ocr.html#new-tx kept (primary only without intakeHref, else «new_tx_read_old»); the manual form a ghost «إدخال يدوي»', () =>
-  /href: 'ocr\.html#new-tx', 'data-act': 'new-tx-read'/.test(REG) && /class: intakeHref \? 'btn btn-sm btn-ghost' : 'btn btn-sm btn-primary', href: 'ocr\.html#new-tx'/.test(REG)
-  && /lt\(intakeHref \? 'new_tx_read_old' : 'new_tx_read'\)/.test(REG)
-  && /el\('a', \{ class: 'btn btn-sm btn-primary', href: intakeHref, 'data-act': 'new-tx-intake', text: lt\('new_tx'\) \}\)/.test(REG)
-  && /U\.btn\(lt\('new_tx_manual'\), 'btn-ghost'/.test(REG) || 'buttons');
+// owner decision 2026-12-14: ONE «معاملة جديدة» everywhere → the جارية / منتهية question (admin.js newTxAsk);
+// «الطريقة القديمة (بالقراءة)», «إدخال يدوي» and the «الوارد اليوم» button are hidden (their code kept)
+check('register: ONE «معاملة جديدة» (data-act new-tx → api.newTx); no ocr.html#new-tx / intake / manual buttons', () =>
+  /U\.btn\(lt\('new_tx'\), 'btn-primary', function \(\) \{ api\.newTx\(\); \}, \{ 'data-act': 'new-tx' \}\)/.test(REG)
+  && !/href: 'ocr\.html#new-tx'/.test(REG) && !/'new-tx-intake'/.test(REG) && !/lt\('new_tx_manual'\)/.test(REG) || 'buttons');
 const ADM = rd('assets/js/admin.js');
-check('admin.js: intakeHref() = #inbox_today only for a user who may open the view AND upload there (msgTriage); opsApi.intakeHref only with the right to create; «اليوم» shows ONE primary «معاملة جديدة» and the old page as a small link', () =>
-  /function intakeHref\(\) \{\s*var v = opsView\('inbox_today'\);\s*return v && canAny\(opsRoleSet\(v\.allow\)\) && canAny\(R\.msgTriage\) \? '#inbox_today' : null;/.test(ADM)
-  && /intakeHref: branchesFor\(R\.opsWriter\)\.length > 0 \? intakeHref\(\) : null/.test(ADM)
-  && /'btn btn-sm btn-ghost', href: 'ocr\.html#new-tx', 'data-act': 'new-tx-read', text: t\('tdy_new_read_old'\)/.test(ADM)
-  && /if \(inHref\) actions\.push\(el\('a', \{ class: 'btn btn-sm btn-ghost', href: 'ocr\.html#new-tx'/.test(ADM)
-  && /'btn btn-primary', href: inHref \|\| 'ocr\.html#new-tx', 'data-act': inHref \? 'new-tx-intake' : 'new-tx-read' \},\s*\[svgIcon\('plus'\), t\(inHref \? 'tdy_new' : 'tdy_new_read'\)\]/.test(ADM) || 'admin');
+check('admin.js: newTxAsk = two choices (#tx_new, #archive_entry/new), «معاملة جارية» disabled without msgTriage; dashboard / old list / opsApi.newTx all call it; no ocr.html#new-tx button', () =>
+  /function newTxAsk\(\)/.test(ADM) && /var runOk = !!opsView\('tx_new'\) && branchesFor\(R\.opsWriter\)\.some\(function \(b\) \{ return canAt\(b\.id, R\.msgTriage\); \}\);/.test(ADM)
+  && /choice\('new-tx-running', t\('newtx_running'\), t\('newtx_running_sub'\), runOk, t\('newtx_no_role'\), '#tx_new'\)/.test(ADM)
+  && /choice\('new-tx-archive', t\('newtx_archive'\), t\('newtx_archive_sub'\), arcOk, t\('newtx_no_archive'\), '#archive_entry\/new'\)/.test(ADM)
+  && /newTx: canNewTx\(\) \? function \(\) \{ newTxAsk\(\); \} : null/.test(ADM)
+  && (ADM.match(/function \(\) \{ newTxAsk\(\); \}, \{ (class: 'btn btn-primary', )?'data-act': 'new-tx' \}/g) || []).length === 2
+  && !/href: 'ocr\.html#new-tx'/.test(ADM) && !/'new-tx-intake'/.test(ADM) || 'admin');
 
 const route = fnBody('routeHash');
-check('routeHash: #new-tx first (opens the mode), any other hash leaves it', () =>
-  route.indexOf("/^#new-tx$/i") > 0 && route.indexOf('openNewTx()') > 0 && route.indexOf('if (NT) closeNewTx();') > route.indexOf('openNewTx()')
-  && route.indexOf('openNewTx()') < route.indexOf('parseMatchId') || route);
+check('routeHash: #new-tx is sent to admin.html#tx_new (openNewTx kept, not called); any other hash leaves the old mode', () =>
+  /var NEW_TX_HREF = 'admin\.html#tx_new';/.test(M) && /\n  newTxRedirect\(\);\n/.test(M)
+  && route.indexOf('if (newTxRedirect()) return;') > 0 && route.indexOf('openNewTx()') === -1
+  && route.indexOf('if (NT) closeNewTx();') > route.indexOf('newTxRedirect()')
+  && route.indexOf('newTxRedirect()') < route.indexOf('parseMatchId') || route);
 
 const open = fnBody('openNewTx');
 check('openNewTx: only for signed-in staff; hides the other sections, the declaration slot, the link-to-a-transaction form and the save button', () =>
