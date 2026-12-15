@@ -110,13 +110,14 @@ function page(cfg) {
   await check('sw.js does not precache 404.html (not a cached page)', () => !/'404\.html'/.test(rd('sw.js')));
 
   section('(c) download file names from the platform-name slug');
-  await check('MarsaI18n.brand()/brandFull()/brandSlug(): «مرساة» in ar, "Marsa" in en (owner 2026-12-14); marsa slug; MARSA_CONFIG.platformSlug / platformName / platformNameAr win', () => {
+  await check('MarsaI18n.brand()/brandFull()/brandSlug(): "Marsa" in ar and en, brandFull() "Marsa" (no «X — X»; owner 2026-12-14, later); marsa slug; MARSA_CONFIG.platformSlug / platformName / platformNameAr win', () => {
     const a = page().MarsaI18n, b = page({ platformSlug: 'Acme-1' }).MarsaI18n, c = page({ platformName: 'Port Ease' }).MarsaI18n, d = page({ platformName: 'مرفأ' }).MarsaI18n;
     const e = page({ platformName: 'Port Ease', platformNameAr: 'الميناء' }).MarsaI18n;
-    return (a.brand() === 'مرساة' && a.brand('ar') === 'مرساة' && a.brand('en') === 'Marsa'
-      && a.brandFull('ar') === 'مرساة — Marsa' && a.brandFull('en') === 'Marsa (مرساة)'
+    return (a.brand() === 'Marsa' && a.brand('ar') === 'Marsa' && a.brand('en') === 'Marsa'
+      && a.brandFull('ar') === 'Marsa' && a.brandFull('en') === 'Marsa'
       && a.brandSlug() === 'marsa' && b.brandSlug() === 'acme1' && c.brandSlug() === 'portease' && c.brand('en') === 'Port Ease' && d.brandSlug() === 'file'
-      && e.brand('ar') === 'الميناء' && e.brandFull('ar') === 'الميناء — Port Ease' && e.brandSlug() === 'portease')
+      && e.brand('ar') === 'الميناء' && e.brandFull('ar') === 'الميناء — Port Ease' && e.brandFull('en') === 'Port Ease (الميناء)' && e.brandSlug() === 'portease'
+      && c.brand('ar') === 'Port Ease' && c.brandFull('ar') === 'Port Ease')
       || J([a.brand(), a.brandFull('en'), a.brandSlug(), b.brandSlug(), c.brandSlug(), d.brandSlug(), e.brandFull('ar')]);
   });
   await check('rpt/export.js fileName: marsa-<report>-<stamp>.<ext>', () => {

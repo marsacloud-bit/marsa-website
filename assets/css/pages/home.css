@@ -418,7 +418,7 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 @media (max-width: 600px) { .h-sea { height: 110px; } .h-ship { width: 90px; bottom: 24px; } .h-ship-2 { width: 64px; bottom: 32px; } .h-gull { display: none; } }
 @media (prefers-reduced-motion: reduce) { .h-ship { inset-inline-start: 8%; } }
 
-/* the platform logo (owner 2026-11-24, name since 2026-12-14: «مرساة | Marsa»): a mark + the name from home.brand */
+/* the platform logo (owner 2026-11-24, name since 2026-12-14: "Marsa", English only): a mark + the name from home.brand */
 .h-logo { gap: 10px; text-decoration: none; color: var(--h-text); }
 .h-mark { width: 44px; height: 44px; flex: none; color: var(--h-accent); display: block; }
 .h-word { display: flex; flex-direction: column; line-height: 1.15; }
@@ -465,7 +465,7 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 /* room for the port story under the hero content (the crane must not hide behind the panel picture) */
 .h-hero { padding-bottom: 170px; }
 @media (max-width: 600px) { .h-hero { padding-bottom: 120px; } }
-/* the platform name (owner 2026-12-14: «مرساة — Marsa», was «البحر الأزرق — Blue Sea» from 2026-12-12): each name keeps its own direction (dir=auto) */
+/* the platform name (owner 2026-12-14: "Marsa", was «البحر الأزرق — Blue Sea» from 2026-12-12): each name keeps its own direction (dir=auto) */
 [data-brand] { unicode-bidi: isolate; }
 @media (max-width: 600px) { .h-word b[data-brand="full"] { font-size: 15px; } }
 @media (max-width: 380px) { .h-word b[data-brand="full"] { font-size: 13px; } }

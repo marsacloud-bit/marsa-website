@@ -199,7 +199,7 @@
   // «مرسى | MARSA — وصف» → «المكتب — وصف»; «من نحن | مرسى MARSA» → «من نحن | المكتب»; «المدونة» → «المدونة | المكتب»
   function titled(t, name) {
     // the bilingual name holds its own ' — ': collapse it first so it is not read as the title's separator
-    t = String(t).replace(fullRe(), I18N && typeof I18N.brand === 'function' ? I18N.brand() : 'مرساة');
+    t = String(t).replace(fullRe(), I18N && typeof I18N.brand === 'function' ? I18N.brand() : 'Marsa');
     var PLATFORM = new RegExp(brandRe() + '|مرسى|MARSA|Marsa');
     var bar = t.indexOf(' | '), dash = t.indexOf(' — ');
     if (bar > 0) {

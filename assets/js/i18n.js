@@ -35,14 +35,16 @@
   var SHARED_NS = { common: 1, nav: 1, banner: 1, footer: 1, err: 1, field: 1, label: 1, site: 1, stage: 1 };
   var pageDict = false;
   // Platform display name: the ONE source for every page (dictionaries write '{brand}').
-  // Owner decision 2026-12-14: the public name is «مرساة — Marsa» (it replaced «البحر الأزرق — Blue Sea» of
+  // Owner decision 2026-12-14 (later the same day): the public name is "Marsa" only, in English in both languages
+  // (no Arabic form, no bilingual «X — Y»); before that «مرساة — Marsa» (it replaced «البحر الأزرق — Blue Sea» of
   // 2026-12-12; the office / organization name is a separate setting and did not change). Short form per language
-  // (running text, '| title' suffixes) and a full bilingual form (hero, footer ©, <title>/og, manifest).
+  // (running text, '| title' suffixes) and a full form (hero, footer ©, <title>/og, manifest): just "Marsa" by
+  // default; bilingual only when MARSA_CONFIG sets two different names.
   // MARSA_CONFIG.platformName (English) / platformNameAr (Arabic) override the defaults.
   var CFG = window.MARSA_CONFIG || {};
   var BRAND_EN = CFG.platformName || 'Marsa';
   // only the English name configured: the Arabic UI shows it too, so the two languages never name two platforms
-  var BRAND_AR = CFG.platformNameAr || (CFG.platformName ? CFG.platformName : 'مرساة');
+  var BRAND_AR = CFG.platformNameAr || (CFG.platformName ? CFG.platformName : 'Marsa');
   var BRAND = BRAND_EN;   // latin source of the download slug below
   // File-name prefix of downloads ('marsa-<report>-<stamp>.xlsx'): MARSA_CONFIG.platformSlug, else derived from
   // the same platform name (latin letters / digits only, lower case); 'file' when the name has none.

@@ -37,11 +37,12 @@ window.MARSA_CONFIG = {
   environment: 'staging',
 
   // Optional (not set by default). The platform's public name, one source for every page (assets/js/i18n.js):
-  // platformName = the English name (default 'Marsa'), platformNameAr = the Arabic name (default 'مرساة').
+  // platformName = the English name (default 'Marsa'), platformNameAr = a separate Arabic name (default: none, the
+  // Arabic UI shows 'Marsa' too; owner 2026-12-14: the name is "Marsa" in English in both languages).
   // Set both together: platformName alone is used in the Arabic UI as well.
-  // The bilingual form («مرساة — Marsa» / "Marsa (مرساة)") is built from the two.
+  // Only when the two differ is a bilingual form («<Arabic> — <English>» / "<English> (<Arabic>)") built from them.
   // platformName: 'Marsa',
-  // platformNameAr: 'مرساة',
+  // platformNameAr: 'Marsa',
 
   // Optional. Initial UI language when the visitor has not chosen one
   // (localStorage 'marsa_lang' wins): 'ar' (default, RTL) | 'en'.
