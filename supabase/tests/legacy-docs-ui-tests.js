@@ -983,6 +983,29 @@ check('tx-legacy withDraftStep: the «مسودة» pre-step only while a draft; 
     && /t\.is_draft && !cancelled/.test(ad) && /tx_approval: 'اعتماد المعاملة'/.test(ad)) || 'stepper / chip';
 });
 
+check('tx-legacy stageList (client feedback 2026-12-15): a draft has ONE current stage with a small «مسودة» note under it (no pre-step); a detail equal to the label or to another step\'s name is not repeated', () => {
+  const c5 = { window: { MarsaI18n: I18N }, Intl, Date, Math, String, Object, Array, JSON, Number, parseInt, isFinite, isNaN, Promise, setTimeout, clearTimeout, encodeURIComponent };
+  c5.window.window = c5.window;
+  vm.createContext(c5); vm.runInContext(rd('assets/js/ops/tx-legacy.js'), c5);
+  const SL = c5.window.MarsaOps.legacyTx.pure.stageList;
+  const mk = (tag, a, kids) => ({ tag, a: a || {}, kids: [].concat(kids || []).filter(Boolean) });
+  const all = (n, f, out) => { out = out || []; if (n && typeof n === 'object') { if (f(n)) out.push(n); (n.kids || []).forEach(k => all(k, f, out)); } return out; };
+  const cls = (n, c) => (' ' + (n.a.class || '') + ' ').indexOf(' ' + c + ' ') !== -1;
+  const steps = [{ code: 'o_new', label_ar: 'جديدة', state: 'current', stages: ['new', 'in_progress'], detail: { code: 'new', label_ar: 'جديدة' } },
+    { code: 'o_active', label_ar: 'نشطة', state: 'todo', stages: ['customs_declaration'] },
+    { code: 'o_ub', label_ar: 'تحت الفوترة', state: 'todo', stages: ['under_billing'] }];
+  const d = SL(mk, [{ code: 'new', state: 'current' }], false, steps, true);
+  const cur = all(d, n => n.tag === 'li' && cls(n, 'is-current'));
+  const notDraft = SL(mk, [{ code: 'new', state: 'current' }], false, steps, false);
+  const ub = SL(mk, [], false, [{ code: 'o_ub', label_ar: 'تحت الفوترة', state: 'current', stages: ['operationally_complete', 'under_billing'], detail: { label_ar: 'منتهية تشغيليًا' } },
+    { code: 'o_x', label_ar: 'منتهية تشغيليًا', state: 'todo', stages: ['appointment'] }], false);
+  const inProg = SL(mk, [], false, [{ code: 'o_new', label_ar: 'جديدة', state: 'current', stages: ['new', 'in_progress'], detail: { label_ar: 'قيد العمل' } }], false);
+  const subs = n => all(n, x => x.tag === 'small' && cls(x, 'lx-step-sub') && !cls(x, 'lx-draft-sub')).map(x => x.a.text);
+  return (cur.length === 1 && all(d, n => cls(n, 'lx-draft-step')).length === 0 && all(cur[0], n => cls(n, 'lx-draft-sub')).map(x => x.a.text).join() === 'مسودة'
+    && subs(d).length === 0 && all(notDraft, n => cls(n, 'lx-draft-sub')).length === 0 && subs(ub).length === 0 && subs(inProg).join() === 'قيد العمل'
+    && /stageList\(el, d\.stages, !!d\.cancelled, d\.steps, !!tx\.is_draft && !d\.cancelled\)/.test(rd('assets/js/ops/tx-legacy.js'))) || J({ cur: cur.length, subs: [subs(d), subs(ub), subs(inProg)] });
+});
+
 /* ================================================================ async: pool */
 (async function () {
   section('pool (parallel reading, 3 at a time)');

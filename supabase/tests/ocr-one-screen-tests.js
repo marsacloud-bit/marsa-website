@@ -60,6 +60,13 @@ const dict = (() => {
   await check('ocr.html: the earlier tools are hidden, not deleted (match slots, the batch, #new-tx host, decl / appt sections)', () =>
     ['id="ocr-match-section"', 'id="ocr-match-slots"', 'id="ocr-match-run"', 'id="docb-section"', 'id="docb-root"', 'id="docb-pending"',
       'id="decl-section"', 'id="appt-section"', 'assets/js/doc-batch.js', 'assets/js/ocr-match.js'].every(x => html.indexOf(x) !== -1) || 'missing');
+  // owner decision 2026-12-15 (client feedback): one short line in sight; the long explanation behind a small «؟» (hidden by default)
+  await check('ocr.html: the hero lead is one short line + «؟»; the long lead and the three steps sit in #ocr-help (hidden, not deleted), toggled in ocr.js', () => {
+    const help = (html.match(/<div class="ocr-help" id="ocr-help" hidden>[\s\S]*?<\/ol>\s*<\/div>/) || [''])[0];
+    return (/<p class="lead"><span data-i18n="ocr\.lead_short">/.test(html) && /id="ocr-help-btn" aria-expanded="false" aria-controls="ocr-help"/.test(html)
+      && /data-i18n="ocr\.lead"/.test(help) && /class="ocr-how"/.test(help) && /data-i18n="ocr\.one_files_more"/.test(help)
+      && /\$\('ocr-help-btn'\)/.test(ocr) && /hp\.hidden = !hp\.hidden/.test(ocr) && dict.ar.lead_short.length < 60 && !!(dict.en.lead_short && dict.ar.help_btn && dict.en.help_btn)) || 'help';
+  });
   await check('dictionary: every data-i18n key of ocr.html in the ocr namespace exists in ar and en; the class labels too', () => {
     const keys = [];
     html.replace(/data-i18n="ocr\.([a-z0-9_]+)"/g, (m, k) => { keys.push(k); return m; });
@@ -140,7 +147,8 @@ const dict = (() => {
         engineMode: () => 'ai', $: id => ({ value: id === 'ocr-doc-type' ? 'auto' : 'ara+eng' }), isPdf: () => false, quickOn: () => true,
         sha256: f => Promise.resolve('h-' + f.name),
         processAiJob: jb => (failAll || jb.id === 'j1' ? Promise.reject(new Error('upstream')) : Promise.resolve({})),
-        finishAiJob(jb) { jb.status = 'done'; }, finishJob(jb) { jb.status = 'done'; } };
+        finishAiJob(jb) { jb.status = 'done'; }, finishJob(jb) { jb.status = 'done'; },
+        fixBlOrder() { return false; }, selectedTxBl: () => '' };   // the declaration B/L order check (feedback 2026-12-15)
       vm.createContext(c);
       vm.runInContext(`function newGate() { var g = {}; g.p = new Promise(function (resolve, reject) { g.reject = reject; }); g.p.catch(function () {}); return g; }
         function gated(p) { return cancelGate ? Promise.race([p, cancelGate.p]) : p; }` + ocr.slice(i, j) + ';this.runQueue = runQueue;', c);

@@ -137,8 +137,8 @@
         </nav>
         <p class="lg-kicker" data-i18n="login.v2Kicker">تسجيل الدخول</p>
         <h1 id="page-title" data-i18n="login.v2Hello">أهلًا بك من جديد</h1>
-        <p class="lead lg-lead" data-i18n="login.v2Lead">ادخل لمتابعة معاملاتك ومستنداتك، أو لإدارة عمل المكتب بحسب صلاحياتك.</p>
-        <ul class="lg-points">
+        <p class="lead lg-lead" data-i18n="login.v2Lead">ادخل ببريدك وكلمة المرور.</p>
+        <ul class="lg-points" hidden>
           <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h12"/></svg><span data-i18n="login.v2Pt1">حالة كل معاملة ومرحلتها في مكان واحد</span></li>
           <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg><span data-i18n="login.v2Pt2">المستندات والفواتير محفوظة ومرتبة</span></li>
           <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span data-i18n="login.v2Pt3">دخول آمن، وكل حساب يرى ما يخصه فقط</span></li>
@@ -169,7 +169,7 @@
           <!-- ===== LOADING (session check; avoids a form flash before a PWA redirect) ===== -->
           <div class="auth-loading" data-auth-view="loading" role="status" aria-busy="true" hidden>
             <span class="auth-spinner" aria-hidden="true"></span>
-            <span class="text-muted text-sm" data-i18n="login.loading">جارٍ التحقق من الجلسة…</span>
+            <span class="text-muted text-sm" data-i18n="login.loading">لحظة…</span>
           </div>
 
           <!-- ===== DEMO (no online config) ===== -->
@@ -318,12 +318,19 @@
                 <p class="mb-0 fw-bold"><span dir="ltr" data-session-email></span></p>
               </div>
             </div>
+            <!-- «متابعة» is renamed by auth.js after my_context (office / portal); never routes on its own (shared computers) -->
             <div class="btn-group mt-3">
-              <button class="btn btn-primary" type="button" data-continue data-i18n="login.continue">متابعة إلى بوابتي</button>
-              <button class="btn btn-ghost" type="button" data-sign-out data-i18n="login.signOut">تسجيل الخروج</button>
-              <button class="btn btn-ghost" type="button" data-sign-out-all data-i18n="login.signOutAll">تسجيل الخروج من كل الأجهزة</button>
-              <button class="btn btn-ghost" type="button" data-go-security data-i18n="login.securityOpen">أمان الحساب</button>
+              <button class="btn btn-primary" type="button" data-continue data-i18n="login.continue">متابعة</button>
             </div>
+            <p class="lg-not-you mt-3 mb-0"><span class="text-muted text-sm" data-i18n="login.notYou">ليس حسابك؟</span>
+              <button class="btn btn-ghost" type="button" data-sign-out data-i18n="login.signOut">تسجيل الخروج</button></p>
+            <details class="lg-more mt-3">
+              <summary data-i18n="login.moreOptions">خيارات أخرى</summary>
+              <div class="btn-group mt-2">
+                <button class="btn btn-ghost" type="button" data-sign-out-all data-i18n="login.signOutAll">تسجيل الخروج من كل الأجهزة</button>
+                <button class="btn btn-ghost" type="button" data-go-security data-i18n="login.securityOpen">أمان الحساب</button>
+              </div>
+            </details>
           </div>
 
           <!-- ===== TWO-STEP VERIFICATION (TOTP): code challenge or enrollment (assets/js/mfa.js) ===== -->
@@ -429,9 +436,11 @@
               </div>
             </div>
 
-            <!-- staff panel: shared by the three tiers; auth.js swaps the title / lead / button text (data-tier-*) -->
+            <!-- staff panel: shared by the three tiers; auth.js swaps the title / lead / button text (data-tier-*).
+                 Tiers off (MARSA_CONFIG.loginTiers not true, the default): ONE «دخول» form, the tablist hidden,
+                 auth.js makes this a region labelled by #staff-title -->
             <div class="tab-panel" role="tabpanel" id="staff" aria-labelledby="tab-staff">
-              <h3 class="auth-h" data-tier-title data-i18n="login.staffTitle">دخول الموظفين</h3>
+              <h3 class="auth-h" id="staff-title" data-tier-title data-i18n="login.staffTitle">دخول الموظفين</h3>
               <p class="text-muted text-sm" data-tier-lead data-i18n="login.staffLead">حسابات الموظفين تُنشأ بدعوة من مدير المؤسسة أو الفرع، والصلاحيات تحددها عضويتك في المؤسسة والفرع. لا يوجد تسجيل ذاتي للموظفين.</p>
               <form class="form" id="staff-signin-form" data-auth-form novalidate>
                 <div class="form-group">
@@ -491,7 +500,7 @@
             </p>
             <!-- back from the client panel to the office tiers -->
             <p class="lg-client-link" data-team-link-row hidden>
-              <button class="link-btn" type="button" data-go-team data-i18n="login.teamLink">من فريق المكتب؟ عُد إلى دخول المؤسسة والإدارة والموظفين</button>
+              <button class="link-btn" type="button" data-go-team data-i18n="login.teamLink">من فريق المكتب؟ عُد إلى دخول الفريق</button>
             </p>
           </div>
 

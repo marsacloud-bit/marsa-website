@@ -44,6 +44,8 @@
 
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
   var FILTERS = ['today', 'pending', 'confirmed', 'duplicate', 'known', 'hidden'];
+  // owner decision 2026-12-15: 3 filters in sight, the rest under «المزيد» (the same values and RPC filters)
+  var MORE_FILTERS = { duplicate: 1, known: 1, hidden: 1 };
   var SOURCES = ['manual', 'email', 'whatsapp'];
   var VIAS = ['picker', 'camera', 'drop', 'folder', 'paste', 'share', 'forward'];
   // the kinds staff may set (app.document_kinds() subset of the inbox); the words are inbx.kind_<k>
@@ -59,6 +61,7 @@
   var BRANCH_KEY = 'marsa_inbox_branch';
 
   var ST = { filter: 'today', source: '', mine: false };
+  var MAIL_ON = false;      // «إيميل المعاملات» is on (told by mailbox.js): the «من الإيميل» chip shows only then (or with e-mail rows)
   var CHOSEN = {};          // item id → {id, ref} picked by staff (a candidate or the search)
   var SEL = {};             // item id → true (selected for «معاملة جديدة»)
   var UP = { rows: [], batch: 0, last: 0 };   // «الملفات المضافة الآن» of this session
@@ -286,9 +289,20 @@
     var branches = triage ? triageBranches(api) : [];
     var branchState = { id: branches.length === 1 ? branches[0].id : savedBranch(branches) };
     var items = [], counts = null, day = null;
+    MAIL_ON = false;        // told again by mailbox.js for this org
 
     var addBtn = triage ? u.btn(T('add_docs'), 'btn-primary inbx-add', function () { var h = intake && intake._intake; if (h) h.pickFiles(); }) : null;
-    var head = u.head(T('title'), T('sub'), addBtn ? [addBtn] : null);
+    // owner decision 2026-12-15: no explanation paragraph under the title — a small «؟» opens it (hidden by default)
+    var help = el('div', { class: 'inbx-help text-sm text-muted', id: 'inbx-help', hidden: true }, [
+      el('p', { text: T('sub') }), el('p', { text: T('drop_hint_full') }),
+      el('ul', { class: 'inbx-help-list' }, [el('li', { text: T('help_dup') }), el('li', { text: T('help_known') }), el('li', { text: T('help_saved') })])]);
+    var helpBtn = el('button', { type: 'button', class: 'btn btn-sm btn-ghost inbx-help-btn', 'aria-expanded': 'false', 'aria-controls': 'inbx-help',
+      'aria-label': T('help_btn'), title: T('help_btn'), text: T('help_icon') });
+    helpBtn.addEventListener('click', function () {
+      help.hidden = !help.hidden;
+      helpBtn.setAttribute('aria-expanded', String(!help.hidden));
+    });
+    var head = u.head(T('title'), null, addBtn ? [helpBtn, addBtn] : [helpBtn]);
     var dateP = el('p', { class: 'inbx-date text-sm text-muted', text: dateLine(riyadhDay()) });
     head.querySelector('.ops-head-main').appendChild(dateP);
     var notes = el('div', { class: 'inbx-notes', 'aria-live': 'polite' });
@@ -301,7 +315,7 @@
     var body = el('div', { class: 'inbx-list-body' });
     // owner message 2026-12-12 (3): the upload place is the first thing staff see — «إيميل المعاملات» comes after it
     // (mailbox.js shows only a small «… (متوقف) — الإعدادات» link while the mailbox is not on)
-    [head, notes, intake, upBox, mailHost, tiles, bar, selBar, body].forEach(function (n) { if (n) root.appendChild(n); });
+    [head, help, notes, intake, upBox, mailHost, tiles, bar, selBar, body].forEach(function (n) { if (n) root.appendChild(n); });
     if (!triage) notes.appendChild(u.alertBox('info', T('no_intake_role')));
     branchState.onChange = function () {
       if (!branchState.id || !PENDING.length) return;
@@ -485,24 +499,36 @@
       u.clear(tiles);
       var c = counts || {};
       function n(k) { return c[k] == null ? null : num(c[k]); }
-      tiles.appendChild(u.kpi(T('cnt_pending'), n('pending'), 'warning'));
+      // «تنتظرك» (cnt_pending) is the total of the others: not drawn (owner 2026-12-15); «تُقرأ الآن» only when not 0
       tiles.appendChild(u.kpi(T('cnt_ready'), c.ready == null ? null : num(c.ready) + num(c.check), 'success'));
       tiles.appendChild(u.kpi(T('cnt_choose'), c.choose == null ? null : num(c.choose) + num(c.new_tx), 'warning'));
       tiles.appendChild(u.kpi(T('cnt_failed'), n('failed'), 'danger'));
-      tiles.appendChild(u.kpi(T('cnt_reading'), n('reading'), 'info'));
+      if (n('reading')) tiles.appendChild(u.kpi(T('cnt_reading'), n('reading'), 'info'));
     }
+    var mailShown = null;   // whether the bar now holds «من الإيميل» (the bar is redrawn only when this changes)
+    function mailWanted() { return MAIL_ON || ST.source === 'email' || items.some(function (x) { return x && x.source === 'email'; }); }
     function drawBar() {
       u.clear(bar);
-      var chips = el('div', { class: 'inbx-chips', role: 'group', 'aria-label': T('flt_aria') }, FILTERS.map(function (f) {
+      function chip(f) {
         var b = el('button', { type: 'button', class: 'chip inbx-chip' + (ST.filter === f ? ' is-active' : ''), 'aria-pressed': String(ST.filter === f), 'data-filter': f, text: T('flt_' + f) });
         b.addEventListener('click', function () { ST.filter = f; drawBar(); load(); });
         return b;
-      }));
-      // «من الإيميل»: the e-mail rows only (the same source filter as the select)
+      }
+      var chips = el('div', { class: 'inbx-chips', role: 'group', 'aria-label': T('flt_aria') },
+        FILTERS.filter(function (f) { return !MORE_FILTERS[f]; }).map(chip));
+      // «المزيد»: «وصل من قبل», «في معاملة من قبل», «المخفي» (open when one of them is the current view)
+      var more = el('details', { class: 'inbx-more' }, [
+        el('summary', { class: 'chip inbx-chip inbx-more-sum' + (MORE_FILTERS[ST.filter] ? ' is-active' : ''), text: T('flt_more') }),
+        el('div', { class: 'inbx-more-list' }, FILTERS.filter(function (f) { return MORE_FILTERS[f]; }).map(chip))]);
+      if (MORE_FILTERS[ST.filter]) more.open = true;
+      chips.appendChild(more);
+      // «من الإيميل»: the e-mail rows only (the same source filter as the select); shown only while the mailbox is on,
+      // the e-mail filter is set, or e-mail rows are listed (owner 2026-12-15: hidden while the mailbox intake is off)
       var mailChip = el('button', { type: 'button', class: 'chip inbx-chip inbx-chip-mail' + (ST.source === 'email' ? ' is-active' : ''), 'aria-pressed': String(ST.source === 'email'),
         'data-filter': 'email', text: T('mail_chip') });
       mailChip.addEventListener('click', function () { ST.source = ST.source === 'email' ? '' : 'email'; drawBar(); load(); });
-      chips.appendChild(mailChip);
+      mailShown = mailWanted();
+      if (mailShown) chips.appendChild(mailChip);
       var src = u.select('source', T('f_source'), [['', T('all_sources')]].concat(SOURCES.map(function (s) { return [s, T('src_' + (s === 'manual' ? 'manual_plain' : s))]; })),
         ST.source, function (v) { ST.source = v; drawBar(); load(); });
       var mine = el('input', { type: 'checkbox', name: 'mine', class: 'inbx-mine' });
@@ -531,6 +557,7 @@
           day = String(d.day).slice(0, 10); dateP.textContent = dateLine(day);
         }
         Object.keys(SEL).forEach(function (id) { if (!items.some(function (x) { return x.id === id && x.can_new_tx; })) delete SEL[id]; });
+        if (mailWanted() !== mailShown) drawBar();
         drawTiles(); drawList(); drawSel();
         if (items.some(function (x) { return x.display === 'reading'; })) startReading();
       });
@@ -576,7 +603,7 @@
     function kindNode(it) {
       var word = kindWord(it.kind) + (it.kind === 'customs_declaration' && it.declaration_stage && has('stage_' + it.declaration_stage) ? ' — ' + T('stage_' + it.declaration_stage) : '');
       var kids = [el('span', { class: 'inbx-kind-w', text: word })];
-      if (it.kind_source === 'staff') kids.push(el('span', { class: 'text-xs text-muted inbx-kind-staff', text: ' (' + T('kind_by_staff') + ')' }));
+      // «(اختاره الموظف)» is no longer drawn (owner 2026-12-15: fewer words in the row; the key stays)
       if (EDIT_KIND[it.display] && triage) {
         var s = el('select', { class: 'form-control is-sm inbx-kind-sel', name: 'kind', 'aria-label': T('kind_change') },
           [el('option', { value: '', text: T('kind_change') })].concat(KINDS.map(function (k) { return el('option', { value: k, text: kindWord(k) }); })));
@@ -636,7 +663,7 @@
       } else if (!list(s.candidates).length) {
         kids.push(el('span', { class: 'text-sm text-muted', text: T('suggest_none') }));
       }
-      if (it.display === 'failed') kids.push(el('span', { class: 'text-xs text-muted inbx-failed-hint', text: T('failed_hint') }));
+      // failed_hint is no longer drawn: «إعادة القراءة» / «حفظ كمرفق فقط» say it (owner 2026-12-15; the key stays)
       var cands = list(s.candidates).filter(function (c) { return c && !(s.transaction_id && c.transaction_id === s.transaction_id && !chosen); });
       if (cands.length && !chosen) {
         kids.push(el('span', { class: 'text-xs text-muted inbx-cand-t', text: T('cand_title') }));
@@ -686,11 +713,12 @@
         // the button says what «تأكيد» really does: a customs declaration / an appointment card is also approved on the
         // transaction (inbox_confirm), so its label and the line under it say so BEFORE the click (UI/UX quick win)
         var ck = it.kind === 'customs_declaration' && it.declaration_stage === 'final' ? '' : (CONFIRM_KIND[it.kind] || '');   // a final declaration is only saved
-        var c = u.btn(T('confirm' + ck), 'btn-primary inbx-confirm', function () { confirmIt(it, target, 'apply', c); });
+        // owner 2026-12-15: «حفظ في {ref}» — the button itself names the transaction (a title does not show on touch)
+        var c = u.btn(ck ? T('confirm' + ck) : (target && target.ref ? T('confirm', { ref: target.ref }) : T('confirm_plain')), 'btn-primary inbx-confirm', function () { confirmIt(it, target, 'apply', c); });
         c.disabled = !target;
         if (target) c.setAttribute('title', T('confirm_title', { ref: target.ref || '' }));
         out.push(c);
-        if (target) out.push(el('span', { class: 'text-xs text-muted inbx-confirm-note', text: T('confirm_note' + ck, { ref: target.ref || '' }) }));
+        if (target && ck) out.push(el('span', { class: 'text-xs text-muted inbx-confirm-note', text: T('confirm_note' + ck, { ref: target.ref || '' }) }));
       }
       // «معاملة جديدة»: whenever the server allows it (also when a closed / importer-only match is shown: a new shipment
       // may reuse a container number, DEC-02); the main button only when nothing was found
@@ -831,7 +859,8 @@
     }
 
     drawUp(); drawTiles(); drawBar();
-    if (mailHost) Ops.inboxMailbox.mount(mailHost, api, { onChange: function () { if (sc.alive()) load(); } });
+    if (mailHost) Ops.inboxMailbox.mount(mailHost, api, { onChange: function () { if (sc.alive()) load(); },
+      onBox: function (box) { MAIL_ON = !!(box && box.enabled); if (sc.alive() && mailWanted() !== mailShown) drawBar(); } });
     var first = load();
     if (triage) startReading();
     if (HANDOFF && triage) { var h = HANDOFF; HANDOFF = null; ingest(h.entries, h.via); }
@@ -847,6 +876,6 @@
       sourceWord: sourceWord, viaWord: viaWord, fmtCtr: fmtCtr, targetOf: targetOf, filterOf: filterOf, riyadhDay: riyadhDay,
       hijriDay: hijriDay, dateLine: dateLine, mailWhen: mailWhen, mailOf: mailOf, resultWords: resultWords, upSummary: upSummary, triageBranches: triageBranches,
       _state: function () { return { ST: ST, CHOSEN: CHOSEN, SEL: SEL, UP: UP, PENDING: PENDING }; },
-      _reset: function () { ST.filter = 'today'; ST.source = ''; ST.mine = false; CHOSEN = {}; SEL = {}; UP.rows = []; UP.batch = 0; UP.last = 0; HANDOFF = null; PENDING = []; SHARE_BUSY = false; } }
+      _reset: function () { ST.filter = 'today'; ST.source = ''; ST.mine = false; MAIL_ON = false; CHOSEN = {}; SEL = {}; UP.rows = []; UP.batch = 0; UP.last = 0; HANDOFF = null; PENDING = []; SHARE_BUSY = false; } }
   };
 })();

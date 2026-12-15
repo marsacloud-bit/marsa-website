@@ -10,6 +10,12 @@
   a message naming the right tab with a button to it. A tier is enforced only after a tab click / keyboard selection or on
   the new #org / #management links — the legacy #staff link, no hash and the e-mail code login route by the user's own tiers;
   the tier check runs after the two-step step (aal2); userTiers trusts my_context's is_owner (fallback only when absent). Static checks + login.html / main.js / auth.js in jsdom (fake MarsaApi).
+  One office-team form (owner, 15 Dec 2026, client feedback): the tier tabs are hidden unless MARSA_CONFIG.loginTiers === true
+  (the tier suite above runs with the switch on, so the hidden code stays covered); by default ONE «دخول» form routes by role
+  from my_context (no tier ever enforced), #staff is a region labelled by #staff-title, sign-outs / invite-dismiss / a two-step
+  cancel return to the team form (the client form only after a client-form sign-in), «متابعة» names the office or the portal.
+  ?from=platform: Marsa branding (body data-site-contact-only before site-profile.js), links to index.html, kept by cleanUrl,
+  and only a platform admin who is also staff (no safe ?next=) lands on platform.html.
   usage: NODE_PATH=<deps>/node_modules node supabase/tests/login-v2-tests.js [/path/to/marsa-website] [--quiet]
 */
 'use strict';
@@ -103,6 +109,15 @@ check('auth.js: the Arabic fallback equals the dictionary for the tier texts; pr
   const bad = keys.filter(k => { const m = new RegExp('\\n    ' + k + ": '([^']*)',").exec(auth); return !m || m[1] !== D.ar[k]; });
   return (bad.length === 0 && !/preferStaff/.test(auth) && /function routeByRole\(expectTier\)/.test(auth)) || J(bad);
 });
+check('one office-team form: the new texts in ar and en; the auth.js Arabic fallbacks equal the dictionary; the switch is off by default', () => {
+  const keys = ['teamTitle', 'teamLead', 'teamBtn', 'continue', 'continueStaff', 'continuePortal'];
+  const both = keys.concat(['notYou', 'moreOptions']).filter(k => !D.ar[k] || !D.en[k]);
+  const bad = keys.filter(k => { const m = new RegExp('\\n    ' + k + ": '([^']*)',").exec(auth); return !m || m[1] !== D.ar[k]; });
+  return (both.length === 0 && bad.length === 0 && D.ar.teamBtn === 'دخول' && D.ar.continueStaff === 'متابعة إلى مكتبك' && D.ar.continuePortal === 'متابعة إلى بوابتي'
+    && /var TIERS_ON = !!\(window\.MARSA_CONFIG && window\.MARSA_CONFIG\.loginTiers === true\);/.test(auth)
+    && /<h3 class="auth-h" id="staff-title" data-tier-title/.test(html)
+    && /<details class="lg-more[^"]*">\s*<summary data-i18n="login\.moreOptions">[\s\S]*data-sign-out-all[\s\S]*data-go-security[\s\S]*<\/details>/.test(html)) || J({ both, bad });
+});
 check('ES5 only in auth.js and the login dictionary', () => {
   const bad = [['auth', auth], ['dict', dict]].filter(([, src]) => /=>|`|\blet\s|\bconst\s/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/'(?:[^'\\\n]|\\.)*'/g, "''")));
   return bad.length === 0 || bad.map(b => b[0]).join(', ');
@@ -146,11 +161,14 @@ function boot(o) {
   const dom = new JSDOM(html, { url: 'https://marsa.test/login.html' + (o.search || '') + (o.hash || ''), runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window, calls = { replace: [], signIn: [], signOut: 0, ctx: 0 };
   try { if (o.lang === 'en') w.localStorage.setItem('marsa_lang', 'en'); } catch (e) { /* ignore */ }
-  w.MARSA_CONFIG = {};
+  // the tier suite runs with the hidden switch on (owner 2026-12-15: off by default); the one-form suite passes config: {}
+  w.MARSA_CONFIG = o.config || { loginTiers: true };
   w.MarsaApi = {
     isOnline: () => true, isMisconfigured: () => false, onAuth: () => () => {},
     ready: () => Promise.resolve({ data: {}, error: null }),
-    getSession: () => Promise.resolve({ data: null, error: null }),
+    getSession: () => Promise.resolve({ data: o.session ? { user: { email: 'me@example.com' } } : null, error: null }),
+    isStaff: () => Promise.resolve({ data: (o.memberships || []).some(m => m.role !== 'client'), error: null }),
+    signOutEverywhere: () => { calls.signOut++; return Promise.resolve({ data: null, error: null }); },
     signIn: (e) => { calls.signIn.push(e); return Promise.resolve({ data: { user: { email: e } }, error: null }); },
     signOut: () => { calls.signOut++; return Promise.resolve({ data: null, error: null }); },
     myContext: () => { calls.ctx++; return Promise.resolve({ data: { memberships: o.memberships || [], is_platform_admin: !!o.platform }, error: null }); },
@@ -180,6 +198,11 @@ function boot(o) {
     vis: s => { const e = $(s); return !!e && !e.hidden && !e.closest('[hidden]'); },
     msg: () => $('[data-auth-msg-text]').textContent,
     async clickTab(id) { $('#' + id).click(); await this.settle(5); },
+    async signInClient(email) {
+      $('#ci-email').value = email || 'person@example.com'; $('#ci-password').value = 'Secret123';
+      $('#client-signin-form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+      await this.settle(40);
+    },
     async signInStaff(email) {
       $('#st-email').value = email || 'person@example.com'; $('#st-password').value = 'Secret123';
       $('#staff-signin-form').dispatchEvent(new w.Event('submit', { cancelable: true }));
@@ -364,8 +387,124 @@ async function secDom() {
   });
 }
 
+/* ------------------------------------------------------------------ one office-team form (default: MARSA_CONFIG.loginTiers not true) */
+async function secOneForm() {
+  if (!JSDOM) return;
+  const acheck = (name, fn) => acheckTop('[' + ORDER + ' · one form] ' + name, fn);
+  const OFF = {};
+  await acheck('tabs hidden; #staff is a region labelled by #staff-title; #org / #management / #staff / no hash → the one «دخول» form', async () => {
+    const out = [];
+    for (const h of ['', '#org', '#management', '#staff']) {
+      const p = boot({ hash: h, config: OFF }); await p.settle();
+      out.push([p.errors.length, p.vis('[data-tiers]'), p.vis('#staff'), p.vis('#client'), p.$('#staff').getAttribute('role'), p.$('#staff').getAttribute('aria-labelledby'),
+        p.$('[data-tier-title]').textContent, p.$('[data-tier-btn]').textContent, p.vis('[data-client-link-row]')].join('|'));
+    }
+    const want = '0|false|true|false|region|staff-title|دخول فريق المكتب|دخول|true';
+    return out.every(x => x === want) || J(out);
+  });
+  await acheck('the e-mail code block shows whenever the code login is on, even on #org', async () => {
+    const p = boot({ hash: '#org', otpOn: true, config: OFF }); await p.settle();
+    return !p.$('[data-otp]').hidden || 'otp hidden';
+  });
+  await acheck('no tier is enforced: owner / org admin / branch manager / clerk on #org, #management or no hash → routed by role, never signed out', async () => {
+    const out = [];
+    for (const [k, h] of [['owner', '#org'], ['orgAdmin', '#org'], ['bm', '#org'], ['clerk', '#org'], ['owner', '#management'], ['clerk', ''], ['sup', '#staff']]) {
+      const p = boot({ hash: h, memberships: ROLES[k], config: OFF }); await p.settle(); await p.signInStaff(); out.push(k + h + '=' + p.calls.signOut + ':' + p.calls.replace.join(','));
+    }
+    return J(out) === J(['owner#org=0:admin.html#team', 'orgAdmin#org=0:admin.html#dashboard', 'bm#org=0:admin.html#dashboard', 'clerk#org=0:admin.html#dashboard',
+      'owner#management=0:admin.html#team', 'clerk=0:admin.html#dashboard', 'sup#staff=0:admin.html#dashboard']) || J(out);
+  });
+  await acheck('a safe ?next= wins, an unsafe one is ignored', async () => {
+    const a = boot({ search: '?next=admin.html%23transactions', memberships: ROLES.clerk, config: OFF }); await a.settle(); await a.signInStaff();
+    const b = boot({ search: '?next=https%3A%2F%2Fevil.example%2F', memberships: ROLES.clerk, config: OFF }); await b.settle(); await b.signInStaff();
+    return (J(a.calls.replace) === J(['admin.html#transactions']) && J(b.calls.replace) === J(['admin.html#dashboard'])) || J([a.calls.replace, b.calls.replace]);
+  });
+  await acheck('two-step first: the code screen before any routing, then admin', async () => {
+    const p = boot({ hash: '#org', memberships: ROLES.bm, mfa: true, config: OFF }); await p.settle(); await p.signInStaff();
+    const before = p.calls.challenge === 1 && p.calls.replace.length === 0 && p.calls.signOut === 0;
+    p.calls.mfaDone = true; p.calls.mfaOpts.onDone(); await p.settle(40);
+    return (before && p.calls.signOut === 0 && J(p.calls.replace) === J(['admin.html#dashboard'])) || J(p.calls);
+  });
+  await acheck('a client on the team form → the «not staff» notice, then portal.html', async () => {
+    const p = boot({ memberships: ROLES.client, config: OFF }); await p.settle(); await p.signInStaff();
+    const noticed = p.msg() === D.ar.notStaff && p.calls.replace.length === 0;
+    await p.settle(1900);
+    return (noticed && J(p.calls.replace) === J(['portal.html'])) || J({ c: p.calls, m: p.msg() });
+  });
+  await acheck('?from=platform: Marsa branding (contact-only body), brand / back / breadcrumb → index.html', async () => {
+    const p = boot({ search: '?from=platform', config: OFF }); await p.settle();
+    const hrefs = ['.lg-brand', '.lg-back', '.breadcrumb a[data-i18n="login.home"]'].map(s => p.$(s).getAttribute('href'));
+    return (p.d.body.hasAttribute('data-site-contact-only') && hrefs.every(h => h === 'index.html')) || J(hrefs);
+  });
+  await acheck('?from=platform: platform admin + staff → platform.html; with a safe next → next; staff only → admin; client → portal', async () => {
+    const out = [];
+    for (const [k, plat, search] of [['owner', true, '?from=platform'], ['clerk', true, '?from=platform&next=admin.html%23transactions'], ['owner', false, '?from=platform'], ['client', false, '?from=platform']]) {
+      const p = boot({ search, memberships: ROLES[k], platform: plat, config: OFF }); await p.settle(); await p.signInStaff();
+      if (k === 'client') await p.settle(1900);
+      out.push(p.calls.replace.join(','));
+    }
+    return J(out) === J(['platform.html', 'admin.html#transactions', 'admin.html#team', 'portal.html']) || J(out);
+  });
+  await acheck('no ?from: office branding kept; a dual-role user → admin; platform-only → platform.html', async () => {
+    const a = boot({ memberships: ROLES.owner, platform: true, config: OFF }); await a.settle(); await a.signInStaff();
+    const b = boot({ memberships: ROLES.none, platform: true, config: OFF }); await b.settle(); await b.signInStaff();
+    return (!a.d.body.hasAttribute('data-site-contact-only') && a.$('.lg-brand').getAttribute('href') === 'office.html'
+      && J(a.calls.replace) === J(['admin.html#team']) && J(b.calls.replace) === J(['platform.html'])) || J([a.calls.replace, b.calls.replace]);
+  });
+  await acheck('cleanUrl keeps ?from=platform (?signedout=1 dropped)', async () => {
+    const p = boot({ search: '?from=platform&signedout=1', hash: '#staff', config: OFF }); await p.settle();
+    return (p.w.location.search === '?from=platform' && p.w.location.hash === '#staff') || p.w.location.search;
+  });
+  await acheck('sign-out, sign-out of all devices and invite-dismiss → the team form (not the client panel)', async () => {
+    const out = [];
+    for (const sel of ['[data-sign-out]', '[data-sign-out-all]']) {
+      const p = boot({ session: true, memberships: ROLES.client, config: OFF }); await p.settle();
+      p.$(sel).click(); await p.settle(20);
+      out.push(p.vis('#staff') && !p.vis('#client') && p.calls.signOut === 1);
+    }
+    const q = boot({ config: OFF }); await q.settle();
+    q.$('[data-invite-dismiss]').click(); await q.settle(20);
+    out.push(q.vis('#staff') && !q.vis('#client'));
+    return out.every(Boolean) || J(out);
+  });
+  await acheck('two-step cancel: after the client form → the client panel; after the team form → the team form', async () => {
+    const a = boot({ hash: '#client', memberships: ROLES.client, mfa: true, config: OFF }); await a.settle(); await a.signInClient();
+    a.calls.mfaOpts.onCancel(); await a.settle(20);
+    const b = boot({ memberships: ROLES.bm, mfa: true, config: OFF }); await b.settle(); await b.signInStaff();
+    b.calls.mfaOpts.onCancel(); await b.settle(20);
+    return (a.vis('#client') && !a.vis('#staff') && b.vis('#staff') && !b.vis('#client')) || J([a.vis('#client'), b.vis('#staff')]);
+  });
+  await acheck('the signed-in card: «متابعة إلى مكتبك» for staff, «متابعة إلى بوابتي» for a client; nothing routes on its own', async () => {
+    const a = boot({ session: true, memberships: ROLES.clerk, config: OFF }); await a.settle(40);
+    const b = boot({ session: true, memberships: ROLES.client, config: OFF }); await b.settle(40);
+    const ta = a.$('[data-continue]').textContent, tb = b.$('[data-continue]').textContent;
+    return (ta === 'متابعة إلى مكتبك' && tb === 'متابعة إلى بوابتي' && a.calls.replace.length === 0 && b.calls.replace.length === 0
+      && a.vis('[data-auth-view="session"]')) || J([ta, tb]);
+  });
+  await acheck('English: the one-form title, button and the staff «Continue to your office»', async () => {
+    const p = boot({ lang: 'en', config: OFF }); await p.settle();
+    const q = boot({ lang: 'en', session: true, memberships: ROLES.clerk, config: OFF }); await q.settle(40);
+    return (p.$('[data-tier-title]').textContent === 'Office team sign-in' && p.$('[data-tier-btn]').textContent === 'Sign in'
+      && q.$('[data-continue]').textContent === 'Continue to your office') || J([p.$('[data-tier-title]').textContent, q.$('[data-continue]').textContent]);
+  });
+  await acheck('#client / #signup and the client link still open the client panel; «back» returns to the team form', async () => {
+    const a = boot({ hash: '#signup', config: OFF }); await a.settle();
+    const p = boot({ config: OFF }); await p.settle();
+    p.$('[data-go-client]').click(); await p.settle(5);
+    const c = p.vis('#client') && !p.vis('#staff');
+    p.$('[data-go-team]').click(); await p.settle(5);
+    return (a.vis('#client') && a.vis('[data-client-sub="signup"]') && c && p.vis('#staff') && !p.vis('#client') && !p.vis('[data-tiers]')) || 'client panel';
+  });
+  await acheck('client panel: a late main.js re-selection of the (hidden) staff tab does not show the team form beside it', async () => {
+    const p = boot({ hash: '#client', config: OFF }); await p.settle();
+    // what main.js initTabs()/select() does: aria-selected on the tab, then #staff.hidden = false (all tabs control #staff)
+    p.$('#tab-staff').setAttribute('aria-selected', 'true'); p.$('#staff').hidden = false; await p.settle(5);
+    return (p.vis('#client') && !p.vis('#staff') && !p.vis('[data-tiers]')) || J([p.vis('#client'), p.vis('#staff')]);
+  });
+}
+
 (async () => {
-  for (const o of ['browser', 'late']) { ORDER = o; await secDom(); }
+  for (const o of ['browser', 'late']) { ORDER = o; await secDom(); await secOneForm(); }
   console.log('\n' + '-'.repeat(70));
   if (fails.length) { console.log('FAILURES:'); fails.forEach(f => console.log('  - ' + f)); }
   console.log((nFail ? 'FAILED' : 'OK') + ' — ' + nPass + ' passed, ' + nFail + ' failed');

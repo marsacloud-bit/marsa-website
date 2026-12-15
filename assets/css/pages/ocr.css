@@ -10,6 +10,12 @@
 .ocr-org[hidden] { display: none; }
 
 /* how it works strip (same look as the bulk-upload page) */
+/* the «؟» of the page head and the explanation it opens (owner decision 2026-12-15) */
+.ocr-help-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-inline-start: 6px; padding: 0;
+  border: 1px solid currentColor; border-radius: 99px; background: transparent; color: inherit; font: inherit; font-weight: 700; line-height: 1; cursor: pointer; vertical-align: middle; }
+.ocr-help-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.ocr-help[hidden] { display: none; }
+.ocr-help-lead { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 8px; }
 .ocr-how { list-style: none; margin: 0 0 32px; padding: 0 0 28px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; border-block-end: 1px solid var(--border); }
 .ocr-how li { display: flex; gap: 12px; align-items: flex-start; }
 .ocr-how strong { display: block; color: var(--navy-dark); font-size: var(--fs-sm); }
@@ -86,6 +92,9 @@
 .ocr-field .ocr-warn { font-size: var(--fs-xs); color: #8A5E04; font-weight: 600; }
 .ocr-field .ocr-warn:empty { display: none; }
 .ocr-alt { font-size: var(--fs-xs); color: var(--muted); }
+/* declaration B/L printed reversed (owner feedback 2026-12-15): the fixed-order note / the one-click swap */
+.ocr-bl-note { display: block; }
+.ocr-bl-swap { display: inline-block; margin-block-start: 4px; }
 
 .ocr-text { min-height: 320px; font-family: inherit; font-size: var(--fs-sm); line-height: 1.8; white-space: pre-wrap; }
 
@@ -876,3 +885,13 @@ body.ocr-one:not(.ocr-legacy):not(.ocr-deeplink) #ocr-match-section #ocr-match-c
 
 /* ---- #match-tx focused mode (ocr-match.js openMatchTxMode, UI/UX audit): the link back to the transaction under the title ---- */
 .ocr-mt-back { margin-block-start: 8px; }
+
+/* save block + downloads (owner feedback 2026-12-15, complaint 5) */
+#ocr-attach-wrap[hidden], #ocr-to-request[hidden], .ocr-dl[hidden] { display: none; }
+.ocr-review-more { margin-block: 12px 0; border: 1px solid var(--border); border-radius: 12px; padding: 0 16px; background: var(--surface, transparent); }
+.ocr-review-more-sum { padding: 12px 0; font-weight: 600; cursor: pointer; }
+.ocr-review-more[open] .ocr-review-more-sum { border-block-end: 1px solid var(--border); margin-block-end: 12px; }
+.ocr-dl { display: inline-block; position: relative; }
+.ocr-dl > summary { list-style: none; cursor: pointer; }
+.ocr-dl > summary::-webkit-details-marker { display: none; }
+.ocr-dl-list { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }

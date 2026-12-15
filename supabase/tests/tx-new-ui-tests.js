@@ -300,7 +300,8 @@ async function drop(v, files) {
     v.ctx.Q.pause = 'quota';
     await drop(v, [{ name: 'BL.pdf', id: I1 }]);
     check('the day\'s AI quota pauses the reading: said in words; the button waits for the reading', () =>
-      (/انتهت حصة القراءة/.test(txt(v.q('.txv-new-readnote'))) && v.q('.txv-new-why').getAttribute('data-why') === 'txn_why_reading') || txt(v.q('.txv-new-readnote')));
+      (/توقفت القراءة لليوم/.test(txt(v.q('.txv-new-readnote')))  // inbx.reading_quota, shortened by the owner 2026-12-15
+        && v.q('.txv-new-why').getAttribute('data-why') === 'txn_why_reading') || txt(v.q('.txv-new-readnote')));
   }
 
   section('resume #tx_new/<batch>, roles');

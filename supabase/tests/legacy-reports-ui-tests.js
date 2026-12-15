@@ -554,7 +554,7 @@ function rtApi(calls, rows) {
     const log = calls.filter(c => c[0] === 'log')[0];
     return (r.ok && r.rows === 2 && log && log[1].report === 'tx_followup' && log[1].row_count === 2 && J(log[1].filters) === J({ attention: 'any' })
       && r.data[0].seq === 1 && r.data[1].seq === 2 && r.data[0].status__tone === 'danger' && !r.data[1].status__tone && /إعادة تصدير/.test(r.data[0].status) && /متأخرة · 120 س/.test(r.data[0].status)
-      && r.data[0].daftra === 'مسودة دفترة' && r.data[1].daftra === 'فاتورة صادرة · INV-9' && r.data[0].unit === 'MSCU1234567\nMSCU7654321' && r.data[1].unit === 'Ro-Ro\nشاسيه: JTDBR32E720012345\nلوحة: ABC 123' && r.totals.length === 1 && /2/.test(r.totals[0].ref)
+      && r.data[0].daftra === 'فاتورة مسودة في دفترة' && r.data[1].daftra === 'فاتورة صادرة · INV-9' && r.data[0].unit === 'MSCU1234567\nMSCU7654321' && r.data[1].unit === 'Ro-Ro\nشاسيه: JTDBR32E720012345\nلوحة: ABC 123' && r.totals.length === 1 && /2/.test(r.totals[0].ref)
       && r.columns.length === 14 && base.downloads.length >= 1) || J({ r: r.ok ? Object.assign({}, r, { blob: null }) : r, log });
   });
   await acheck('regression: the payments file keeps «م», the B/L and the SADAD no. + bank reference + receipt side by side (none dropped)', async () => {
@@ -697,15 +697,15 @@ function rtApi(calls, rows) {
     check('the column filter survives the reload (same rows): still 2 rows', () => trs().length === 2 || trs().length);
   }
   {
-    // «مسودات دفترة: N — عرض المسودات فقط» (totals.by_daftra_state) + a click on a row opens the transaction
+    // «فواتير مسودة في دفترة: N — عرض الفواتير المسودة فقط» (owner 2026-12-15: not «مسودة» alone, a transaction draft is another thing) (totals.by_daftra_state) + a click on a row opens the transaction
     const ctx = context(), calls = [];
     const api = mkApi(ctx, rtApi(calls), ['accountant']);
     const root = ctx.document.createElement('div'); ctx.document.body.appendChild(root);
     ctx.w.MarsaOps.views.register._reset();
     await ctx.w.MarsaOps.views.register.render(root, api); await settle(20);
     const db = () => root.querySelector('.lrpt-dft-banner'), dbtn = () => root.querySelector('.lrpt-dft-toggle');
-    check('Daftra drafts banner (finance reader): «مسودات دفترة: 1» from totals.by_daftra_state.draft, a «عرض المسودات فقط» button not pressed', () =>
-      (db() && /مسودات دفترة: 1/.test(db().textContent) && dbtn().textContent === 'عرض المسودات فقط' && dbtn().getAttribute('aria-pressed') === 'false') || textOf(db()));
+    check('Daftra drafts banner (finance reader): «فواتير مسودة في دفترة: 1» from totals.by_daftra_state.draft, a «عرض الفواتير المسودة فقط» button not pressed', () =>
+      (db() && /فواتير مسودة في دفترة: 1/.test(db().textContent) && dbtn().textContent === 'عرض الفواتير المسودة فقط' && dbtn().getAttribute('aria-pressed') === 'false') || textOf(db()));
     calls.length = 0;
     dbtn().click(); await settle(20);
     check('… its button applies the Daftra-draft quick filter: reload with daftra_state=draft, in the hash, the chip pressed, the button now pressed «عرض كل حالات دفترة»', () => {
@@ -788,7 +788,7 @@ function rtApi(calls, rows) {
     const rt = calls.filter(c => c[0] === 'rt')[0];
     check('a dashboard tile link (?stage=released&status=transport&branchId=…) becomes the filters', () =>
       (rt && rt[1].declaration_status === 'released' && rt[1].operational_status === 'transport' && rt[1].branch_id === BR) || J(rt));
-    check('a non-finance reader: no Daftra column, no «مسودات دفترة فقط» chip, no Daftra filter', () =>
+    check('a non-finance reader: no Daftra column, no «فواتير مسودة في دفترة فقط» chip, no Daftra filter', () =>
       (!root.querySelectorAll('thead th').some(th => th.textContent.replace('▾', '') === 'الفاتورة') && !root.querySelector('[data-quick="daftra_draft"]') && !root.querySelector('[name="daftra_state"]')
         && !root.querySelector('.lrpt-dft-banner')) || 'daftra visible');
     check('the advanced filters are open when the query set one of them; every field has a label', () => {

@@ -1995,7 +1995,7 @@
           el('tbody', null, txRows.map(function (x) {
             return el('tr', null, [
               el('td', { class: 'tdy-nowrap' }, [el('a', { href: '#txv/' + x.id }, el('bdi', { dir: 'ltr', class: 'num', text: x.ref || '' })),
-                x.is_draft && !x.cancelled_at ? [' ', pillNode('warning', draftText())] : null]),   // a draft is marked as on the register
+                x.is_draft && !x.cancelled_at ? [' ', draftNode()] : null]),   // a draft is marked as on the register
               el('td', { text: (x.clients && x.clients.name_ar) || '—' }),
               el('td', { class: 'tdy-nowrap' }, x.bl_number ? el('bdi', { dir: 'ltr', class: 'num', text: x.bl_number }) : '—'),
               el('td', { class: 'tdy-nowrap', dir: 'ltr', text: x.port_code || '—' }),
@@ -2813,6 +2813,14 @@
   function legacyTx() { var X = OPS.legacyTx; return X && typeof X.txFields === 'function' ? X : null; }
   function cancelledText() { var s = opsLabel('transaction_state', 'cancelled'); return s && s !== 'cancelled' ? s : (legacyTx() ? legacyTx().t('cancelled') : 'ملغاة'); }
   function draftText() { return legacyTx() ? legacyTx().t('lc_draft') : (isEn() ? 'Draft' : 'مسودة'); }
+  // the list chip «مسودة» says what it means on hover (client feedback 2026-12-15: «قديمة أو جديدة؟»)
+  function draftNode() {
+    var n = pillNode('warning', draftText());
+    if (legacyTx()) n.title = legacyTx().t('lc_draft_title');
+    return n;
+  }
+  // the detail header: one plain status «مسودة — بانتظار الاعتماد»
+  function draftPendingText() { var X = legacyTx(), s = X ? X.t('lc_draft_pending') : ''; return s && s !== 'lc_draft_pending' ? s : (isEn() ? 'Draft — awaiting approval' : 'مسودة — بانتظار الاعتماد'); }
   // a cancelled transaction (cancelled_at) shows «ملغاة» instead of its operational stage ('closed')
   // one stage list (owner review 2026-11-26): a user sees the OWNER step (MarsaApi.stages) of the transaction's stage set
   // (MarsaApi.txStageSteps → steps; the default steps when they are not known), the internal stage stays in the tooltip
@@ -2883,7 +2891,7 @@
             x.transaction_type === 're_export' ? [' ', pillNode('warning', opsLabel('transaction_type', 're_export'))] : null,
             x.cargo_unit_type === 'roro' ? [' ', pillNode('info', 'Ro-Ro')] : null,
             // 20261127000100: a draft transaction (made from the B/L + invoice readings, not approved yet)
-            x.is_draft && !x.cancelled_at ? [' ', pillNode('warning', draftText())] : null];
+            x.is_draft && !x.cancelled_at ? [' ', draftNode()] : null];
         } },
         { id: 'client', label: t('col_client'), value: function (x) { return x.clients && x.clients.name_ar; }, cell: function (x) { return x.clients && x.clients.name_ar; } }
       ];
@@ -2936,7 +2944,7 @@
           actions += '<button class="btn btn-sm btn-ghost" type="button" data-act="tx-edit" data-id="' + esc(t.id) + '">' + esc(tl('txa_edit_btn')) + '</button>';
           actions += '<button class="btn btn-sm btn-ghost" type="button" data-act="tx-token" data-id="' + esc(t.id) + '">' + esc(tl('txa_token_title')) + '</button>';
         }
-        var html = head('معاملة ' + ltr(t.ref) + (cancelled ? ' ' + pillHtml('danger', cancelledText()) : '') + (t.is_draft && !cancelled ? ' ' + pillHtml('warning', draftText()) : '') +
+        var html = head('معاملة ' + ltr(t.ref) + (cancelled ? ' ' + pillHtml('danger', cancelledText()) : '') + (t.is_draft && !cancelled ? ' ' + pillHtml('warning', draftPendingText()) : '') +
             (t.transaction_type === 're_export' ? ' ' + pillHtml('warning', opsLabel('transaction_type', 're_export')) : ''),
           esc(t.clients ? t.clients.name_ar : '') + (t.branches ? ' · ' + esc(t.branches.name_ar) : '') + ' · أُنشئت ' + fmtDate(t.created_at),
           actions, txBackHref());

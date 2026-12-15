@@ -199,6 +199,16 @@ const P = context().w.MarsaOps.views.txv._pure;
     ['bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'appointment', 'empty_return_receipt', null]);
   eq('currentStep: null when no step is current (never guesses «finished»)', P.currentStep(P.stepsOf({ steps: [STEP('a', 'أ', ['new'], 'done'), STEP('b', 'ب', ['billed'], 'todo')] }, false)), null);
   eq('nextAction: no lifecycle → none (unknown), a draft still → approve', [P.nextAction(txRow(), null, []).why, P.nextAction(txRow({ is_draft: true }), null, []).kind], ['unknown', 'approve']);
+  // client feedback 2026-12-15 («قديمة أو جديدة؟»): one plain status line, no «جديدة — جديدة», no other owner step's name as a detail
+  const SN = P.stepsOf(lifecycle('o_new'), false), SU = P.stepsOf(lifecycle('o_under_billing'), false);
+  const withDet = (st, d) => Object.assign({}, st, { detail: d });
+  eq('stepTitle: «جديدة» (detail = label) / «جديدة — قيد العمل» / «تحت الفوترة» (detail = another step\'s name) / no detail when not asked',
+    [P.stepTitle(withDet(SN[0], 'جديدة'), SN, true), P.stepTitle(withDet(SN[0], 'قيد العمل'), SN, true), P.stepTitle(withDet(SU[4], 'منتهية تشغيليًا'), SU, true), P.stepTitle(withDet(SN[0], 'قيد العمل'), SN, false)],
+    ['جديدة', 'جديدة — قيد العمل', 'تحت الفوترة', 'جديدة']);
+  eq('headStatus: cancelled › draft › «المرحلة: X» (label only) › the internal stage',
+    [P.headStatus(txRow({ cancelled_at: 'x', is_draft: true }), SN), P.headStatus(txRow({ is_draft: true }), SN), P.headStatus(txRow(), [withDet(SN[0], 'جديدة')].concat(SN.slice(1))),
+      P.headStatus(txRow({ operational_status: 'billed' }), [], (d, c) => d + ':' + c)],
+    [{ tone: 'danger', key: 'txv_cancelled' }, { tone: 'warning', key: 'txv_status_draft' }, { tone: 'brand', key: 'txv_status_stage', vars: { stage: 'جديدة' } }, { tone: 'neutral', text: 'operational_status:billed' }]);
   eq('sectionsFor: the appointment step also mounts the empty return (the readiness «اذهب إلى الإثباتات» target)',
     P.sectionsFor(steps[2], [{ id: 'readiness' }, { id: 'empty_return' }]), ['readiness', 'empty_return']);
 
@@ -249,12 +259,29 @@ const P = context().w.MarsaOps.views.txv._pure;
     return (v.mounted.length === n + 1 && J(v.mounted[n]) === J(['msg-thread', 'audit-trail'])) || J(v.mounted);
   });
 
+  check('another stage opened: a «تعرض … المعاملة الآن في …» line (the waiting line kept); the current step is marked, the others say «للعرض فقط»', () => {
+    const m = v.root.querySelector('.txv-pane-main'), vw = m.querySelector('.txv-viewing');
+    const li = v.root.querySelectorAll('.txv-step-li'), todo = v.root.querySelectorAll('.txv-step').filter(b => /إرجاع الحاوية الفارغة/.test(txt(b)))[0];
+    return (!!vw && /إرجاع الحاوية الفارغة/.test(txt(vw)) && /المعاملة الآن في «نشطة»/.test(txt(vw)) && /لم يحن وقت/.test(txt(m))
+      && li.filter(x => x.classList.contains('is-current')).length === 1 && todo.getAttribute('title') === 'للعرض فقط'
+      && !v.root.querySelector('.txv-step[aria-current="step"]').getAttribute('title')) || txt(m);
+  });
+  await acheck('«ارجع للمرحلة الحالية» shows the current stage again and drops the viewing line', async () => {
+    v.root.querySelector('[data-act="txv-back-current"]').click(); await settle();
+    const shown = v.root.querySelector('.txv-step.is-shown');
+    return (shown.getAttribute('aria-current') === 'step' && !v.root.querySelector('.txv-viewing')) || txt(shown);
+  });
   section('the main button');
   v = await show({ tx: txRow({ is_draft: true, operational_status: 'new' }), lc: lifecycle('o_new', { next: { code: 'customs_declaration' } }) });
   check('a draft (approval state unreadable): never a primary «اعتمد» — a secondary «افتح بطاقة الاعتماد», the stage dot is yellow, a «بانتظار الاعتماد» pill', () => {
     const b = v.root.querySelector('[data-act="txv-approve"]');
     return (!!b && /افتح بطاقة الاعتماد/.test(txt(b)) && !b.classList.contains('btn-primary') && !!v.root.querySelector('.txv-step.is-shown .txv-dot-warn') && /بانتظار الاعتماد/.test(txt(v.root.querySelector('.txv-pills')))
       && J(v.mounted[0]) === J(['draft_approval', 'completeness'])) || txt(v.root);
+  });
+  check('a draft: the header has ONE status pill «مسودة — بانتظار الاعتماد» (no «جديدة — جديدة», no second pill); the title does not repeat the label', () => {
+    const pills = v.root.querySelector('.txv-pills').querySelectorAll('.badge');
+    return (pills.length === 1 && txt(pills[0]) === 'مسودة — بانتظار الاعتماد' && !/جديدة — جديدة/.test(txt(v.root.querySelector('.txv-head')))
+      && !/جديدة — جديدة/.test(txt(v.root.querySelector('.txv-stage-title')))) || pills.map(txt);
   });
   // the main button by the draft card's step (UI/UX audit, Top-10 #2)
   const EXT1 = '00000000-0000-4000-8000-0000000000e1', M1 = '00000000-0000-4000-8000-0000000000e2';

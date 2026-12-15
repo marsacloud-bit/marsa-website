@@ -9,6 +9,12 @@
 .inbx-view .inbx-date { margin: 2px 0 0; }
 .inbx-view .inbx-notes:empty { display: none; }
 .inbx-view .inbx-notes { display: grid; gap: 8px; margin-bottom: 10px; }
+/* the small «؟» and its panel (owner 2026-12-15: the explanation is hidden by default) */
+.inbx-view .inbx-help-btn { min-width: 32px; border-radius: 99px; font-weight: 700; }
+.inbx-view .inbx-help { border: 1px solid var(--border); border-radius: var(--r-lg, 10px); padding: 8px 14px; margin-bottom: 10px; background: var(--surface, #fff); }
+.inbx-view .inbx-help[hidden] { display: none; }
+.inbx-view .inbx-help p { margin: 0 0 4px; }
+.inbx-view .inbx-help-list { margin: 0; padding-inline-start: 18px; }
 
 /* ---- intake (drop zone) ---- */
 .inbx-view .inbx-intake { margin-bottom: 12px; }
@@ -45,6 +51,13 @@
   font: inherit; font-size: var(--fs-sm); cursor: pointer; color: var(--text);
 }
 .inbx-view .inbx-chip.is-active { border-color: var(--teal, #14a3a8); background: rgba(20, 163, 168, .1); font-weight: 600; }
+/* «المزيد»: the less used filters */
+.inbx-view .inbx-more { position: relative; }
+.inbx-view .inbx-more-sum { list-style: none; display: inline-block; }
+.inbx-view .inbx-more-sum::-webkit-details-marker { display: none; }
+.inbx-view .inbx-more-sum::after { content: ' ▾'; }
+.inbx-view .inbx-more[open] .inbx-more-list { display: flex; }
+.inbx-view .inbx-more-list { display: none; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .inbx-view .inbx-filter-more { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .inbx-view .inbx-mine-row { display: inline-flex; align-items: center; gap: 6px; }
 .inbx-view .inbx-selbar:empty { display: none; }

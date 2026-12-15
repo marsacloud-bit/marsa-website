@@ -161,9 +161,13 @@ check('i18n inbx: every label family is complete (displays, match-by, follow-ups
   const miss = need.filter(k => !(k in D.ar));
   return (!miss.length && need.length > 70) || J(miss);
 });
-check('i18n inbx: the owner\'s words («الوارد اليوم», «إضافة مستندات», «معاملة جديدة؟», «جاهز للتأكيد», «حفظ كمرفق فقط», «يدوي — {name}»)', () =>
-  (D.ar.nav_today === 'الوارد اليوم' && D.ar.add_docs === 'إضافة مستندات' && D.ar.st_new_tx === 'معاملة جديدة؟' && D.ar.st_ready === 'جاهز للتأكيد'
-    && D.ar.attach_only === 'حفظ كمرفق فقط' && D.ar.src_manual === 'يدوي — {name}' && D.ar.st_failed === 'تعذرت القراءة' && D.ar.st_confirmed === 'أُكِّد') || 'words');
+// owner decision 2026-12-15 (client feedback): one verb «حفظ في المعاملة»; «وصل من قبل» for «مكرر»; «لا معاملة له»; «لم تُقرأ»
+check('i18n inbx: the owner\'s words («الوارد اليوم», «إضافة مستندات», «لا معاملة له», «جاهز للحفظ», «حفظ كمرفق فقط», «يدوي — {name}», «حفظ في {ref}»)', () =>
+  (D.ar.nav_today === 'الوارد اليوم' && D.ar.add_docs === 'إضافة مستندات' && D.ar.st_new_tx === 'لا معاملة له' && D.ar.st_ready === 'جاهز للحفظ'
+    && D.ar.attach_only === 'حفظ كمرفق فقط' && D.ar.src_manual === 'يدوي — {name}' && D.ar.st_failed === 'لم تُقرأ' && D.ar.st_confirmed === 'حُفظ في المعاملة'
+    && D.ar.st_duplicate === 'وصل من قبل' && D.ar.st_reading === 'تُقرأ الآن' && D.ar.confirm === 'حفظ في {ref}' && D.ar.flt_confirmed === 'المحفوظ'
+    && D.ar.mail_unverified === 'مرسل غير موثّق'
+    && !/مكرر|أُكِّد|تأكيد/.test([D.ar.st_duplicate, D.ar.up_duplicate, D.ar.st_confirmed, D.ar.confirm, D.ar.flt_confirmed, D.ar.cnt_ready].join(' '))) || 'words');
 check('every MarsaApi call of the screen exists in supa.js and its export list', () => {
   const names = [...new Set((SRC.today.match(/call\(api, '([A-Za-z]+)'/g) || []).map(x => x.replace(/^call\(api, '/, '').replace(/'$/, '')))];
   const miss = names.filter(n => !new RegExp('function ' + n + '\\(').test(SRC.supa) || !new RegExp('\\b' + n + ': ' + n + '\\b').test(SRC.supa));
@@ -311,7 +315,7 @@ eq('resultWords: known writer / status pairs in words; unknown left out', P.resu
   [D.ar.res_document_created, D.ar.res_doc_batch_attached]);
 check('upSummary: stored of total + the rest only when there is any, digits 0-9', () => {
   const a = P.upSummary([{ status: 'stored' }, { status: 'stored' }]), b = P.upSummary([{ status: 'stored' }, { status: 'duplicate' }, { status: 'rejected' }]);
-  return (a === 'حُفظ 2 من 2' && /حُفظ 1 من 3/.test(b) && /مكرر 1/.test(b) && /لم يُقبل 1/.test(b)) || J([a, b]);
+  return (a === 'حُفظ 2 من 2' && /حُفظ 1 من 3/.test(b) && /وصل من قبل 1/.test(b) && /لم يُقبل 1/.test(b)) || J([a, b]);
 });
 
 /* ------------------------------------------------------------ render */
@@ -358,7 +362,8 @@ const btnIn = (n, cls) => n && n.querySelector('button.' + cls);
   check('one list read (today view: only limit), the counts tiles, the Gregorian + Hijri date of the server day', () => {
     const l = v.rc.filter(x => x[0] === 'list');
     const tiles = v.root.querySelectorAll('.inbx-kpis .ops-kpi').map(t => t.querySelector('.stat-value').textContent);
-    return (l.length === 1 && J(l[0][2]) === J({ limit: 200 }) && J(tiles) === J(['7', '2', '2', '1', '1'])
+    // owner 2026-12-15: «تنتظرك» (the total) is not drawn; «تُقرأ الآن» only when not 0 (here 1)
+    return (l.length === 1 && J(l[0][2]) === J({ limit: 200 }) && J(tiles) === J(['2', '2', '1', '1'])
       && v.root.querySelector('.inbx-date').textContent === '10/12/2026 · 1448/07/01 هـ') || J({ l, tiles, d: v.root.querySelector('.inbx-date').textContent });
   });
   check('NOTHING is written before a click (no confirm / kind / hide / retry / new transaction call); the reading runs while the page is open', () =>
@@ -390,7 +395,7 @@ const btnIn = (n, cls) => n && n.querySelector('button.' + cls);
     return (r7.querySelector('.inbx-tx').textContent === D.ar.dup_of && !btnIn(r7, 'inbx-view-file')
       && r8.querySelector('a.inbx-tx-link').getAttribute('href') === '#txv/' + TX3 && r8.querySelector('.inbx-st').textContent === D.ar.st_known
       && fu && fu.getAttribute('href') === 'ocr.html#tx=' + TX1 && fu.textContent === D.ar.fu_doc_batch_review
-      && r9.querySelector('.inbx-by').textContent === 'أكّده تجريبي — موظف') || 'rows';
+      && r9.querySelector('.inbx-by').textContent === 'حفظه تجريبي — موظف') || 'rows';
   });
   check('a candidate in a branch the user cannot see: words only, no link, no button', () => {
     const li = rowOf(v, I(3)).querySelectorAll('li.inbx-cand');
@@ -419,11 +424,12 @@ const btnIn = (n, cls) => n && n.querySelector('button.' + cls);
   check('a candidate click only CHOOSES (no write); «تأكيد» then enabled', () =>
     (v.writes().length === 0 && rowOf(v, I(3)).querySelector('.inbx-tx').textContent.indexOf('MRS-2026-000033') !== -1 && !btnIn(rowOf(v, I(3)), 'inbx-confirm').disabled) || J(v.writes()));
   // UI/UX quick win: the button says what «تأكيد» does — a declaration is also approved — and the line under it says so before the click
-  check('a customs declaration: «حفظ وتأكيد قراءة البيان» (owner decision 2026-12-12 (5): the step name) + the note naming the transaction; another kind: «تأكيد» + «سيُحفظ في المعاملة …»', () => {
+  // owner 2026-12-15: «حفظ واعتماد البيان»; another kind: the button itself says «حفظ في <ref>» (a title does not show on touch), no line under it
+  check('a customs declaration: «حفظ واعتماد البيان» + the note naming the transaction; another kind: «حفظ في MRS-…» and no note', () => {
     const b3 = btnIn(rowOf(v, I(3)), 'inbx-confirm'), n3 = rowOf(v, I(3)).querySelector('.inbx-confirm-note');
     const b1 = btnIn(rowOf(v, I(1)), 'inbx-confirm'), n1 = rowOf(v, I(1)).querySelector('.inbx-confirm-note');
-    return (b3.textContent === D.ar.confirm_decl && D.ar.confirm_decl === 'حفظ وتأكيد قراءة البيان' && n3 && n3.textContent === D.ar.confirm_note_decl.replace('{ref}', 'MRS-2026-000033')
-      && b1.textContent === D.ar.confirm && n1 && n1.textContent === D.ar.confirm_note.replace('{ref}', 'MRS-2026-000011')
+    return (b3.textContent === D.ar.confirm_decl && D.ar.confirm_decl === 'حفظ واعتماد البيان' && n3 && n3.textContent === D.ar.confirm_note_decl.replace('{ref}', 'MRS-2026-000033')
+      && b1.textContent === 'حفظ في MRS-2026-000011' && b1.getAttribute('title') === D.ar.confirm_title.replace('{ref}', 'MRS-2026-000011') && !n1
       && !rowOf(v, I(4)).querySelector('.inbx-confirm-note')) || J([b3.textContent, n3 && n3.textContent, b1.textContent, n1 && n1.textContent]);
   });
   btnIn(rowOf(v, I(3)), 'inbx-confirm').click(); await settle(20);
@@ -496,6 +502,29 @@ const btnIn = (n, cls) => n && n.querySelector('button.' + cls);
   v = await show();
   v.root.querySelector('button.inbx-chip[data-filter="hidden"]').click(); await settle(20);
   check('a filter chip reads the list with that state', () => J(v.rc.filter(x => x[0] === 'list').pop()[2]) === J({ limit: 200, state: 'hidden' }) || 'chip');
+  // owner decision 2026-12-15 (client feedback): fewer words on the screen
+  check('«المزيد»: 3 filters in sight; «وصل من قبل» / «في معاملة من قبل» / «المخفي» inside it, opened while one of them is the view', () => {
+    const main = Array.from(v.root.querySelector('.inbx-chips').children || v.root.querySelector('.inbx-chips').childNodes).filter(n => n.tagName && n.tagName.toLowerCase() === 'button').map(b => b.getAttribute('data-filter'));
+    const more = v.root.querySelector('details.inbx-more');
+    const inMore = more.querySelectorAll('button.inbx-chip').map(b => b.getAttribute('data-filter'));
+    return (J(main.filter(f => f !== 'email')) === J(['today', 'pending', 'confirmed']) && J(inMore) === J(['duplicate', 'known', 'hidden'])
+      && more.open === true && more.querySelector('summary').textContent === D.ar.flt_more) || J({ main, inMore });
+  });
+  v = await show();
+  check('the head: no explanation paragraph; a small «؟» opens it (hidden by default) with the long words', () => {
+    const btn = v.root.querySelector('button.inbx-help-btn'), help = v.root.querySelector('.inbx-help');
+    if (v.root.querySelector('.app-page-sub') || !btn || !help || !help.hidden || btn.getAttribute('aria-expanded') !== 'false' || btn.textContent !== D.ar.help_icon) return 'closed';
+    btn.click();
+    const open = !help.hidden && btn.getAttribute('aria-expanded') === 'true' && help.textContent.indexOf(D.ar.sub) !== -1
+      && help.textContent.indexOf(D.ar.drop_hint_full) !== -1 && help.textContent.indexOf(D.ar.help_dup) !== -1;
+    btn.click();
+    return (open && help.hidden) || 'open';
+  });
+  check('rows: no «تعذرت القراءة …» hint line and no «(اختاره الموظف)» (the buttons say it; the keys stay)', () =>
+    (!v.root.querySelector('.inbx-failed-hint') && !v.root.querySelector('.inbx-kind-staff') && 'failed_hint' in D.ar && 'kind_by_staff' in D.ar) || 'hints');
+  check('«من الإيميل» shows while e-mail rows are listed (the mailbox state is told by mailbox.js)', () => !!v.root.querySelector('button.inbx-chip-mail') || 'mail chip');
+  v = await show({ items: itemsAll().filter(x => x.source !== 'email') });
+  check('… and is hidden with no e-mail row while the mailbox is not on (owner 2026-12-15)', () => !v.root.querySelector('button.inbx-chip-mail') || 'mail chip');
   v = await show({ items: [] });
   check('an empty inbox: the empty state with the add / drag words', () => v.root.querySelector('.empty-state').textContent.indexOf(D.ar.empty_text) !== -1 || 'empty');
 

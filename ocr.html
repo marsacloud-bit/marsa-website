@@ -116,7 +116,8 @@
           </ol>
         </nav>
         <h1 id="page-title">قراءة الفواتير والمستندات (OCR)</h1>
-        <p class="lead">صوّر الفاتورة أو البوليصة أو البيان الجمركي أو ارفع ملف PDF ممسوحًا ضوئيًا، وسنحوّله إلى نص وبيانات منظمة: رقم الفاتورة والتاريخ والرقم الضريبي والمبالغ والبنود وأرقام الحاويات. راجع النتيجة وعدّلها، ثم انسخها أو نزّلها أو استخدمها مباشرة في طلب تخليص.</p>
+        <!-- owner decision 2026-12-15: one short line; the long explanation (ocr.lead, the three steps) sits behind «؟» (#ocr-help, hidden by default) -->
+        <p class="lead"><span data-i18n="ocr.lead_short">ارفع المستند، راجع البيانات، ثم احفظ.</span> <button type="button" class="ocr-help-btn" id="ocr-help-btn" aria-expanded="false" aria-controls="ocr-help" aria-label="شرح هذه الصفحة" title="شرح هذه الصفحة" data-i18n="ocr.help_icon" data-i18n-attr="aria-label:ocr.help_btn;title:ocr.help_btn">؟</button></p>
       </div>
       <svg class="page-hero-wave" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
         <path class="w-back" d="M0,40 C180,90 360,10 560,40 C760,70 900,20 1100,35 C1260,48 1360,70 1440,50 L1440,120 L0,120 Z"/>
@@ -142,7 +143,10 @@
           <!-- organization switcher (staff with more than one org; filled by app-shell.js) -->
           <div class="ocr-org" data-shell-org hidden></div>
 
-          <!-- ===== How it works ===== -->
+          <!-- ===== How it works: behind the «؟» of the page head (hidden, not deleted) ===== -->
+          <div class="ocr-help" id="ocr-help" hidden>
+          <p class="ocr-help-lead" data-i18n="ocr.lead">صوّر الفاتورة أو البوليصة أو البيان الجمركي أو ارفع ملف PDF ممسوحًا، وسنحوّله إلى نص وبيانات منظمة. راجع النتيجة وعدّلها، ثم انسخها أو نزّلها أو احفظها أو استخدمها في طلب تخليص.</p>
+          <p class="ocr-help-lead" data-i18n="ocr.one_files_more">يُصنَّف كل ملف تلقائيًا، وتُقرأ المستندات الأساسية بقالب نوعها، وتُحفظ المرفقات الأخرى مع الملفات، ثم تُقارن المستندات تلقائيًا.</p>
           <ol class="ocr-how" aria-label="كيف تعمل">
             <li>
               <span class="icon-box icon-box-sm icon-box-soft"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></span>
@@ -157,6 +161,7 @@
               <div><strong>3. انسخ أو نزّل أو احفظ</strong><span>انسخ إلى Excel، أو نزّل TXT / CSV / JSON / Excel، أو انقل البيانات إلى طلب تخليص، أو احفظها في السجل.</span></div>
             </li>
           </ol>
+          </div>
 
           <!-- ===== Step 1: the shipment files (one drop for all of them) ===== -->
           <div class="ocr-block">
@@ -164,7 +169,7 @@
               <span class="ocr-num" aria-hidden="true">1</span>
               <div>
                 <h2 data-i18n="ocr.one_files_title">ملفات الشحنة</h2>
-                <p data-i18n="ocr.one_files_lead">أفلت كل ملفات الشحنة مرة واحدة. يُصنَّف كل ملف تلقائيًا (بوليصة، فاتورة، بيان تعبئة، بيان جمركي، فاتورة سداد، تذكرة موعد، مرفق آخر)، وتُقرأ المستندات الأساسية بقالب نوعها، وتُحفظ المرفقات الأخرى مع الملفات، ثم تُقارن المستندات تلقائيًا.</p>
+                <p data-i18n="ocr.one_files_lead">أفلت كل ملفات الشحنة مرة واحدة: بوليصة، فاتورة، قائمة التعبئة، بيان جمركي، فاتورة سداد، بطاقة الموعد، مرفق آخر.</p>
               </div>
             </div>
             <div class="dropzone ocr-dropzone" id="ocr-dropzone">
@@ -363,69 +368,79 @@
               </div>
             </div>
 
-            <!-- export / hand-off -->
-            <div class="ocr-export" role="group" aria-label="نسخ وتنزيل النتيجة">
+            <!-- export / hand-off (owner feedback 2026-12-15: the four downloads fold under «تنزيل») -->
+            <div class="ocr-export" role="group" aria-label="نسخ وتنزيل النتيجة" data-i18n-attr="aria-label:ocr.sv_export_aria">
               <button type="button" class="btn btn-secondary btn-sm" id="ocr-copy-text">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>
-                نسخ النص
+                <span data-i18n="ocr.sv_copy_text">نسخ النص</span>
               </button>
               <button type="button" class="btn btn-secondary btn-sm" id="ocr-copy-data">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>
-                نسخ البيانات (للصق في Excel)
+                <span data-i18n="ocr.sv_copy_data">نسخ البيانات (للصق في Excel)</span>
               </button>
-              <button type="button" class="btn btn-ghost btn-sm" data-download="txt">تنزيل TXT</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-download="csv">تنزيل CSV</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-download="json">تنزيل JSON</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-download="xlsx">تنزيل Excel</button>
+              <details class="ocr-dl" id="ocr-dl">
+                <summary class="btn btn-ghost btn-sm" data-i18n="ocr.sv_dl">تنزيل</summary>
+                <div class="ocr-dl-list">
+                  <button type="button" class="btn btn-ghost btn-sm" data-download="txt" data-i18n="ocr.sv_dl_txt">تنزيل TXT</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-download="csv" data-i18n="ocr.sv_dl_csv">تنزيل CSV</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-download="json" data-i18n="ocr.sv_dl_json">تنزيل JSON</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-download="xlsx" data-i18n="ocr.sv_dl_xlsx">تنزيل Excel</button>
+                </div>
+              </details>
             </div>
 
-            <!-- save -->
+            <!-- save (owner feedback 2026-12-15: one clear button whose text says what happens;
+                 #ocr-save-where / #ocr-save-label / #ocr-tx-hint are owned by ocr.js, no data-i18n there) -->
             <div class="ocr-save" id="ocr-save">
-              <h3 class="ocr-save-title">حفظ النتيجة</h3>
-              <p class="text-sm text-muted mb-2" id="ocr-save-where">تُحفظ النتيجة في «السجل» على هذا الجهاز فقط (التخزين المحلي للمتصفح)، ولا تُرسل إلى أي جهة.</p>
+              <h3 class="ocr-save-title" data-i18n="ocr.sv_title">حفظ القراءة</h3>
+              <p class="text-sm text-muted mb-2" id="ocr-save-where">تُحفظ على هذا الجهاز فقط.</p>
               <div class="form ocr-save-form">
                 <div class="ocr-staff-only" id="ocr-tx-group" hidden>
                   <div class="form-group">
-                    <label class="form-label" for="ocr-tx-q">ربط بمعاملة <span class="opt">(اختياري)</span></label>
+                    <label class="form-label" for="ocr-tx-q"><span data-i18n="ocr.sv_tx_label">المعاملة</span> <span class="opt" data-i18n="ocr.sv_opt">(اختياري)</span></label>
                     <div class="ocr-tx-search">
-                      <input class="form-control" id="ocr-tx-q" type="search" dir="ltr" autocomplete="off" placeholder="الرقم المرجعي أو رقم البوليصة أو البيان" aria-describedby="ocr-tx-hint">
-                      <button type="button" class="btn btn-secondary" id="ocr-tx-search">بحث</button>
+                      <input class="form-control" id="ocr-tx-q" type="search" dir="ltr" autocomplete="off" placeholder="رقم المعاملة أو البوليصة أو البيان" data-i18n-attr="placeholder:ocr.sv_tx_ph" aria-describedby="ocr-tx-hint">
+                      <button type="button" class="btn btn-secondary" id="ocr-tx-search" data-i18n="ocr.sv_tx_search">بحث</button>
                     </div>
-                    <span class="form-hint" id="ocr-tx-hint">لا يمكن تغيير المعاملة بعد ربطها.</span>
+                    <span class="form-hint" id="ocr-tx-hint"></span>
                   </div>
                   <div class="form-group">
-                    <label class="form-label" for="ocr-tx">المعاملة</label>
-                    <select class="form-control" id="ocr-tx"><option value="">بدون ربط</option></select>
+                    <label class="form-label" for="ocr-tx" data-i18n="ocr.sv_tx_pick">المعاملة المختارة</label>
+                    <select class="form-control" id="ocr-tx"><option value="">بدون معاملة</option></select>
                   </div>
-                  <label class="check"><input type="checkbox" id="ocr-attach" checked> إرفاق الملف الأصلي بمستندات المعاملة</label>
+                  <label class="check" id="ocr-attach-wrap" hidden><input type="checkbox" id="ocr-attach" checked> <span data-i18n="ocr.sv_attach">أضف الملف إلى مستندات المعاملة</span></label>
                 </div>
-                <div class="form-row">
-                  <div class="form-group">
-                    <label class="form-label" for="ocr-review-status">حالة المراجعة</label>
-                    <select class="form-control" id="ocr-review-status">
-                      <option value="unreviewed">لم تتم المراجعة</option>
-                      <option value="reviewed">تمت المراجعة</option>
-                      <option value="rejected">مرفوض (قراءة غير صالحة)</option>
-                    </select>
+                <details class="ocr-review-more" id="ocr-review-more">
+                  <summary class="ocr-review-more-sum" data-i18n="ocr.sv_review_more">مراجعة وملاحظة (اختياري)</summary>
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label class="form-label" for="ocr-review-status" data-i18n="ocr.sv_review_label">هل راجعت القراءة؟</label>
+                      <select class="form-control" id="ocr-review-status">
+                        <option value="unreviewed" data-i18n="ocr.sv_rv_un">لم أراجعها بعد</option>
+                        <option value="reviewed" data-i18n="ocr.sv_rv_ok">راجعتها وهي صحيحة</option>
+                        <option value="rejected" data-i18n="ocr.sv_rv_bad">القراءة غير صالحة</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="ocr-review-note"><span data-i18n="ocr.sv_note">ملاحظة</span> <span class="opt" data-i18n="ocr.sv_opt">(اختياري)</span></label>
+                      <input class="form-control" id="ocr-review-note" type="text" maxlength="1000" autocomplete="off">
+                    </div>
                   </div>
-                  <div class="form-group">
-                    <label class="form-label" for="ocr-review-note">ملاحظة <span class="opt">(اختياري)</span></label>
-                    <input class="form-control" id="ocr-review-note" type="text" maxlength="1000" autocomplete="off">
-                  </div>
-                </div>
+                </details>
               </div>
               <div class="alert mt-2" id="ocr-save-msg" role="status" tabindex="-1" hidden>
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"/><path d="M12 16v-4M12 8h.01"/></svg>
                 <span id="ocr-save-msg-text"></span>
               </div>
               <div class="ocr-actions">
-                <button type="button" class="btn btn-secondary" id="ocr-to-request">
-                  استخدام في طلب تخليص
+                <!-- visitors / clients only (hidden for office staff by ocr.js) -->
+                <button type="button" class="btn btn-ghost" id="ocr-to-request">
+                  <span data-i18n="ocr.sv_to_request">فتح طلب تخليص بهذه البيانات</span>
                   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
                 </button>
                 <button type="button" class="btn btn-primary btn-lg" id="ocr-save-btn">
                   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
-                  <span id="ocr-save-label">حفظ في السجل</span>
+                  <span id="ocr-save-label">حفظ على هذا الجهاز</span>
                 </button>
               </div>
             </div>

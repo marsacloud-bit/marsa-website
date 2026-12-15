@@ -63,6 +63,8 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 .h-hero h1 em { font-style: normal; color: var(--h-accent); }
 .h-lead { font-size: clamp(16.5px, 1.6vw, 19.5px); color: #423C4A; margin: 0 0 30px; max-width: 34em; }
 .h-cta { display: flex; flex-wrap: wrap; gap: 12px; }
+/* the platform vs an office's own workspace (owner 2026-12-15) */
+.h-what { margin: -14px 0 28px; max-width: 34em; padding-inline-start: 12px; border-inline-start: 3px solid var(--h-accent); color: #423C4A; font-size: 15.5px; font-weight: 600; }
 .h-made { margin: 22px 0 0; color: var(--h-muted); font-size: 15.5px; display: flex; align-items: center; gap: 8px; }
 .h-made svg { width: 18px; height: 18px; stroke: var(--h-accent); fill: none; stroke-width: 2; }
 .h-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; padding: 0; list-style: none; }
@@ -278,9 +280,8 @@ body.home { margin: 0; font-family: Cairo, system-ui, sans-serif; color: var(--h
 .h-feat:hover i { transform: rotate(-6deg) scale(1.1); }
 .h-plan { transition: transform .25s, box-shadow .25s, border-color .25s; }
 .h-plan:hover { transform: translateY(-6px); }
-.h-plan.is-featured::before { content: ""; position: absolute; inset: -2px; border-radius: 22px; z-index: -1;
-  background: linear-gradient(120deg, var(--h-accent), #B9ADEB, var(--h-accent)); background-size: 200% 200%; animation: h-shine 5s linear infinite; }
-.h-plan.is-featured { isolation: isolate; border-color: transparent; }
+/* «احترافية» (owner 2026-12-15): the animated gradient frame (::before under isolation) painted half the card purple —
+   removed; the featured card is the white card with the teal border and shadow of the pricing block above */
 .h-steps .h-step.is-in::before { animation: h-ping 1.6s ease-out 1; }
 
 /* ---------------- the journey ---------------- */

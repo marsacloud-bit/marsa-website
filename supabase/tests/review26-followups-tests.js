@@ -176,6 +176,11 @@ function fnSrc(src, name) {
     const hit = ['assets/css/pages/home.css', 'assets/css/site-v2.css'].filter(f => bad.test(rd(f)));
     return hit.length === 0 || hit.join(', ');
   });
+  await check('home.css: the «احترافية» card has no gradient frame behind it (no is-featured::before, no isolation) — white card, teal border (owner 2026-12-15)', () => {
+    const css = rd('assets/css/pages/home.css');
+    return (!/\.h-plan\.is-featured::before/.test(css) && !/\.h-plan\.is-featured\s*\{[^}]*isolation/.test(css)
+      && /\.h-plan\.is-featured \{ border-color: var\(--h-accent\);/.test(css)) || 'featured card';
+  });
 
   console.log('\n' + (nFail ? 'FAILED' : 'OK') + ' — ' + nPass + ' passed, ' + nFail + ' failed');
   process.exit(nFail ? 1 : 0);

@@ -28,6 +28,18 @@
      tab with a button to it (e-mail kept). Otherwise org → admin.html#team, mgmt / staff →
      admin.html#dashboard (a safe ?next= still wins). The client panel (#client, #signup) opens
      from a small link under the tiers. The permissions themselves are enforced by the server.
+   * One office-team form (owner 2026-12-15, client feedback): the three tier tabs are HIDDEN unless
+     MARSA_CONFIG.loginTiers === true (TIERS_ON; default off, the tier code is kept). With the switch off
+     #org / #management / #staff all open ONE «دخول» form (teamTitle / teamLead / teamBtn), no tier is ever
+     enforced (staffExpect() → null) and routeByRole(null) routes by the user's own role from my_context().
+     The panel #staff is then a region labelled by its own title (#staff-title), not by a hidden tab.
+     Sign-outs / invite-dismiss / a two-step cancel return to the team form (the client form only when the
+     sign-in came from #client-signin-form). The session card's «متابعة» names the destination (office or portal).
+   * ?from=platform (the Marsa home page): Marsa branding (<body data-site-contact-only> before site-profile.js
+     runs: no office colour / title / logo / name), the brand / breadcrumb / back links go to index.html, the
+     parameter survives cleanUrl(), and ONLY a platform admin who is also staff, with no safe ?next=, lands on
+     platform.html (decided after my_context(); a forged ?from=platform gives a non-admin nothing). Without
+     ?from the office branding and routing stay as they were.
    * ?source=pwa (installed app start): an existing session is routed at once.
    * ?signedout=1|all: notice after a sign-out started on another page.
    * ?expired=1[&next=…]: sent by supa.js when the session cap (api.sessionMaxHours(), default 12 h)
@@ -112,6 +124,12 @@
     staffTitle: 'دخول الموظفين',
     staffLead: 'حسابات الموظفين تُنشأ بدعوة من مدير المؤسسة أو الفرع، والصلاحيات تحددها عضويتك في المؤسسة والفرع. لا يوجد تسجيل ذاتي للموظفين.',
     staffBtn: 'دخول الموظفين',
+    teamTitle: 'دخول فريق المكتب',
+    teamLead: 'ادخل ببريدك وكلمة المرور، وننقلك إلى مساحة مكتبك.',
+    teamBtn: 'دخول',
+    continue: 'متابعة',
+    continueStaff: 'متابعة إلى مكتبك',
+    continuePortal: 'متابعة إلى بوابتي',
     tierMismatch: 'هذا الحساب لا يدخل من «{chosen}». بحسب صلاحياتك ادخل من «{right}» بالبريد وكلمة المرور نفسيهما.',
     tierGoTo: 'الانتقال إلى «{right}»',
     roleFallback: { admin: 'مدير المؤسسة', branch_manager: 'مدير الفرع', supervisor: 'مشرف', operations_manager: 'مدير العمليات',
@@ -158,6 +176,15 @@
   // owner review 26 Nov: the platform home page links here as login.html?from=platform (no tab forced: the visitor is
   // an office owner or employee and is routed by their own tiers); «العودة إلى الموقع» then goes back to the platform page
   if (query.from === 'platform') $$('.lg-back').forEach(function (a) { a.setAttribute('href', 'index.html'); });
+  // owner 2026-12-15: from the Marsa home → Marsa branding (site-profile.js, loaded after this file, then applies the
+  // contact hooks only) and the brand / breadcrumb links back to the Marsa home; from the office site → office branding
+  var fromPlatform = query.from === 'platform';
+  if (fromPlatform) {
+    if (document.body) document.body.setAttribute('data-site-contact-only', '');
+    $$('.lg-brand, .breadcrumb a[data-i18n="login.home"]').forEach(function (a) { a.setAttribute('href', 'index.html'); });
+  }
+  // owner 2026-12-15: the three tier tabs only when MARSA_CONFIG.loginTiers === true (off by default; code kept)
+  var TIERS_ON = !!(window.MARSA_CONFIG && window.MARSA_CONFIG.loginTiers === true);
 
   function parseParams(s) {
     var o = {};
@@ -191,7 +218,8 @@
     try { history.replaceState(null, '', location.pathname + searchAtLoad + location.hash); } catch (e) { /* ignore */ }
   }
   function cleanUrl(keepHash) {
-    try { history.replaceState(null, '', location.pathname + (keepHash ? '#' + keepHash : '')); } catch (e) { /* ignore */ }
+    // ?from=platform is kept (the Marsa branding and landing survive a reload)
+    try { history.replaceState(null, '', location.pathname + (fromPlatform ? '?from=platform' : '') + (keepHash ? '#' + keepHash : '')); } catch (e) { /* ignore */ }
   }
 
   /* ---- invitation token: ?invite=<64 hex> → sessionStorage, out of the address bar ---- */
@@ -275,7 +303,7 @@
   var tierFromUser = false;   // only a tier the visitor picked is enforced (expectTier); see the initial state
   var tabByCode = false;      // a tab click made by selectTab(), not by the visitor
   var tabsBound = false;      // the #hash handlers of the tabs are bound (after the initial selection)
-  function tierOf(which) { return HASH_TIER[which] || (TIER_TABS[which] ? which : 'staff'); }
+  function tierOf(which) { return !TIERS_ON ? 'staff' : (HASH_TIER[which] || (TIER_TABS[which] ? which : 'staff')); }
   function tierLabel(tier) { return tr((TIER_TEXT[tier] || TIER_TEXT.staff).tab); }
   // the tiers of the signed-in user from my_context() (order: org, mgmt, staff); [] = no staff membership
   function userTiers(ctx) {
@@ -292,7 +320,7 @@
   }
   function tierDest(tier) { return tier === 'org' ? 'admin.html#team' : 'admin.html#dashboard'; }
   // the tier the staff form expects (null = route by the user's own tiers)
-  function staffExpect() { return tierFromUser ? currentTier : null; }
+  function staffExpect() { return TIERS_ON && tierFromUser ? currentTier : null; }
   function setTierText(el, key) {
     if (!el) return;
     el.setAttribute('data-i18n', 'login.' + key);   // i18n.js re-applies it on a language change
@@ -302,12 +330,17 @@
   function syncTiers() {
     var cp = document.getElementById('client'), sp = document.getElementById('staff');
     if (cp) cp.hidden = !clientMode;
-    if (sp) { sp.hidden = clientMode; sp.setAttribute('aria-labelledby', TIER_TABS[currentTier]); }
+    if (sp) {
+      sp.hidden = clientMode;
+      // tiers off: no visible tab names the panel → a region labelled by its own title
+      sp.setAttribute('role', TIERS_ON ? 'tabpanel' : 'region');
+      sp.setAttribute('aria-labelledby', TIERS_ON ? TIER_TABS[currentTier] : 'staff-title');
+    }
     var box = $('[data-tiers]'), cl = $('[data-client-link-row]'), tl = $('[data-team-link-row]');
-    if (box) box.hidden = clientMode;
+    if (box) box.hidden = clientMode || !TIERS_ON;
     if (cl) cl.hidden = clientMode;
     if (tl) tl.hidden = !clientMode;
-    var tx = TIER_TEXT[currentTier];
+    var tx = TIERS_ON ? TIER_TEXT[currentTier] : { title: 'teamTitle', lead: 'teamLead', btn: 'teamBtn' };
     setTierText($('[data-tier-title]'), tx.title);
     setTierText($('[data-tier-lead]'), tx.lead);
     setTierText($('[data-tier-btn]'), tx.btn);
@@ -325,7 +358,7 @@
     }
     clientMode = false;
     currentTier = tierOf(which);
-    if (byUser) tierFromUser = true;
+    if (byUser && TIERS_ON) tierFromUser = true;
     var tab = document.getElementById(TIER_TABS[currentTier]);
     // mark the selection here too: main.js may bind its tab handlers after this runs (it then keeps the selected tab)
     $$('[data-tier]').forEach(function (t) {
@@ -410,6 +443,8 @@
       // staff: any allowed page (else org → #team, mgmt / staff → #dashboard); platform-only admin: platform.html; client: portal.html
       var dest = staff ? (next || tierDest(tier))
         : (platform ? 'platform.html' : (nextPage(next) === 'portal.html' ? next : 'portal.html'));
+      // owner 2026-12-15: a platform admin entering from the Marsa home (and no safe ?next=) → the platform console
+      if (fromPlatform && platform && staff && !next) dest = 'platform.html';
       // a client-only account signed in through the office form (any tier, enforced or not): a short notice first
       if ((expectTier || fromStaffForm) && !staff && !platform) {
         showMsg(tr('notStaff'), 'warning');
@@ -457,7 +492,7 @@
       onDone: function () { routing = false; routeByRole(expectTier); },
       onCancel: function () {
         api.signOut().then(function () {
-          showView('tabs'); selectTab(expectTier || (mfaAtLoad || fromStaffForm ? currentTier : 'client')); showClientSub('signin');
+          showView('tabs'); selectTab(expectTier || (fromClientForm ? 'client' : currentTier)); showClientSub('signin');
           showMsg(tr('signedOut'), 'info');
         });
       }
@@ -481,6 +516,16 @@
   function showSession(user) {
     var who = $('[data-session-email]');
     if (who) who.textContent = (user && user.email) || '';
+    // «متابعة» names where it goes: office staff → «متابعة إلى مكتبك», clients → «متابعة إلى بوابتي» (neutral until known)
+    var cb = $('[data-continue]');
+    setTierText(cb, 'continue');
+    if (cb && typeof api.myContext === 'function') {
+      api.myContext().then(function (r) {
+        if (!r || r.error) return;
+        var staff = userTiers(r.data).length > 0, platform = !!(r.data && r.data.is_platform_admin);
+        setTierText(cb, staff ? 'continueStaff' : (platform ? 'continue' : 'continuePortal'));
+      });
+    }
     showView('session');
   }
 
@@ -514,7 +559,7 @@
   // a tier is enforced only when the visitor picked it: arriving on the new #org / #management links — not the legacy
   // #staff link (linked from the site header, sign-outs, the admin gate, app-shell), not the tab a sign-out,
   // session-cap, two-step or e-mail-code redirect lands on, and not the default tab
-  tierFromUser = !!HASH_TIER[hashName] && hashName !== 'staff' && !(expiredAtLoad || mfaAtLoad || otpAtLoad || signedOutAtLoad);
+  tierFromUser = TIERS_ON && !!HASH_TIER[hashName] && hashName !== 'staff' && !(expiredAtLoad || mfaAtLoad || otpAtLoad || signedOutAtLoad);
   // until the session is known: a neutral loading state (no form flash before a PWA redirect)
   if (inviteToken) { showView('invite'); showInviteSub('none'); }
   else showView('loading');
@@ -525,7 +570,7 @@
   window.addEventListener('hashchange', function () {
     var h = location.hash, ht = HASH_TIER[h.replace(/^#/, '')];
     // only the new #org / #management links pick a tier; a #staff link lands on the staff tab without enforcing it
-    if (ht) { if (ht === 'staff') tierFromUser = false; showView('tabs'); showClientSub('signin'); selectTab(ht, ht !== 'staff'); }
+    if (ht) { if (ht === 'staff') tierFromUser = false; showView('tabs'); showClientSub('signin'); selectTab(ht, TIERS_ON && ht !== 'staff'); }
     else if (h === '#client' || h === '#signup') { showView('tabs'); selectTab('client'); showClientSub(h === '#signup' ? 'signup' : 'signin'); }
   });
   $$('[data-tab-hash]').forEach(function (t) {
@@ -534,8 +579,8 @@
       var tier = t.getAttribute('data-tier');
       if (!tier) return;
       // main.js ran first (aria-selected) and toggled #staff per tab: the shared panel is put right here
-      if (!tabByCode) tierFromUser = true;
-      currentTier = tier; clientMode = false;
+      if (!tabByCode && TIERS_ON) tierFromUser = true;
+      currentTier = TIERS_ON ? tier : 'staff'; clientMode = false;
       syncTiers();
     });
   });
@@ -547,7 +592,8 @@
       if (!on || tabByCode) return;
       var tier = on.getAttribute('data-tier');
       // in the client panel main.js may still re-select a tier tab (its late init): only put the panels back
-      if (!clientMode && tier !== currentTier) {
+      // (tiers off: never a tier choice, but the panels are still put back after main.js toggled #staff)
+      if (TIERS_ON && !clientMode && tier !== currentTier) {
         currentTier = tier; tierFromUser = true;
         try { history.replaceState(null, '', location.pathname + searchAtLoad + '#' + TIER_HASH[tier]); } catch (e) { /* ignore */ }
       }
@@ -562,7 +608,7 @@
   $$('[data-go-team]').forEach(function (b) {
     b.addEventListener('click', function () {
       hideMsg(); showClientSub('signin'); selectTab(currentTier);   // back to the tiers: not a tier choice by itself
-      var tab = document.getElementById(TIER_TABS[currentTier]); if (tab) tab.focus();
+      var tab = TIERS_ON ? document.getElementById(TIER_TABS[currentTier]) : $('#st-email'); if (tab) tab.focus();
     });
   });
 
@@ -587,6 +633,7 @@
   // onSignedIn(): what happens after a successful sign-in (default: route by role)
   // expect: the expected tier (a value, or a function read at submit time), null for the client form
   var fromStaffForm = false;
+  var fromClientForm = false;   // the last sign-in came from the client form (a two-step cancel returns there)
   function bindSignIn(form, emailId, pwId, expect, onSignedIn) {
     if (!form) return;
     form.addEventListener('submit', function (e) {
@@ -598,6 +645,7 @@
       if (bad) { (form.querySelector('[aria-invalid="true"]') || em).focus(); return; }
       setBusy(form, true);
       fromStaffForm = form.id === 'staff-signin-form';
+      fromClientForm = form.id === 'client-signin-form';
       var tier = typeof expect === 'function' ? expect() : (expect || null);
       api.signIn(em.value.trim(), pw.value).then(function (r) {
         if (r.error) { setBusy(form, false); pw.value = ''; showMsg(errText(r.error), 'danger'); return; }
@@ -779,7 +827,7 @@
       b.disabled = true;
       api.signOut().then(function () {
         b.disabled = false;
-        showView('tabs'); selectTab('client'); showClientSub('signin');
+        showView('tabs'); selectTab('staff'); showClientSub('signin');
         showMsg(tr('signedOut'), 'info');
       });
     });
@@ -790,12 +838,12 @@
       api.signOutEverywhere().then(function (r) {
         btnBusy(b, false);
         if (r.error) { showMsg(errText(r.error), 'danger'); return; }
-        showView('tabs'); selectTab('client'); showClientSub('signin');
+        showView('tabs'); selectTab('staff'); showClientSub('signin');
         showMsg(tr('signedOutAll'), 'info');
       });
     });
   });
-  $$('[data-continue]').forEach(function (b) { b.addEventListener('click', function () { routeByRole(null); }); });
+  $$('[data-continue]').forEach(function (b) { b.addEventListener('click', function () { fromClientForm = false; routeByRole(null); }); });
   $$('[data-go-security]').forEach(function (b) { b.addEventListener('click', function () { showSecurity(); }); });
   $$('[data-go-session]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -922,7 +970,7 @@
     b.addEventListener('click', function () {
       clearInvite();
       api.getSession().then(function (s) {
-        if (s.data) showSession(s.data.user); else { showView('tabs'); selectTab('client'); showClientSub('signin'); }
+        if (s.data) showSession(s.data.user); else { showView('tabs'); selectTab('staff'); showClientSub('signin'); }
         showMsg(tr('inviteDismissed'), 'info');
       });
     });

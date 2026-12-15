@@ -2225,7 +2225,8 @@ async function secFrontEnd() {
         engineMode: () => mode, $: id => ({ value: id === 'ocr-doc-type' ? 'auto' : 'ara+eng' }), isPdf: () => false,
         quickOn: () => true,   // quick reading (2026-11-14): the switch is on by default
         sha256: f => Promise.resolve('h-' + f.name),
-        finishAiJob(jb, r) { jb.status = 'done'; jb.text = r.text; c.finished.push(jb.id); }, finishJob(jb, p) { jb.status = 'done'; jb.text = p[0].text; c.finished.push(jb.id); } };
+        finishAiJob(jb, r) { jb.status = 'done'; jb.text = r.text; c.finished.push(jb.id); }, finishJob(jb, p) { jb.status = 'done'; jb.text = p[0].text; c.finished.push(jb.id); },
+        fixBlOrder() { return false; }, selectedTxBl: () => '' };   // the declaration B/L order check (feedback 2026-12-15)
       const run = jb => { c.inflight++; c.max = Math.max(c.max, c.inflight);
         return new Promise((res, rej) => { c.pending[jb.id] = { res: v => { c.inflight--; res(v); }, rej: e => { c.inflight--; rej(e); } }; }); };
       c.processAiJob = jb => run(jb).then(v => { if (c.AI.remaining != null) c.AI.remaining = Math.max(0, c.AI.remaining - 1); return v; });

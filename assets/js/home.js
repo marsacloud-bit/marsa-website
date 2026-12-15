@@ -7,7 +7,8 @@
    price shows «السعر عند الطلب». While that list cannot be read (database not updated yet, demo, offline) the cards
    show the plan names without any price or limit. The description / extra feature lines per plan code are marketing
    text (assets/i18n/home.js), never a price or a limit.
-   SUBSCRIBE: «اطلب الاشتراك» opens the platform subscription form (dialog in index.html) →
+   SUBSCRIBE: «اطلب الاشتراك» (each card, its plan preselected) and «اشترك الآن» (header, menu, hero; owner 2026-12-15 —
+   href="#pricing" stays as the no-script way) open the platform subscription form (dialog in index.html) →
    MarsaApi.submitPlatformSignup (public.submit_platform_signup): the request reaches the platform panel
    «طلبات الاشتراك», never an office inbox. Anti-spam as the contact form (decoy [data-hp] + fill time). When it cannot
    be sent the form says «تعذّر الإرسال الآن» — nothing is sent another way and nothing is kept on the device.
@@ -122,6 +123,23 @@
     });
     sel.value = keep && Array.prototype.some.call(sel.options, function (o) { return o.value === keep; }) ? keep : '';
   }
+  // a plan chosen on a card that the select cannot hold (the plan list was not read from the database: only those plans can
+  // be sent as plan_code) → «الباقة المطلوبة: …» as the first line of «ملاحظات», so the choice still reaches the platform team
+  function keepPlanInNotes(plan) {
+    var notes = form.elements.notes, sel = form.elements.plan_code;
+    if (!notes) return;
+    var lines = String(notes.value || '').split('\n'), prev = notes.getAttribute('data-plan-note');
+    if (prev && lines[0] === prev) lines.shift();             // the note of an earlier opening
+    notes.removeAttribute('data-plan-note');
+    if (plan && (!sel || sel.value !== plan)) {
+      var p = null;
+      currentPlans().forEach(function (x) { if (x.code === plan) p = x; });
+      var line = t('subPlanNote', { plan: p ? planName(p) : plan });
+      lines.unshift(line);
+      notes.setAttribute('data-plan-note', line);
+    }
+    notes.value = lines.join('\n').replace(/\n+$/, '');
+  }
   function showSubMsg(text) { if (!subMsg) return; subMsg.textContent = text || ''; subMsg.hidden = !text; }
   // contact: the footer «تواصل معنا» opens the same form with its own heading and lead (a question, not a subscription)
   function setSubMode(contact) {
@@ -137,6 +155,7 @@
     form.querySelector('[data-h-sub-done]').hidden = true;
     showSubMsg('');
     fillPlanSelect(plan || '');
+    keepPlanInNotes(plan || '');
     form.removeAttribute('data-rendered-at');                 // the fill time counts from this opening
     if (API && typeof API.armForm === 'function') API.armForm(form);
     if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');

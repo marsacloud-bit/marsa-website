@@ -1016,7 +1016,8 @@
   function daftraText(x) {
     var d = x && x.daftra;
     if (!d || !d.state) return '';
-    var st = famLab('tx_daftra_state', 'lrpt', 'dft_state', d.state);
+    // «فاتورة مسودة في دفترة», not the shared «مسودة دفترة» (owner 2026-12-15; same rule as rpt/register.js dftLab)
+    var st = d.state === 'draft' ? lt('dft_state_draft') : famLab('tx_daftra_state', 'lrpt', 'dft_state', d.state);
     return d.number ? st + ' · ' + d.number : st;
   }
   // report_transactions sends `containers` as container-number strings (≤50); objects are accepted too.

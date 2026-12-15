@@ -242,7 +242,10 @@
     var FIELD_LABEL = {};
     FIELD_DEFS.forEach(function (d) { FIELD_LABEL[d.key] = d.label; });
     var CONF_LABEL = { high: 'ثقة عالية', medium: 'ثقة متوسطة', low: 'ثقة منخفضة — راجعه', manual: 'معدّل يدويًا' };
-    var STATUS_LABEL = { unreviewed: 'لم تتم المراجعة', reviewed: 'تمت المراجعة', rejected: 'مرفوض' };
+    // same wording as the review select of the save block (keys sv_rv_*); the Arabic stays as the fallback
+    var STATUS_LABEL = { unreviewed: 'لم أراجعها بعد', reviewed: 'راجعتها وهي صحيحة', rejected: 'القراءة غير صالحة' };
+    var STATUS_KEY = { unreviewed: 'sv_rv_un', reviewed: 'sv_rv_ok', rejected: 'sv_rv_bad' };
+    function statusLabel(st) { var k = STATUS_KEY[st]; return k && T(k) !== k ? T(k) : (STATUS_LABEL[st] || ''); }
     var TESS_STATUS = {
       'loading tesseract core': 'تنزيل محرك القراءة…', 'initializing tesseract': 'تهيئة محرك القراءة…',
       'initialized tesseract': 'تهيئة محرك القراءة…', 'loading language traineddata': 'تنزيل ملفات اللغة…',
@@ -1021,6 +1024,27 @@
       j.aiRes = res;
       j.status = 'done'; j.progress = 100;
     }
+    /* A customs declaration's B/L printed in the reversed shape ('394727MEDUYG', the Jeddah RTL print) — owner
+       feedback 2026-12-15, phase 1 (client only). Only an AI value (never a reviewer's) is looked at. When the swapped
+       form equals the linked transaction's B/L or one of the model's bl_candidates it is used, and the printed value is
+       kept on the field (f.printed, shown under it); otherwise the swap is only offered (f.suggest, one click). j.extracted
+       (the machine values) keeps the printed value either way. Re-run on a transaction pick (txBl changes). */
+    function fixBlOrder(j, txBl) {
+      var DM = window.MarsaDocMatch, f = j && j.fields ? j.fields.bl_number : null;
+      if (!DM || typeof DM.blUnreverse !== 'function' || !f || f.source !== 'ai' || j.docType !== 'customs_declaration') return false;
+      var printed = f.printed || f.value;
+      var d = j.aiRes && j.aiRes.declaration;
+      var refs = (d && Array.isArray(d.bl_candidates) ? d.bl_candidates : []).concat(txBl ? [txBl] : []);
+      var r = DM.blUnreverse(printed, refs);
+      // the printed value's own server check (validPrinted) comes back when a later pick no longer confirms the swap
+      var validPrinted = f.printed ? f.validPrinted !== false : f.valid !== false;
+      var nf = { value: printed, confidence: f.confidence, source: 'ai', score: f.score, page: f.page || null, valid: validPrinted };
+      if (r.fixed) { nf.value = r.value; nf.printed = printed; nf.valid = true; nf.validPrinted = validPrinted; }
+      else if (r.suggest) nf.suggest = r.suggest;
+      var changed = nf.value !== f.value || nf.printed !== f.printed || nf.suggest !== f.suggest;
+      j.fields.bl_number = nf;
+      return changed;
+    }
     function showAiRemaining() {
       var n = $('ocr-ai-remaining');
       if (n) n.textContent = AI.remaining == null ? '' : T('ai_remaining', { n: AI.remaining });
@@ -1141,7 +1165,7 @@
         sha256(j.file).then(function (h) { j.sha256 = h; })
           .then(function () { return gated(j.mode === 'ai' ? processAiJob(j) : (isPdf(j.file) ? processPdfJob(j) : processImageJob(j))); })
           .then(function (pages) {
-            if (j.mode === 'ai') finishAiJob(j, pages); else finishJob(j, pages);
+            if (j.mode === 'ai') { finishAiJob(j, pages); fixBlOrder(j, selectedTxBl()); } else finishJob(j, pages);
             if (!firstDone) firstDone = j;
             announce('تمت قراءة ' + j.name + (j.confidence != null ? ' بدقة ' + Math.round(j.confidence) + '%' : '') + '.');
           }, function (e) {
@@ -1543,7 +1567,15 @@
     }
     function aiWarnFor(j, key) {
       var aw = j.ai && j.ai.warnings ? j.ai.warnings : [];
-      for (var i = 0; i < aw.length; i++) if (aw[i] && aw[i].field === key && aw[i].text) return String(aw[i].text).slice(0, 140);
+      var f = j.fields ? j.fields[key] : null;
+      for (var i = 0; i < aw.length; i++) {
+        if (!aw[i] || aw[i].field !== key || !aw[i].text) continue;
+        // the B/L order was fixed from the transaction / a candidate: the RTL warning is answered (the note says it)
+        if (aw[i].code === 'bl_rtl' && f && f.printed) continue;
+        // a warning with its own short text in the page language (the server text is English)
+        var wk = 'fx_w_' + String(aw[i].code || ''), wt = aw[i].code ? T(wk) : wk;
+        return wt !== wk ? wt : String(aw[i].text).slice(0, 140);
+      }
       return '';
     }
     // level: 'error' (red pulse) | 'review' (amber) | 'missing' (dashed «لم يُقرأ») | ''
@@ -1598,6 +1630,12 @@
         var why = el('span', 'ocr-fx-why'); why.id = whyId;
         g.appendChild(err); g.appendChild(warn); g.appendChild(why);
         if (f && f.alt) g.appendChild(el('span', 'ocr-alt', 'النص المقروء كان: ' + f.alt));
+        if (f && f.printed) g.appendChild(el('span', 'ocr-alt ocr-bl-note', T('fx_bl_fixed', { printed: '\u2066' + f.printed + '\u2069' })));
+        else if (f && f.suggest) {
+          var sb = el('button', 'btn btn-ghost btn-sm ocr-bl-swap', T('fx_bl_use', { bl: '\u2066' + f.suggest + '\u2069' }));
+          sb.type = 'button'; sb.setAttribute('data-bl-swap', f.suggest);
+          g.appendChild(sb);
+        }
         return g;
     }
     function renderFields(j) {
@@ -1831,6 +1869,14 @@
       src.className = 'ocr-src' + (si ? ' ' + si.cls : ''); src.textContent = si ? si.text : ''; src.hidden = !si;
       softValidate(defOf(key), e.target, j);
       renderIssues(j);
+    });
+    // «استخدم …»: the reviewer takes the suggested B/L order (a manual value from here on)
+    $('ocr-fields').addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-bl-swap]'), j = current();
+      if (!b || !j) return;
+      j.fields.bl_number = { value: b.getAttribute('data-bl-swap'), confidence: 'manual', source: 'manual' };
+      renderFields(j);
+      var inp = $('of-bl_number'); if (inp) inp.focus();
     });
     $('ocr-fields').addEventListener('focusout', function (e) {
       var g = e.target.closest && e.target.closest('.ocr-field'), j = current();
@@ -2131,7 +2177,7 @@
         }
       };
       try { sessionStorage.setItem(PREFILL_KEY, JSON.stringify(data)); }
-      catch (e) { toast('تعذّر نقل البيانات (التخزين المؤقت للمتصفح غير متاح).', 'error'); return; }
+      catch (e) { toast(T('sv_to_request_fail'), 'error'); return; }
       window.location.href = 'request.html?from=ocr';
     });
 
@@ -2150,23 +2196,76 @@
       $('ocr-save-msg-text').textContent = text;
       box.hidden = !text;
     }
+    // value resets for the job shown, then the text / visibility pass (syncSaveUi)
     function renderSaveState(j) {
       var where = j.saved ? j.saved.where : saveTarget();
-      $('ocr-save-where').textContent = where === 'server'
-        ? 'تُحفظ النتيجة على خادم ' + (window.MarsaI18n && typeof window.MarsaI18n.brand === 'function' ? window.MarsaI18n.brand() : 'Marsa') + ' في «المستندات المقروءة» ضمن مؤسستك، ويراها الموظفون المخوَّلون فقط. النص والبيانات الآلية لا تُعدَّل بعد الحفظ؛ تُحفظ تعديلاتك كمراجعة.'
-        : (ONLINE ? 'لم تسجّل الدخول بحساب موظف، لذا تُحفظ النتيجة في «السجل» على هذا الجهاز فقط (التخزين المحلي للمتصفح) ولا تُرسل إلى الخادم. '
-          : 'نسخة عرض تجريبية: تُحفظ النتيجة في «السجل» على هذا الجهاز فقط (التخزين المحلي للمتصفح) ولا تُرسل إلى أي جهة. ');
       $('ocr-tx-group').hidden = where !== 'server';
       var row = j.saved && j.saved.row;
       $('ocr-review-status').value = row && row.review_status ? row.review_status : 'unreviewed';
       $('ocr-review-note').value = row && row.review_note ? row.review_note : '';
+      $('ocr-review-more').open = !!(row && ((row.review_status && row.review_status !== 'unreviewed') || row.review_note));
       var linked = !!(row && row.transaction_id);
       $('ocr-tx').disabled = $('ocr-tx-q').disabled = $('ocr-tx-search').disabled = linked;
       $('ocr-attach').disabled = linked || !j.file;
       if (!j.file) $('ocr-attach').checked = false;
-      $('ocr-save-label').textContent = j.saved ? 'حفظ التعديلات' : (where === 'server' ? 'حفظ على الخادم' : 'حفظ في السجل');
+      else if (!j.saved) $('ocr-attach').checked = true;   // re-tick after a job without a file
       setSaveMsg('', '');
+      syncSaveUi(j);
+      if (linked && !j.txRef && API && typeof API.getTransaction === 'function') lockedRef(j, row.transaction_id);
     }
+    // the ref of a linked row (history rows carry transaction_id only); one guarded read, no error toast
+    function lockedRef(j, txId) {
+      Promise.resolve(API.getTransaction(txId)).then(function (r) {
+        var ref = r && !r.error && r.data && r.data.ref;
+        if (ref) { j.txRef = String(ref); if (current() === j) syncSaveUi(j); }
+      }, function () { /* RLS / network: keep the no-ref hint */ });
+    }
+    function selectedTxRef() {
+      var sel = $('ocr-tx'), o = sel.options && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+      if (!sel.value || !o) return '';
+      return o.getAttribute('data-ref') || String(o.textContent || '').split(' — ')[0];
+    }
+    // the text says what the click will do (doSave): a picked transaction on a row not yet linked is linked
+    // (and the file added when ticked and still in memory), even on a later save of a saved row
+    function saveLabel(j, where) {
+      if (where !== 'server') return T(j.saved ? 'sv_btn_edit' : 'sv_btn_local');
+      var row = j.saved && j.saved.row;
+      var ref = row && row.transaction_id ? '' : selectedTxRef();
+      if (ref) return T($('ocr-attach').checked && j.file ? 'sv_btn_attach' : 'sv_btn_link', { ref: ref });
+      return T(j.saved ? 'sv_btn_edit' : 'sv_btn_doc');
+    }
+    // text and visibility only: never touches the review inputs, the picker value or the save message,
+    // so it is safe on a language switch, a picker change and a role change
+    function syncSaveUi(j) {
+      var staffNow = ONLINE && STAFF;
+      $('ocr-to-request').hidden = staffNow;   // office staff: hidden (owner 2026-12-15); visitors / clients keep it
+      if (!j) return;
+      var where = j.saved ? j.saved.where : saveTarget();
+      $('ocr-save-where').textContent = T(where === 'server' ? 'sv_where_server' : (ONLINE ? 'sv_where_local' : 'sv_where_demo'));
+      var row = j.saved && j.saved.row, linked = !!(row && row.transaction_id);
+      $('ocr-attach-wrap').hidden = linked || !j.file || !$('ocr-tx').value;
+      // before the link: warn that the choice is final (the link cannot be undone from this screen)
+      $('ocr-tx-hint').textContent = linked ? (j.txRef ? T('sv_tx_locked', { ref: j.txRef }) : T('sv_tx_locked_noref'))
+        : (where === 'server' && $('ocr-tx').value ? T('sv_tx_once') : '');
+      var o0 = $('ocr-tx').options[0]; if (o0 && o0.value === '') o0.textContent = T('sv_tx_none');   // re-label on a language switch
+      $('ocr-save-label').textContent = saveLabel(j, where);
+    }
+    $('ocr-tx').addEventListener('change', function () { syncSaveUi(current()); txBlChanged(); });
+    // the B/L of the picked transaction (data-bl on its option), '' when none
+    function selectedTxBl() {
+      var sel = $('ocr-tx'), o = sel && sel.options && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+      return sel && sel.value && o ? o.getAttribute('data-bl') || '' : '';
+    }
+    // a transaction pick can confirm (or no longer confirm) a reversed declaration B/L: re-check it, re-draw on a change
+    // (every read file of the screen, not only the one on show; only the one on show is re-drawn)
+    function txBlChanged() {
+      var bl = selectedTxBl(), cur = current();
+      jobs.forEach(function (j) {
+        if (j.status === 'done' && fixBlOrder(j, bl) && j === cur) renderFields(j);
+      });
+    }
+    $('ocr-attach').addEventListener('change', function () { syncSaveUi(current()); });
+    window.addEventListener('marsa:langchange', function () { syncSaveUi(current()); });
     // the org the shell header shows: an unlinked server save goes there explicitly, never to
     // whatever another tab stored as the active org meanwhile
     function shellOrg(where) {
@@ -2217,22 +2316,23 @@
       if (!j || saving) return;
       var where = j.saved ? j.saved.where : saveTarget();
       var S = store(where);
-      if (!S) { setSaveMsg('error', 'الحفظ غير متاح: تعذّر تحميل طبقة البيانات (supa.js).'); return; }
+      if (!S) { setSaveMsg('error', T('sv_err_nolayer')); return; }
       var invalid = qsa('#ocr-fields input[aria-invalid="true"]');
       if (!invalid.length) { doSave(j, where, S); return; }
-      ask({ title: 'حقول غير صحيحة', text: 'بعض الحقول غير صحيحة (' + invalid.length + '). هل تريد الحفظ على أي حال؟', okText: 'الحفظ على أي حال' })
+      ask({ title: T('sv_invalid_title'), text: T('sv_invalid_text', { n: invalid.length }), okText: T('sv_invalid_ok') })
         .then(function (yes) { if (yes) doSave(j, where, S); else invalid[0].focus(); });
     });
     function doSave(j, where, S) {
       if (saving) return;
       if (!j.saved && !j.sha256) {
-        if (where === 'server') { setSaveMsg('error', 'تعذّر حساب بصمة الملف في هذا المتصفح، فلا يمكن الحفظ على الخادم.'); return; }
+        if (where === 'server') { setSaveMsg('error', T('sv_err_hash')); return; }
       }
       saving = true;
       var btn = $('ocr-save-btn'); btn.disabled = true;
-      setSaveMsg('info', 'جارٍ الحفظ…');
+      setSaveMsg('info', T('sv_saving'));
       var txId = where === 'server' && !(j.saved && j.saved.row && j.saved.row.transaction_id) ? $('ocr-tx').value : '';
       var attach = !!(txId && $('ocr-attach').checked && j.file);
+      var txRef = txId ? selectedTxRef() : '';
       var notes = [];
       var p = j.saved ? Promise.resolve({ data: j.saved.row, error: null })
         : S.save(Object.assign(buildRow(j), txId && !attach ? { transaction_id: txId } : (shellOrg(where) ? { org_id: shellOrg(where) } : {})));
@@ -2240,6 +2340,7 @@
         if (r.error) throw r.error;
         var row = r.data;
         j.saved = { id: row.id, where: where, row: row };
+        if (txRef) j.txRef = txRef;
         var patch = reviewPatch(j, row);
         if (txId && !attach && !row.transaction_id) patch.transaction_id = txId;   // link chosen on a later save (NULL → value)
         return (Object.keys(patch).length ? S.review(row.id, patch) : Promise.resolve({ data: row, error: null }));
@@ -2249,25 +2350,25 @@
         if (!attach) return null;
         return API.attachExtractionDocument(j.saved.id, { file: j.file, transactionId: txId, kind: j.docType || 'other' }).then(function (a) {
           if (a.data && a.data.extraction) j.saved.row = a.data.extraction;
-          if (a.error && a.data) { notes.push('رُبط السجل بالمعاملة لكن تعذّر رفع الملف الأصلي: ' + a.error.message); return null; }
+          if (a.error && a.data) { notes.push(T('sv_note_upload_fail', { msg: a.error.message })); return null; }
           if (!a.error) return null;
-          notes.push('تعذّر إرفاق الملف الأصلي: ' + a.error.message);
+          notes.push(T('sv_note_attach_fail', { msg: a.error.message }));
           // still link the transaction the user picked
           return S.review(j.saved.id, { transaction_id: txId }).then(function (l) {
-            if (l.error) notes.push('ولم يُربط السجل بالمعاملة: ' + l.error.message);
+            if (l.error) notes.push(T('sv_note_link_fail', { msg: l.error.message }));
             else j.saved.row = l.data;
           });
         });
       }).then(function () {
-        setSaveMsg(notes.length ? 'warning' : 'success', (where === 'server' ? 'تم الحفظ على الخادم.' : 'تم الحفظ في السجل على هذا الجهاز.') + (notes.length ? ' ' + notes.join(' ') : ''));
-        toast(where === 'server' ? 'تم حفظ المستند المقروء.' : 'تم الحفظ محليًا على هذا الجهاز.', 'success');
+        setSaveMsg(notes.length ? 'warning' : 'success', T(where === 'server' ? 'sv_ok_server' : 'sv_ok_local') + (notes.length ? ' ' + notes.join(' ') : ''));
+        toast(T(where === 'server' ? 'sv_toast_server' : 'sv_toast_local'), 'success');
         renderMeta(j);
         var keepMsg = $('ocr-save-msg-text').textContent, keepCls = $('ocr-save-msg').className;
         renderSaveState(j);
         $('ocr-save-msg').className = keepCls; $('ocr-save-msg-text').textContent = keepMsg; $('ocr-save-msg').hidden = false;
         loadHistory();
       }).catch(function (e) {
-        setSaveMsg('error', 'لم يُحفظ: ' + errMsg(e));
+        setSaveMsg('error', T('sv_failed', { msg: errMsg(e) }));
         $('ocr-save-msg').focus();
       }).then(function () { saving = false; btn.disabled = false; });
     }
@@ -2280,8 +2381,9 @@
     function resetTxPicker() {
       var sel = $('ocr-tx');
       sel.textContent = '';
-      var o0 = el('option', null, 'بدون ربط'); o0.value = ''; sel.appendChild(o0);
+      var o0 = el('option', null, T('sv_tx_none')); o0.value = ''; sel.appendChild(o0);
       $('ocr-tx-q').value = '';
+      syncSaveUi(current());
     }
 
     /* transaction picker (staff) */
@@ -2297,14 +2399,18 @@
       }).then(function (r) {
         b.disabled = false;
         sel.textContent = '';
-        var o0 = el('option', null, 'بدون ربط'); o0.value = ''; sel.appendChild(o0);
-        if (r.error) { toast(r.error.message, 'error'); return; }
+        var o0 = el('option', null, T('sv_tx_none')); o0.value = ''; sel.appendChild(o0);
+        if (r.error) { toast(r.error.message, 'error'); syncSaveUi(current()); return; }
         (r.data || []).forEach(function (t) {
           var o = el('option', null, [t.ref, t.bl_number, t.clients && t.clients.name_ar].filter(Boolean).join(' — '));
-          o.value = t.id; sel.appendChild(o);
+          o.value = t.id; if (t.ref) o.setAttribute('data-ref', String(t.ref));
+          if (t.bl_number) o.setAttribute('data-bl', String(t.bl_number));
+          sel.appendChild(o);
         });
         if ((r.data || []).length) { sel.selectedIndex = 1; sel.focus(); }
-        announce((r.data || []).length ? 'وُجدت ' + r.data.length + ' معاملة.' : 'لا توجد معاملات مطابقة.');
+        syncSaveUi(current());   // the programmatic pick fires no 'change'
+        txBlChanged();
+        announce((r.data || []).length ? T('sv_tx_n', { n: r.data.length }) : T('sv_tx_zero'));
       });
     }
 
@@ -2351,7 +2457,7 @@
       if (f.invoice_number) sub.appendChild(el('span', 'num', '#' + f.invoice_number));
       if (f.total) sub.appendChild(el('span', 'num', f.total + (f.currency ? ' ' + f.currency : '')));
       sub.appendChild(el('span', null, fmtDate(row.created_at)));
-      sub.appendChild(el('span', null, STATUS_LABEL[row.review_status] || ''));
+      sub.appendChild(el('span', null, statusLabel(row.review_status)));
       main.appendChild(sub);
       li.appendChild(main);
       li.appendChild(badge(where === 'server' ? 'badge-blue' : 'badge-teal', where === 'server' ? 'على الخادم' : 'على هذا الجهاز'));
@@ -2442,11 +2548,20 @@
         ? 'المستندات المقروءة المحفوظة على الخادم لمؤسستك، وما حُفظ على هذا الجهاز.'
         : 'المستندات المقروءة المحفوظة على هذا الجهاز. افتح أي سجل لمراجعته أو نسخه أو تنزيله.';
     }
+    // the «؟» of the page head opens the long explanation (owner decision 2026-12-15: hidden by default)
+    (function () {
+      var hb = $('ocr-help-btn'), hp = $('ocr-help');
+      if (!hb || !hp) return;
+      hb.addEventListener('click', function () {
+        hp.hidden = !hp.hidden;
+        hb.setAttribute('aria-expanded', String(!hp.hidden));
+      });
+    })();
     renderQueue();
     initRole().then(function (staff) {
       STAFF = staff;
       historySub();
-      var c = current(); if (c) renderSaveState(c);
+      var c = current(); if (c) renderSaveState(c); else syncSaveUi(null);
       loadHistory();
       initAi();
     });
@@ -2458,13 +2573,13 @@
         STAFF = s;
         historySub();
         resetTxPicker();
-        var c = current(); if (c && !c.saved) renderSaveState(c);
+        var c = current(); if (c && !c.saved) renderSaveState(c); else syncSaveUi(c);
         loadHistory();
         initAi();
       });
     });
     if (ONLINE && API && API.onAuth) {
-      API.onAuth(function () { initRole().then(function (s) { if (s !== STAFF) { STAFF = s; var c = current(); if (c && !c.saved) renderSaveState(c); loadHistory(); initAi(); } }); });
+      API.onAuth(function () { initRole().then(function (s) { if (s !== STAFF) { STAFF = s; var c = current(); if (c && !c.saved) renderSaveState(c); else syncSaveUi(c); loadHistory(); initAi(); } }); });
     }
     window.addEventListener('beforeunload', function () { killWorker(); });
   });

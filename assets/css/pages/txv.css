@@ -20,7 +20,11 @@
   font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .txv-step:hover { background: #F1EFEA; }
 .txv-step:focus-visible { outline: none; box-shadow: var(--ring, 0 0 0 3px rgba(47, 111, 106, .35)); }
-.txv-step.is-shown { background: var(--accent-soft, #EAF1F0); font-weight: 700; }
+.txv-step.is-shown { background: var(--accent-soft, #EAF1F0); }
+/* the current stage vs the ones that only open for viewing (client feedback 2026-12-15) */
+.txv-step-li.is-current .txv-step { border-inline-start: 3px solid var(--accent, #2F6F6A); font-weight: 700; }
+.txv-step-li.is-todo .txv-step-name { color: var(--muted, #67626E); }
+.txv-viewing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
 .txv-step small { margin-inline-start: auto; color: var(--muted, #67626E); font-weight: 400; font-size: .78rem; white-space: nowrap; }
 .txv-step-li.is-skipped .txv-step-name { color: var(--muted, #67626E); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, .25); }
 .txv-dot { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-size: .75rem; font-weight: 700; color: #fff;

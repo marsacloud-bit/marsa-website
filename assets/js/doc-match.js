@@ -936,7 +936,7 @@
     { key: 'invoice_number', kind: 'num', ar: 'رقم الفاتورة', en: 'Invoice number', cmp: lenient(cmpId), crit: 'three',
       keys: { invoice: ['invoice_number'], bl: ['invoice_number'], declaration: ['invoice_number'], packing: ['invoice_number', 'packing_list_number'] },
       exp: ['invoice', 'declaration'], opt: ['bl', 'packing'], refOnly: { packing_list_number: true } },
-    { key: 'bl_number', kind: 'num', ar: 'رقم البوليصة', en: 'B/L number', cmp: lenient(cmpId), crit: 'three',
+    { key: 'bl_number', kind: 'num', ar: 'رقم البوليصة', en: 'B/L number', cmp: lenient(cmpBl), crit: 'three',
       keys: { invoice: ['bl_number'], bl: ['bl_number'], declaration: ['bl_number'] }, exp: ['bl', 'declaration'], opt: ['invoice'] },
     { key: 'declaration_number', kind: 'num', ar: 'رقم البيان الجمركي', en: 'Declaration number', cmp: lenient(cmpId), crit: false, info: true,
       keys: { invoice: ['declaration_number'], bl: ['declaration_number'], declaration: ['declaration_number'] }, exp: ['declaration'], opt: ['invoice', 'bl'] },
@@ -1405,6 +1405,27 @@
     for (var i = 0; i < ta.length; i++) if (ta[i] !== tb[i]) return false;
     return true;
   }
+  // the server's blKey (ai-extract extract.js): western digits, upper case, no bidi marks, no spaces / - . /
+  var BL_BIDI_RE = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+  function blKey(v) {
+    return digitsLatin(String(v == null ? '' : v)).toUpperCase().replace(BL_BIDI_RE, '').replace(/[\s\-.\/]/g, '');
+  }
+  /* A declaration B/L printed in the reversed shape (digits, then a carrier / SCAC prefix of 4+ letters:
+     '394727MEDUYG' for 'MEDUYG394727' — the Jeddah RTL print, CLAUDE.md rule 3) → its swapped form.
+     refs = the transaction B/L and the model's bl_candidates. Owner decision (feedback 2026-12-15, phase 1):
+     the swap is applied only when it equals one of refs ({fixed:true, value: that ref}); otherwise it is only
+     suggested ({fixed:false, suggest}) and the printed value is never rewritten. Any other shape → nothing. */
+  function blUnreverse(printed, refs) {
+    var k = blKey(printed), m = /^([0-9]{4,})([A-Z]{4,})$/.exec(k);
+    if (!m) return { fixed: false, value: printed == null ? '' : String(printed), suggest: '' };
+    var sw = m[2] + m[1], list = Array.isArray(refs) ? refs : [];
+    for (var i = 0; i < list.length; i++) {
+      if (typeof list[i] === 'string' && blKey(list[i]) === sw) return { fixed: true, value: list[i].trim(), suggest: '' };
+    }
+    return { fixed: false, value: String(printed), suggest: sw };
+  }
+  // the B/L row: the same tokens in another order (the reversed print) is the same B/L
+  function cmpBl(a, b) { return blEquivalent(a, b) ? { s: 'match' } : cmpId(a, b); }
 
   return {
     VERSION: VERSION, VERSION_PACKING: VERSION_PACKING, VERSIONS: [VERSION, VERSION_PACKING],
@@ -1423,6 +1444,8 @@
     cmpIncoterms: lenient(cmpIncoterms), cmpCurrency: lenient(cmpCurrency), cmpCountry: lenient(cmpCountry), cmpDate: lenient(cmpDate),
     looseKey: looseKey, looseSame: looseSame,
     // legacy step 4 (20261120000100)
-    blTokens: blTokens, blEquivalent: blEquivalent
+    blTokens: blTokens, blEquivalent: blEquivalent,
+    // declaration B/L order (owner feedback 2026-12-15)
+    blKey: blKey, blUnreverse: blUnreverse, cmpBl: lenient(cmpBl)
   };
 });

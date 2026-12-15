@@ -76,6 +76,9 @@
 .lg-msg-body { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
 .lg-msg-action { min-height: 40px; }
 .lg-msg-action[hidden] { display: none !important; }
+/* the signed-in card (owner 2026-12-15): «متابعة», then «ليس حسابك؟ تسجيل الخروج», the rest under «خيارات أخرى» */
+.lg-not-you { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lg-more summary { cursor: pointer; font-weight: 700; color: var(--muted); padding-block: 10px; }
 
 /* tablets / phones: one column, the welcome panel becomes a short heading above the card */
 @media (max-width: 900px) {

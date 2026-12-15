@@ -85,6 +85,27 @@
   }
   // the current step, or null when none is current (never guessed: a wrong «finished» would mislead)
   function currentStep(steps) { for (var i = 0; i < steps.length; i++) if (steps[i].state === 'current') return steps[i]; return null; }
+  // a step's title: its label, + « — detail» only when the detail says something new — not the label again
+  // («جديدة — جديدة») and not the name of another owner step («تحت الفوترة — منتهية تشغيليًا» when a step is called so);
+  // the same rule as supa.js stgRuleLabel (det !== lbl), compared trimmed
+  function stepTitle(step, steps, withDetail) {
+    if (!step) return '';
+    var lbl = String(step.label || '').trim(), det = withDetail && step.detail ? String(step.detail).trim() : '';
+    if (!det || det === lbl) return lbl;
+    for (var i = 0; i < (steps || []).length; i++) if (String(steps[i].label || '').trim() === det) return lbl;
+    return lbl + ' — ' + det;
+  }
+  // the header's ONE status line (client feedback 2026-12-15: «قديمة أو جديدة؟»): cancelled › draft › «المرحلة: X» › the
+  // internal stage. → {tone, key, vars} (key an i18n key) or {tone, text} (the internal stage's own label) or null
+  function headStatus(tx, steps, labelFn) {
+    if (!tx) return null;
+    if (tx.cancelled_at) return { tone: 'danger', key: 'txv_cancelled' };
+    if (tx.is_draft) return { tone: 'warning', key: 'txv_status_draft' };
+    var cur = currentStep(steps || []);
+    if (cur) return { tone: 'brand', key: 'txv_status_stage', vars: { stage: String(cur.label || '').trim() } };
+    if (labelFn && tx.operational_status) return { tone: 'neutral', text: labelFn('operational_status', tx.operational_status) };
+    return null;
+  }
   function stepOfStage(steps, stage) { for (var i = 0; i < steps.length; i++) if (steps[i].stages.indexOf(stage) !== -1) return steps[i]; return null; }
   // the parts of the old page for a list of internal stages: the union of their parts, in order, each once, only registered ones
   function sectionsForStages(stages, registered) {
@@ -382,13 +403,12 @@
     }
 
     function drawHead() {
-      var tx = S.tx, cur = currentStep(S.steps);
+      var tx = S.tx;
       U.clear(P.head);
       var pills = [];
-      if (tx.cancelled_at) pills.push(U.pill('danger', t('txv_cancelled')));
-      else if (cur) pills.push(U.pill(tx.is_draft ? 'warning' : 'brand', cur.label + (cur.detail ? ' — ' + cur.detail : '')));
-      else if (api.label && tx.operational_status) pills.push(U.pill('neutral', api.label('operational_status', tx.operational_status)));
-      if (tx.is_draft && !tx.cancelled_at) pills.push(U.pill('warning', t('txv_draft_pending')));
+      // one plain status line (owner 2026-12-15): no «جديدة — جديدة» + a second «بانتظار الاعتماد» pill (key txv_draft_pending kept)
+      var hs = headStatus(tx, S.steps, api.label);
+      if (hs) pills.push(U.pill(hs.tone, hs.key ? t(hs.key, hs.vars) : hs.text));
       // entered after the fact («إدخال المعاملات المنتهية» / the legacy import): tx_actions says so (is_archive is not API-readable)
       if (S.acts && S.acts.is_archive) pills.push(U.pill('neutral', t('txv_from_archive')));
       var sub = [tx.clients ? tx.clients.name_ar : null, tx.branches ? tx.branches.name_ar : null,
@@ -443,9 +463,13 @@
         var st = warn ? 'warn' : s.state;
         var dot = el('span', { class: 'txv-dot txv-dot-' + st, 'aria-hidden': 'true', text: st === 'done' ? '✓' : st === 'warn' ? '!' : '' });
         var small = s.state === 'current' ? t('txv_now') : s.state === 'done' && s.reached_at ? U.fmtDate(s.reached_at, false, api) : s.state === 'skipped' ? t('txv_skipped') : '';
+        // the current stage is marked (CSS: a side bar + bold); every other one only opens for viewing — said in its title
+        var isNow = s.state === 'current';
         var b = el('button', { type: 'button', class: 'txv-step' + (S.shown === s.code ? ' is-shown' : ''), 'data-step': s.code,
-          'aria-current': s.state === 'current' ? 'step' : null, 'aria-pressed': String(S.shown === s.code) },
-          [dot, el('span', { class: 'txv-step-name', text: s.label }), mark ? el('span', { class: 'sr-only', text: t('txv_needs_review') }) : null, small ? el('small', { text: small }) : null]);
+          'aria-current': isNow ? 'step' : null, 'aria-pressed': String(S.shown === s.code),
+          title: isNow ? null : t('txv_view_only') },
+          [dot, el('span', { class: 'txv-step-name', text: s.label }), mark ? el('span', { class: 'sr-only', text: t('txv_needs_review') }) : null,
+            isNow ? null : el('span', { class: 'sr-only', text: ' — ' + t('txv_view_only') }), small ? el('small', { text: small }) : null]);
         b.addEventListener('click', function () { if (S.shown === s.code) return; S.shown = s.code; drawSteps(); drawMiddle(); });
         ol.appendChild(el('li', { class: 'txv-step-li is-' + s.state }, [b]));
       });
@@ -508,7 +532,13 @@
         return;
       }
       var cur = currentStep(S.steps), isCur = !!(cur && cur.code === step.code);
-      P.main.appendChild(el('h3', { class: 'txv-stage-title', text: step.label + (isCur && step.detail ? ' — ' + step.detail : '') }));
+      // another stage opened for viewing: say so once, with the way back to the current one (the transaction is not moved)
+      if (cur && !isCur) {
+        P.main.appendChild(el('div', { class: 'alert alert-info txv-viewing', role: 'status' }, [
+          el('span', { text: t('txv_viewing', { shown: step.label, cur: cur.label }) + ' ' }),
+          U.btn(t('txv_back_current'), 'btn-ghost', function () { S.shown = cur.code; drawSteps(); drawMiddle(); }, { 'data-act': 'txv-back-current' })]));
+      }
+      P.main.appendChild(el('h3', { class: 'txv-stage-title', text: stepTitle(step, S.steps, isCur) }));
       var line = isCur ? (step.reached_at ? t('txv_since', { date: U.fmtDate(step.reached_at, false, api) }) : t('txv_now_here'))
         : step.state === 'done' ? (step.reached_at ? t('txv_done_at', { date: U.fmtDate(step.reached_at, false, api) }) : t('txv_done'))
           : step.state === 'skipped' ? t('txv_skipped_long') : t('txv_waiting');
@@ -1196,7 +1226,7 @@
   Ops.views.txv = {
     allow: 'staff', titleKey: 'ops.txv_nav', icon: 'file', nav: false,
     render: function (root, api, param) { return render(root, api, param); },
-    _pure: { stepsOf: stepsOf, currentStep: currentStep, stepOfStage: stepOfStage, sectionsFor: sectionsFor, sectionsForStages: sectionsForStages, forViewer: forViewer,
+    _pure: { stepsOf: stepsOf, currentStep: currentStep, stepTitle: stepTitle, headStatus: headStatus, stepOfStage: stepOfStage, sectionsFor: sectionsFor, sectionsForStages: sectionsForStages, forViewer: forViewer,
       nextAction: nextAction, approveStep: approveStep, kindFromName: kindFromName, SECTIONS_OF: SECTIONS_OF, STAGE_OF_KIND: STAGE_OF_KIND, KINDS: KINDS,
       MORE_SECTIONS: MORE_SECTIONS, stepForSection: stepForSection,
       actTone: actTone, actSign: actSign, visibleQuestions: visibleQuestions, actsForView: actsForView, actStatus: actStatus, lastAnswer: lastAnswer,

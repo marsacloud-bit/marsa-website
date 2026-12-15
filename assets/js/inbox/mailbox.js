@@ -148,6 +148,8 @@
 
     function mono(v) { return el('bdi', { class: 'inbx-mono', dir: 'ltr', text: String(v) }); }
     function changed() { emitChange(); if (typeof opts.onChange === 'function') opts.onChange(); }
+    // today.js shows its «من الإيميل» chip only while the mailbox is on (owner 2026-12-15)
+    function tellBox() { if (typeof opts.onBox === 'function') opts.onBox(state.box); }
 
     function load() {
       return u.call(api, 'txMailBoxGet', { orgId: orgId }).then(function (r) {
@@ -158,6 +160,7 @@
         state.box = d.box || null; state.today = d.today || {}; state.senders = list(d.senders); state.can_admin = !!d.can_admin;
         root.hidden = !state.box && !state.can_admin;
         drawCard();
+        tellBox();
         if (!triage) { u.clear(heldBox); u.clear(probBox); return d; }
         return Promise.all([
           u.call(api, 'txMailList', { orgId: orgId, state: 'held', limit: 50 }),
@@ -369,7 +372,7 @@
       if (d && typeof d === 'object' && 'box' in d) {
         state.box = d.box || null; state.today = d.today || state.today; state.senders = list(d.senders || state.senders);
         if (d.can_admin != null) state.can_admin = !!d.can_admin;
-        state.open = true; drawCard(); return;
+        state.open = true; drawCard(); tellBox(); return;
       }
       load();
     }

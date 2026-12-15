@@ -10,14 +10,14 @@
      transaction type, Daftra state (finance readers only), attention, date field + range, branch, sort.
      A hash query (#register?status=…, ?stage=…, ?daftra_state=draft, ?attention=any — the dashboard tiles and
      admin.js' #transactions?… redirect) replaces the filters once; the filters then live in the hash.
-   * Quick filters «المتأخرة فقط» (attention any), «الحرجة فقط», «مسودات دفترة فقط» (finRead), re-export, Ro-Ro.
+   * Quick filters «المتأخرة فقط» (attention any), «الحرجة فقط», «فواتير مسودة في دفترة فقط» (finRead), re-export, Ro-Ro.
    * Attention banner: tx_attention totals of the SAME filters (critical / warning by reason) + the «المتأخرة فقط» toggle.
    * Table: stage row tones, the attention badge, a container tooltip (≤ 50 numbers), the Daftra state column for
      finance readers only (owner decision 2026-11-11 (5)), Excel-style column filters (rpt/colfilter.js) on the page.
    * Export: the 14-column follow-up file (MarsaExport defs.tx_followup) — XLSX / CSV / print A4 landscape, audited by
      logReportExport, exactly the filtered rows (server filters + the column filters), attention tones on the status cell.
-   * «مسودات دفترة: N» (finance readers): report_transactions totals.by_daftra_state.draft of the same filters; its button
-     applies the «مسودات دفترة فقط» quick filter. A click anywhere on a row opens the transaction (#txv/<id>, the ref link's
+   * «فواتير مسودة في دفترة: N» (finance readers): report_transactions totals.by_daftra_state.draft of the same filters; its button
+     applies the «فواتير مسودة في دفترة فقط» quick filter. A click anywhere on a row opens the transaction (#txv/<id>, the ref link's
      target) unless it lands on a link / button / field / the container list or ends a text selection; the ref link stays the
      keyboard target. #register?reset=1 (the dashboard «إجمالي المعاملات» tile; admin.js sends every plain #transactions here)
      opens the statement with no filters.
@@ -133,6 +133,9 @@
     if (!U || !K) { while (root.firstChild) root.removeChild(root.firstChild); var d0 = document.createElement('div'); d0.className = 'alert alert-danger'; d0.setAttribute('role', 'alert'); d0.textContent = 'MarsaOps.ui / MarsaExport missing'; root.appendChild(d0); return; }
     K.use(api);
     var lt = K.lt, t = K.t, el = U.el, sc = U.scope(root);
+    // the Daftra invoice state; «draft» reads «فاتورة مسودة في دفترة» here (owner 2026-12-15) so it is not taken for a
+    // transaction draft «مسودة» — the register's own key wins over the shared status_labels row for this one state only
+    function dftLab(c) { return c === 'draft' ? lt('dft_state_draft') : K.famLab('tx_daftra_state', 'lrpt', 'dft_state', c); }
     var finRead = U.can(api, 'finRead');
     var q = typeof api.hashQuery === 'function' ? api.hashQuery() : {};
     if (ST_ORG !== (api && api.orgId)) { ST = null; CF_STATE = null; ST_ORG = api && api.orgId; }
@@ -241,7 +244,7 @@
         K.field(lt('f_containers_max'), K.input('containers_max', S.containers_max, { ltr: true, inputmode: 'numeric', max: 4 })),
         K.field(lt('f_unit'), K.select('cargo_unit_type', [['', t('all')], ['container', K.lab('cargo_unit_type', 'container', api)], ['roro', K.lab('cargo_unit_type', 'roro', api)]], S.cargo_unit_type)),
         K.field(lt('f_tx_type'), K.select('transaction_type', [['', t('all')], ['normal', K.lab('transaction_type', 'normal', api)], ['re_export', K.lab('transaction_type', 're_export', api)]], S.transaction_type)));
-      if (finRead) F.push(K.field(lt('f_daftra_state'), K.select('daftra_state', [['', t('all')]].concat(opt(DAFTRA_STATES, function (c) { return K.famLab('tx_daftra_state', 'lrpt', 'dft_state', c); })), S.daftra_state)));
+      if (finRead) F.push(K.field(lt('f_daftra_state'), K.select('daftra_state', [['', t('all')]].concat(opt(DAFTRA_STATES, function (c) { return dftLab(c); })), S.daftra_state)));
       F.push(K.field(lt('f_draft'), K.select('draft', [['', t('all')], ['only', lt('f_draft_only')], ['approved', lt('f_draft_approved')]], S.draft)));
       F.push(K.field(lt('f_cancelled'), K.select('cancelled', [['', lt('f_cancelled_hide')], ['show', lt('f_cancelled_show')], ['only', lt('f_cancelled_only')]], S.cancelled || '')));
       F.push(K.field(lt('f_attention'), K.select('attention', [['', t('all')]].concat(opt(ATTENTION, function (c) { return lt('att_filter_' + c); })), S.attention)),
@@ -460,7 +463,7 @@
     function daftraCell(x) {
       var d = x.daftra;
       if (!d || !d.state || d.state === 'none') return K.NONE;
-      if (d.state === 'issued') return el('bdi', { dir: 'ltr', class: 'lrpt-dft-no', text: d.number || K.famLab('tx_daftra_state', 'lrpt', 'dft_state', 'issued') });
+      if (d.state === 'issued') return el('bdi', { dir: 'ltr', class: 'lrpt-dft-no', text: d.number || dftLab('issued') });
       if (d.state === 'draft') return el('bdi', { dir: 'ltr', class: 'lrpt-dft-draft', text: d.number ? 'Draft · ' + d.number : 'Draft' });
       return daftraNode(x);
     }
@@ -468,14 +471,14 @@
       var d = x.daftra;
       if (!d || !d.state) return K.NONE;
       var tone = { none: 'neutral', draft: 'info', issued: 'success', cancelled_review: 'danger' }[d.state] || 'neutral';
-      return el('span', { class: 'lrpt-dft' }, [U.pill(tone, K.famLab('tx_daftra_state', 'lrpt', 'dft_state', d.state)), d.number ? el('bdi', { dir: 'ltr', class: 'cell-sub', text: d.number }) : null]);
+      return el('span', { class: 'lrpt-dft' }, [U.pill(tone, dftLab(d.state)), d.number ? el('bdi', { dir: 'ltr', class: 'cell-sub', text: d.number }) : null]);
     }
     function columns() {
       var cols = [
         { key: 'ref', label: lt('c_ref'), type: 'text', value: function (x) { return x.ref; }, cell: function (x) {
           return el('span', { class: 'lrpt-refcell' }, [K.txLinkCell(x.id, x.ref),
             x.cancelled_at ? U.pill('danger', K.lab('transaction_state', 'cancelled', api)) : null,
-            !x.cancelled_at && isDraftRow(x, ctx.drafts) ? el('span', { class: 'lrpt-draft-pill' }, U.pill('warning', lt('draft_pill'))) : null,
+            !x.cancelled_at && isDraftRow(x, ctx.drafts) ? el('span', { class: 'lrpt-draft-pill', title: lt('draft_pill_title') }, U.pill('warning', lt('draft_pill'))) : null,
             x.transaction_type === 're_export' ? U.pill('warning', K.lab('transaction_type', 're_export', api)) : null,
             x.cargo_unit_type === 'roro' ? U.pill('info', 'Ro-Ro') : null]);
         } },
@@ -496,7 +499,7 @@
       ];
       // (owner, 2026-11-15: «كشف المعاملات» like the legacy statement) the stage / follow-up / employee / update columns are
       // no longer on screen: the stage tones the row, the follow-up badge sits under the status; the export file is unchanged
-      if (finRead) cols.push({ key: 'daftra', label: lt('c_daftra'), type: 'text', value: function (x) { var d = x.daftra; return !d || !d.state || d.state === 'none' ? '' : d.state === 'issued' ? (d.number || K.famLab('tx_daftra_state', 'lrpt', 'dft_state', 'issued')) : d.state === 'draft' ? 'Draft' : K.famLab('tx_daftra_state', 'lrpt', 'dft_state', d.state); }, cell: daftraCell });
+      if (finRead) cols.push({ key: 'daftra', label: lt('c_daftra'), type: 'text', value: function (x) { var d = x.daftra; return !d || !d.state || d.state === 'none' ? '' : d.state === 'issued' ? (d.number || dftLab('issued')) : d.state === 'draft' ? 'Draft' : dftLab(d.state); }, cell: daftraCell });
       return cols;
     }
     function rowClass(x) {
@@ -528,7 +531,7 @@
       ]));
     }
 
-    // «مسودات دفترة: N — عرض المسودات فقط»: finance readers only (by_daftra_state is null for the others)
+    // «فواتير مسودة في دفترة: N — عرض الفواتير المسودة فقط»: finance readers only (by_daftra_state is null for the others)
     function drawDaftraBanner(r) {
       U.clear(dftBox);
       if (!finRead || !r || r.error || !r.data) return;

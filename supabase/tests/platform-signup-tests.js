@@ -294,6 +294,23 @@ async function secFront() {
     return (/data-h-subscribe data-h-contact data-i18n="home\.footContact"/.test(idx) && /openSubscribe\(a\.getAttribute\('data-plan'\) \|\| '', a\.hasAttribute\('data-h-contact'\)\)/.test(home)
       && /function setSubMode\(contact\)/.test(home) && d.ar.contactTitle === 'تواصل معنا' && !!d.en.contactTitle && !!d.ar.contactLead && !!d.en.contactLead) || 'contact mode';
   });
+  await check('«اشترك الآن» (header, menu, hero) opens the subscription form, #pricing kept as the no-script way; «اختر باقتك» still scrolls to the plans (owner 2026-12-15)', () => {
+    const starts = idx.match(/<a [^>]*data-i18n="home\.(?:start|ctaMain)"[^>]*>/g) || [];
+    return (starts.length === 3 && starts.every(a => /href="#pricing"/.test(a) && /data-h-subscribe/.test(a))
+      && /<a class="h-btn h-btn-light" href="#pricing" data-i18n="home\.bandCta">/.test(idx)) || J(starts);
+  });
+  await check('a plan picked on a card while the plan list is not read: «الباقة المطلوبة: …» in «ملاحظات» (plan_code stays null); the thank-you text says the sign-in link follows activation', () => {
+    const d = dict('assets/i18n/home.js', 'home');
+    return (/function keepPlanInNotes\(plan\)/.test(home) && /keepPlanInNotes\(plan \|\| ''\);/.test(home) && /\(plansState === 'ready' && PLANS \? PLANS : \[\]\)/.test(home)
+      && /\{plan\}/.test(d.ar.subPlanNote) && /\{plan\}/.test(d.en.subPlanNote)
+      && /\{ref\}/.test(d.ar.subDoneText) && /رابط الدخول/.test(d.ar.subDoneText) && /\{ref\}/.test(d.en.subDoneText) && /sign-in link/.test(d.en.subDoneText)) || 'plan note / done text';
+  });
+  await check('index.html says in plain words: the platform is the system, each office gets its own workspace (hero line + FAQ, ar + en)', () => {
+    const d = dict('assets/i18n/home.js', 'home');
+    return (/data-i18n-html="home\.whatIs"><span data-brand>/.test(idx) && /data-i18n="home\.q6"/.test(idx) && /data-i18n="home\.a6"/.test(idx)
+      && /<span data-brand><\/span>/.test(d.ar.whatIs) && /<span data-brand><\/span>/.test(d.en.whatIs) && /مساحة عمل/.test(d.ar.whatIs) && /workspace/.test(d.en.whatIs)
+      && !!d.ar.q6 && !!d.en.q6 && /مساحة عمل/.test(d.ar.a6) && /workspace/.test(d.en.a6) && idx.includes('data-i18n="home.a6">' + d.ar.a6 + '<')) || 'whatIs';
+  });
   const ph = rd('platform.html'), pj = rd('assets/js/platform.js');
   await check('platform.html «طلبات الاشتراك» card + platform.js list / status / plan visibility, a clear message before the migration', () =>
     (/data-pf-signups-card/.test(ph) && /<tbody data-pf-signups>/.test(ph) && /api\.platformListSignupRequests\(/.test(pj) && /api\.platformSetSignupRequest\(/.test(pj)

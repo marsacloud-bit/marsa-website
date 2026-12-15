@@ -109,8 +109,8 @@ check('i18n inbx: when the migration exists, every tx_mail_skip / tx_mail_msg_st
   });
   return !miss.length || J(miss);
 });
-check('i18n inbx: the owner\'s words («إيميل المعاملات», «من الإيميل», «لم يُتحقق من هوية المرسل», «تشغيل الاستلام», «إيقاف الاستلام فورًا», the fixed note, the hold_unknown explanation)', () =>
-  (D.ar.mail_badge === 'إيميل المعاملات' && D.ar.mail_chip === 'من الإيميل' && D.ar.mail_unverified === 'لم يُتحقق من هوية المرسل' && D.ar.mail_start === 'تشغيل الاستلام'
+check('i18n inbx: the owner\'s words («إيميل المعاملات», «من الإيميل», «مرسل غير موثّق» (owner 2026-12-15), «تشغيل الاستلام», «إيقاف الاستلام فورًا», the fixed note, the hold_unknown explanation)', () =>
+  (D.ar.mail_badge === 'إيميل المعاملات' && D.ar.mail_chip === 'من الإيميل' && D.ar.mail_unverified === 'مرسل غير موثّق' && D.ar.mail_start === 'تشغيل الاستلام'
     && D.ar.mail_stop === 'إيقاف الاستلام فورًا' && D.ar.mail_note === 'لا يُرسل أي بريد من النظام. كلمة مرور البريد يضبطها الدعم الفني، ولا تظهر هنا.'
     && D.ar.mail_policy_hold_unknown_hint === 'المرسل غير المعروف يُحجز حتى تسمح به' && D.ar.mail_release === 'استلام' && D.ar.mail_ignore === 'تجاهل'
     && D.ar.mail_err_MRS_TXMAIL_FORBIDDEN === 'هذا العنوان لا يمكن ربطه (بريد مشترك أو مستخدم في مكان آخر)') || 'words');
@@ -296,7 +296,7 @@ const noPassword = v => !v.root.querySelectorAll('input').some(i => /password/i.
     return (s.textContent === EVIL && s.children.length === 0 && h && h.textContent === EVIL && h.children.length === 0
       && !allEls(v.root).some(n => n.tagName === 'IMG' || n.hasAttribute('onerror'))) || 'escape';
   });
-  check('«لم يُتحقق من هوية المرسل» when dmarc is not pass; none when pass', () =>
+  check('«مرسل غير موثّق» when dmarc is not pass; none when pass', () =>
     (rowOf(v, I(1)).querySelector('.inbx-mail-unverified').textContent === D.ar.mail_unverified && !rowOf(v, I(2)).querySelector('.inbx-mail-unverified')
       && !rowOf(v, I(3)).querySelector('.inbx-mail-info')) || 'dmarc');
   v.root.querySelector('button.inbx-chip-mail').click(); await settle(20);
@@ -306,6 +306,14 @@ const noPassword = v => !v.root.querySelectorAll('input').some(i => /password/i.
   });
   v.root.querySelector('button.inbx-chip-mail').click(); await settle(20);
   check('… a second click clears it', () => (!('source' in v.calls('list').pop()[2]) && v.root.querySelector('button.inbx-chip-mail').getAttribute('aria-pressed') === 'false') || 'chip');
+  {
+    // owner decision 2026-12-15: «من الإيميل» only while the mailbox is on (told by mailbox.js), or with e-mail rows listed
+    const noMail = items().filter(x => x.source !== 'email');
+    const vOn = await show({ items: noMail });
+    const vOff = await show({ items: noMail, box: box({ enabled: false }) });
+    check('«من الإيميل»: shown while the mailbox is on even with no e-mail row; hidden while it is off and no e-mail row is listed', () =>
+      (noMail.length > 0 && !!vOn.root.querySelector('button.inbx-chip-mail') && !vOff.root.querySelector('button.inbx-chip-mail')) || J([noMail.length, !!vOn.root.querySelector('button.inbx-chip-mail')]));
+  }
   {
     const v0 = await show({ mailbox: false });
     check('without mailbox.js the screen still works (no mail section, rows and badges shown)', () =>

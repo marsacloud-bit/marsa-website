@@ -77,7 +77,7 @@
         k_terminal: 'مشغّل المحطة', k_mode: 'طريقة النقل', k_order: 'أمر النقل', k_transport_party: 'شركة النقل', k_decl_notes: 'ملاحظات البيان',
         roro_card: 'المركبة (Ro-Ro)', roro_card_hint: 'معاملة Ro-Ro لا تحمل حاويات ولا يلزمها إرجاع فارغ.',
         // stepper
-        lc_draft: 'مسودة', lc_draft_title: 'معاملة مسودة: تُعتمد بعد البيان الجمركي ومطابقته مع الفاتورة والبوليصة',
+        lc_draft: 'مسودة', lc_draft_pending: 'مسودة — بانتظار الاعتماد', lc_draft_title: 'معاملة مسودة: تُعتمد بعد البيان الجمركي ومطابقته مع الفاتورة والبوليصة',
         lc_o_new: 'جديدة', lc_o_active: 'نشطة', lc_o_opdone: 'منتهية تشغيليًا', lc_o_empty: 'إرجاع الفارغ', lc_o_under_billing: 'تحت الفوترة',
         lc_o_billed: 'تمت الفوترة', lc_o_collection: 'متابعة التحصيل', lc_o_closed: 'منتهية',
         lc_title: 'مراحل المعاملة', lc_auto: 'تلقائي', lc_na: 'لا تنطبق', lc_na_title: 'لا تنطبق على معاملة Ro-Ro', lc_reached: 'منذ {d}', lc_failed: 'تعذّر تحميل المراحل: {e}',
@@ -188,7 +188,7 @@
         k_type: 'Transaction type', k_unit: 'Cargo unit', k_chassis: 'Chassis number', k_plate: 'Vehicle plate', k_port: 'Customs port',
         k_terminal: 'Terminal operator', k_mode: 'Transport mode', k_order: 'Transport order', k_transport_party: 'Transport company', k_decl_notes: 'Declaration notes',
         roro_card: 'Vehicle (Ro-Ro)', roro_card_hint: 'A Ro-Ro transaction carries no containers and needs no empty return.',
-        lc_draft: 'Draft', lc_draft_title: 'Draft transaction: approved after the customs declaration and its match with the invoice and the B/L',
+        lc_draft: 'Draft', lc_draft_pending: 'Draft — awaiting approval', lc_draft_title: 'Draft transaction: approved after the customs declaration and its match with the invoice and the B/L',
         lc_o_new: 'New', lc_o_active: 'Active', lc_o_opdone: 'Operationally complete', lc_o_empty: 'Empty return', lc_o_under_billing: 'Under billing',
         lc_o_billed: 'Billed', lc_o_collection: 'Collection follow-up', lc_o_closed: 'Finished',
         lc_title: 'Transaction stages', lc_auto: 'Automatic', lc_na: 'N/A', lc_na_title: 'Does not apply to a Ro-Ro transaction', lc_reached: 'since {d}', lc_failed: 'The stages could not be loaded: {e}',
@@ -859,8 +859,11 @@
     });
     return out;
   }
-  function stageList(el, stages, cancelled, serverSteps) {
+  // isDraft (client feedback 2026-12-15): ONE current stage — the draft is a small «مسودة» note under it, no pre-step
+  // (owner, 3 Dec 2026: «مسودة» is not a stage; withDraftStep stays for older callers)
+  function stageList(el, stages, cancelled, serverSteps, isDraft) {
     var steps = groupStages(stages, serverSteps), n = 0;
+    var names = steps.map(function (x) { return String(x.label || T('lc_' + x.code) || '').trim(); });
     return el('ol', { class: 'lx-timeline lx-stepper' + (cancelled ? ' is-cancelled' : ''), 'aria-label': T('lc_title') }, steps.map(function (s) {
       if (s.state === 'draft') {
         return el('li', { class: 'is-current lx-draft-step', title: T('lc_draft_title') }, [
@@ -870,11 +873,15 @@
       var cls = s.state === 'done' ? 'is-done' : s.state === 'current' ? 'is-current' : s.state === 'skipped' ? 'is-skipped' : '';
       var label = s.label || T('lc_' + s.code);
       var sub = s.detail ? ((isEn() && s.detail.label_en) || s.detail.label_ar || s.detail.code) : null;
+      // not the label again («جديدة — جديدة») nor another step's name (the same rule as supa.js stgRuleLabel)
+      if (sub && (String(sub).trim() === String(label).trim() || names.indexOf(String(sub).trim()) !== -1)) sub = null;
+      var draftNote = isDraft && !cancelled && s.state === 'current';
       var title = [label, sub, s.state === 'skipped' ? T('lc_na_title') : null, s.reached_at ? T('lc_reached', { d: s.reached_at_text }) : null, s.auto ? T('lc_auto') + (s.cause ? ' — ' + T('cause_' + s.cause) : '') : null].filter(Boolean).join(' · ');
       return el('li', { class: cls, 'aria-current': s.state === 'current' ? 'step' : null, title: title, 'data-step': s.code }, [
         el('span', { class: 'lx-dot', 'aria-hidden': 'true', text: s.state === 'done' ? '✓' : String(n) }),
         el('span', { class: 'lx-step-label', text: label }),
         sub ? el('small', { class: 'lx-step-sub', text: sub }) : null,
+        draftNote ? el('small', { class: 'lx-step-sub lx-draft-sub', title: T('lc_draft_title'), text: T('lc_draft') }) : null,
         s.state !== 'todo' && s.state !== 'skipped' && s.reached_at_text ? el('small', { class: 'lx-step-date', text: s.reached_at_text }) : null,
         s.auto && s.state !== 'todo' ? el('small', { class: 'lx-auto', text: T('lc_auto') }) : null,
         s.state === 'skipped' ? el('small', { class: 'lx-na', text: T('lc_na') }) : null
@@ -898,7 +905,7 @@
         var d = r.data;
         d.stages.forEach(function (s) { if (s.reached_at) s.reached_at_text = fmtDate(api, s.reached_at, true); });
         (d.steps || []).forEach(function (s) { if (s.reached_at) s.reached_at_text = fmtDate(api, s.reached_at, true); });
-        wrap.appendChild(stageList(el, withDraftStep(d.stages, !!tx.is_draft && !d.cancelled), !!d.cancelled, d.steps));
+        wrap.appendChild(stageList(el, d.stages, !!d.cancelled, d.steps, !!tx.is_draft && !d.cancelled));
         var notes = [];
         if (!d.cancelled) {
           if (d.next) {
@@ -1181,7 +1188,7 @@
     ownerStepOf: ownerStepOf, ownerSteps: OWNER_STEPS,
     detailRows: detailRows, hijriInfo: hijriInfo, gregorianToHijri: gregorianToHijri, portName: portName,
     unitCodes: unitCodes,
-    pure: { legacyPatch: legacyPatch, unitCodes: unitCodes, dupMessages: dupMessages, cancelBlock: cancelBlock, cancelErrText: cancelErrText,
+    pure: { stageList: stageList, legacyPatch: legacyPatch, unitCodes: unitCodes, dupMessages: dupMessages, cancelBlock: cancelBlock, cancelErrText: cancelErrText,
       movementPayload: movementPayload, hijriInfo: hijriInfo, normPhone: normPhone, normChassis: normChassis, normOrderNo: normOrderNo,
       nextManual: nextManual, withDraftStep: withDraftStep, groupStages: groupStages, ownerStepOf: ownerStepOf }
   };
